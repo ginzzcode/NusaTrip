@@ -1,0 +1,51 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+.env
+.env.*
+!.env.example
+
+# Hasil pengujian Playwright dan artefak screenshot manual
+test-results*
+playwright-report
+blob-report
+playwright/.cache
+.playwright-mcp/
+
+# Skrip probe/screenshot sementara
+tmp-*.mjs
+
+# Screenshot kerja di root proyek
+/*.png
+
+# Dokumentasi visual: hanya gambar yang dirujuk docs/VISUAL_IDENTITY.md
+docs/screenshots/*
+!docs/screenshots/identity-landing-desktop.png
+!docs/screenshots/identity-landing-mobile.png
+!docs/screenshots/identity-explore-desktop.png
+!docs/screenshots/identity-review-mobile.png
+!docs/screenshots/identity-itinerary-desktop.png
+!docs/screenshots/identity-map-mobile.png
+!docs/screenshots/identity-builder-768-desktop.png
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

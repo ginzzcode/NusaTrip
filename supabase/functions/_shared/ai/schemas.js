@@ -1,0 +1,55 @@
+import { z } from 'zod'
+
+const text = z.string().trim().min(1).max(2000)
+const short = z.string().trim().min(1).max(200)
+const day = z.number().int().min(1).max(30)
+const field = (schema) => z.object({ value: schema.nullable().default(null), status: z.enum(['known', 'inferred', 'unknown']) }).strict()
+  .superRefine((item, ctx) => {
+    if ((item.status === 'unknown') !== (item.value === null)) ctx.addIssue({ code: 'custom', message: 'Unknown requires null; known/inferred require a value' })
+  })
+const date = z.iso.date()
+export const preferencesSchema = z.object({
+  destination: field(short), origin: field(short),
+  dates: field(z.object({ start: date.nullable(), end: date.nullable() }).strict().refine((v) => (v.start || v.end) && (!v.start || !v.end || v.start <= v.end))),
+  duration: field(day), budget: field(z.number().min(0).max(1e12)),
+  budgetType: field(z.enum(['total', 'per_person', 'per_day', 'per_person_per_day'])),
+  travellers: field(z.number().int().min(1).max(100)), companions: field(short),
+  interests: field(z.array(short).min(1).max(20)), transport: field(short),
+  travelStyle: field(short), accommodation: field(short),
+}).strict()
+
+export const activitySchema = z.object({
+  id: short, day, order: z.number().int().min(1).max(20), destinationId: short,
+  description: text, suggestedVisitMinutes: z.number().int().min(5).max(720),
+}).strict()
+export const itinerarySchema = z.object({ totalDays: day, activities: z.array(activitySchema).min(1).max(120) }).strict()
+export const recommendationsSchema = z.object({ recommendations: z.array(z.object({
+  destinationId: short, rank: z.number().int().min(1).max(30), explanation: text,
+}).strict()).max(30) }).strict()
+export const chatSchema = z.object({
+  reply: text,
+  actions: z.array(z.object({ type: z.enum(['extract_preferences', 'recommend_destinations', 'generate_itinerary']), label: short }).strict()).max(3).default([]),
+}).strict()
+export const modificationsSchema = z.object({
+  summary: text,
+  changes: z.array(z.discriminatedUnion('type', [
+    z.object({ type: z.literal('update'), activityId: short, reason: text, patch: z.object({
+      day: day.optional(), order: z.number().int().min(1).max(20).optional(), destinationId: short.optional(),
+      description: text.optional(), suggestedVisitMinutes: z.number().int().min(5).max(720).optional(),
+    }).strict().refine((v) => Object.keys(v).length > 0) }).strict(),
+    z.object({ type: z.literal('remove'), activityId: short, reason: text }).strict(),
+    z.object({ type: z.literal('add'), activity: activitySchema, reason: text }).strict(),
+  ])).max(40),
+}).strict()
+
+const history = z.array(z.object({ role: z.enum(['user', 'assistant']), content: text }).strict()).max(16).default([])
+const options = z.object({ temperature: z.number().min(0).max(2).optional(), maxTokens: z.number().int().min(1).max(4000).optional() }).strict().optional()
+const common = { preferences: preferencesSchema.optional(), options }
+export const requestSchema = z.discriminatedUnion('feature', [
+  z.object({ feature: z.literal('chat'), text, history, ...common }).strict(),
+  z.object({ feature: z.literal('extractPreferences'), text, history, ...common }).strict(),
+  z.object({ feature: z.literal('recommendDestinations'), ...common }).strict(),
+  z.object({ feature: z.literal('generateItinerary'), totalDays: day, destinationIds: z.array(short).min(1).max(20), ...common }).strict(),
+  z.object({ feature: z.literal('modifyItinerary'), tripId: z.uuid(), instruction: text, options }).strict(),
+  z.object({ feature: z.literal('health') }).strict(),
+])

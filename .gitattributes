@@ -1,0 +1,11 @@
+# Normalisasi akhir baris agar diff konsisten di lintas sistem operasi.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.svg text eol=lf
+*.ico binary
+pnpm-lock.yaml text eol=lf
+package-lock.json text eol=lf

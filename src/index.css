@@ -1,0 +1,672 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+
+    /* Palet Charcoal, Ivory, Amber.
+       Nama token lama dipertahankan agar seluruh kelas yang sudah ada tetap
+       berfungsi; perannya sekarang dibalik menjadi tema gelap.
+       canvas/paper/subtle/ice = permukaan charcoal bertingkat
+       navy/body/muted          = teks ivory bertingkat
+       ocean/action/sky         = aksen amber (CTA, garis, hiasan) */
+    --color-canvas: 18 16 14; /* #12110E halaman */
+    --color-paper: 25 21 18; /* #191512 kartu dan panel */
+    --color-subtle: 33 28 23; /* #211C17 permukaan tersembunyi */
+    --color-ice: 38 32 25; /* #262019 seksi sekunder dan pilihan */
+    --color-line: 58 49 40; /* #3A3128 garis rambut */
+    --color-navy: 253 251 247; /* #FDFBF7 judul dan teks utama */
+    --color-body: 198 189 177; /* #C6BDB1 teks pendukung */
+    --color-muted: 154 143 130; /* #9A8F82 teks samar */
+    --color-ocean: 233 188 127; /* #E9BC7F amber aksen */
+    --color-action: 237 189 123; /* #EDBD7B CTA utama */
+    --color-action-hover: 240 198 143; /* #F0C68F CTA hover */
+    --color-sky: 176 124 62; /* #B07C3E copper garis dan hiasan */
+    --color-danger: 242 166 160;
+    --color-danger-soft: 58 32 30;
+    --color-success: 154 208 176;
+    --color-success-soft: 30 44 36;
+
+    --radius-control: 0.625rem;
+    --radius-btn: 0.75rem;
+    --radius-input: 0.875rem;
+    --radius-card: 1.25rem;
+    --radius-panel: 1.5rem;
+    --radius-hero: 1.75rem;
+    --radius-pill: 9999px;
+
+    /* Kedalaman permukaan. Bayangan memakai charcoal, bukan teks ivory. */
+    --shadow-hair: 0 1px 2px rgb(0 0 0 / 0.5);
+    --shadow-soft: 0 3px 14px rgb(0 0 0 / 0.45);
+    --shadow-lift: 0 16px 34px -14px rgb(0 0 0 / 0.72);
+    --shadow-panel: 0 20px 50px -20px rgb(0 0 0 / 0.8);
+
+    /* Gerak. Satu kurva dan tiga durasi untuk seluruh antarmuka. */
+    --ease-natural: cubic-bezier(0.32, 0.72, 0, 1);
+    --dur-fast: 180ms;
+    --dur-mid: 300ms;
+    --dur-slow: 550ms;
+
+    --surface-page: rgb(var(--color-canvas));
+    --surface-raised: rgb(var(--color-paper));
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    background-color: var(--surface-page);
+    color: rgb(var(--color-navy));
+  }
+
+  body {
+    margin: 0;
+    background: var(--surface-page);
+    color: rgb(var(--color-navy));
+    font-family: 'DM Sans', Karla, 'Segoe UI', sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: 'DM Serif Display', Georgia, serif;
+    font-weight: 400;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    margin: 0;
+    color: rgb(var(--color-navy));
+  }
+
+  p {
+    margin: 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--color-action));
+    outline-offset: 3px;
+    border-radius: var(--radius-control);
+  }
+
+  ::selection {
+    background: rgb(var(--color-action) / 0.3);
+    color: rgb(var(--color-navy));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    /* Hormati preferensi: matikan animasi hias, sisakan transisi warna singkat. */
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  img {
+    max-width: 100%;
+    display: block;
+  }
+
+  /* Bulatkan select browser agar selaras dengan field. */
+  select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23C6BDB1' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+    padding-right: 2.5rem;
+  }
+
+  /* Styling range slider agar konsisten dengan tema. */
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: rgb(var(--color-line));
+    accent-color: rgb(var(--color-ocean));
+  }
+
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgb(var(--color-action));
+    border: 3px solid rgb(var(--color-canvas));
+    box-shadow: 0 0 0 1px rgb(var(--color-action));
+    cursor: pointer;
+    transition: transform var(--dur-fast) var(--ease-natural), box-shadow var(--dur-fast) var(--ease-natural);
+  }
+
+  input[type='range']::-webkit-slider-thumb:hover {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 4px rgb(var(--color-action) / 0.25);
+  }
+
+  input[type='range']::-webkit-slider-thumb:active {
+    transform: scale(0.95);
+  }
+
+  input[type='range']::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgb(var(--color-action));
+    border: 3px solid rgb(var(--color-canvas));
+    box-shadow: 0 0 0 1px rgb(var(--color-action));
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-shell px-5 sm:px-7 lg:px-10;
+  }
+
+  .eyebrow {
+    @apply inline-flex items-baseline gap-2.5 font-sans text-[0.72rem] font-bold uppercase tracking-[0.1em] text-ocean;
+  }
+
+  .eyebrow::before {
+    content: '';
+    @apply block h-px w-7 shrink-0 bg-sky;
+    transform: translateY(-4px);
+  }
+
+  .field {
+    @apply w-full border border-line bg-subtle px-3.5 py-3 text-[0.95rem] text-navy placeholder:text-muted;
+    border-radius: var(--radius-input);
+    min-height: 46px;
+    transition:
+      border-color var(--dur-fast) var(--ease-natural),
+      box-shadow var(--dur-fast) var(--ease-natural),
+      background-color var(--dur-fast) var(--ease-natural);
+  }
+
+  .field:hover {
+    border-color: rgb(var(--color-sky));
+  }
+
+  .field:focus,
+  .field:focus-visible {
+    border-color: rgb(var(--color-action));
+    outline: none;
+    box-shadow: 0 0 0 3px rgb(var(--color-action) / 0.22);
+  }
+
+  .field-error {
+    border-color: rgb(var(--color-danger));
+  }
+
+  .field-error:focus,
+  .field-error:focus-visible {
+    border-color: rgb(var(--color-danger));
+    box-shadow: 0 0 0 3px rgb(var(--color-danger) / 0.2);
+  }
+
+  .hairline {
+    @apply border-t border-line;
+  }
+
+  /* Permukaan dasar: kartu, panel, dan bilah dengan radius dan bayangan konsisten. */
+  .surface {
+    @apply border border-line bg-paper text-navy;
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-soft);
+  }
+
+  .surface-panel {
+    @apply border border-line bg-paper text-navy;
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-panel);
+  }
+
+  /* Umpan balik tekan ala macOS: mengecil sedikit, bukan bergeser. */
+  .pressable {
+    transition:
+      transform var(--dur-fast) var(--ease-natural),
+      box-shadow var(--dur-mid) var(--ease-natural),
+      background-color var(--dur-fast) var(--ease-natural),
+      border-color var(--dur-fast) var(--ease-natural),
+      color var(--dur-fast) var(--ease-natural),
+      opacity var(--dur-fast) var(--ease-natural);
+  }
+
+  .pressable:active {
+    transform: scale(0.98);
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  button:disabled:active {
+    transform: none;
+  }
+
+  .pressable {
+    min-height: 44px;
+  }
+
+  /* Pembungkus gambar: memotong sudut dengan rapi agar gambar tidak bocor. */
+  .media-frame {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    background: rgb(var(--color-subtle));
+  }
+
+  .media-frame img {
+    transition: transform var(--dur-slow) var(--ease-natural);
+  }
+
+  /* Tautan teks dengan transisi warna halus. */
+  .link-subtle {
+    transition: color var(--dur-fast) var(--ease-natural), text-decoration-color var(--dur-fast) var(--ease-natural);
+  }
+
+  /* Separate persistent actions from scrolling content. */
+  .sticky-bar {
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  }
+
+  /* Sembunyikan scrollbar bawaan untuk carousel */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* Retained wrapper names keep existing page layout hooks stable.
+     Radials are the slow amber atmosphere behind editorial pages. The soft
+     falloff comes from the gradient stops themselves, so no blur filter is
+     needed; that keeps full-page rasterisation and screenshots cheap. */
+  .amber-glow-container {
+    position: relative;
+    background-color: transparent;
+    color: rgb(var(--color-navy));
+    overflow-x: clip;
+  }
+
+  .amber-radial-1 {
+    display: block;
+    position: absolute;
+    top: 10%;
+    left: 50%;
+    transform: translate(-50%, 0);
+    width: min(1000px, 95vw);
+    height: 650px;
+    background: radial-gradient(closest-side, rgb(var(--color-action) / 0.13) 0%, rgb(var(--color-action) / 0.08) 34%, rgb(var(--color-action) / 0.03) 60%, transparent 82%);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .amber-radial-2 {
+    display: block;
+    position: absolute;
+    top: 35%;
+    left: 20%;
+    width: min(700px, 80vw);
+    height: 500px;
+    background: radial-gradient(closest-side, rgb(var(--color-sky) / 0.15) 0%, rgb(var(--color-sky) / 0.07) 38%, rgb(var(--color-sky) / 0.02) 64%, transparent 84%);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .amber-radial-3 {
+    display: block;
+    position: absolute;
+    top: 30%;
+    right: 15%;
+    width: min(750px, 80vw);
+    height: 520px;
+    background: radial-gradient(closest-side, rgb(var(--color-action) / 0.1) 0%, rgb(var(--color-sky) / 0.06) 42%, rgb(var(--color-sky) / 0.02) 66%, transparent 86%);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .pause-on-hover:hover {
+    animation-play-state: paused !important;
+  }
+
+  /* Latar charcoal: amber samar memudar ke dasar gelap, lalu pita gelombang. */
+  .ambient-background {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+    background: linear-gradient(180deg, rgb(var(--color-canvas)) 0%, rgb(var(--color-canvas)) 30%, rgb(var(--color-paper)) 62%, rgb(var(--color-canvas)) 100%);
+  }
+
+  .ambient-light {
+    position: absolute;
+    width: min(1200px, 120vw);
+    height: min(820px, 96vh);
+    border-radius: 50%;
+    will-change: transform;
+  }
+
+  .ambient-light-warm {
+    top: -46%;
+    left: 6%;
+    display: block;
+    background: radial-gradient(closest-side, rgb(var(--color-action) / 0.13), rgb(var(--color-sky) / 0.07) 48%, transparent 74%);
+    filter: blur(44px);
+    animation: ambient-tide 64s ease-in-out infinite alternate;
+  }
+
+  .ambient-light-soft {
+    display: block;
+    right: -25%;
+    top: 20%;
+    background: radial-gradient(closest-side, rgb(var(--color-sky) / 0.1), transparent 70%);
+    filter: blur(56px);
+    animation: ambient-tide 88s ease-in-out -20s infinite alternate-reverse;
+  }
+
+  .ambient-horizon {
+    display: none;
+    position: absolute;
+    inset: 20% -20% -45%;
+  }
+
+  .ambient-wave {
+    position: absolute;
+    left: -30%;
+    width: 160%;
+    height: 86%;
+    transform-origin: 50% 55%;
+    will-change: transform;
+  }
+
+  .ambient-wave > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .ambient-landmark {
+    position: absolute;
+    left: var(--landmark-x);
+    top: var(--landmark-y);
+    display: block;
+    width: clamp(72px, 8vw, 124px);
+    height: auto;
+    overflow: visible;
+    transform: translate(-50%, -76%);
+  }
+
+  .ambient-landmark svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .ambient-landmark-float {
+    transform-origin: 50% 85%;
+    animation: landmark-float var(--float-duration) ease-in-out var(--float-delay) infinite;
+  }
+
+  .ambient-landmark-tall {
+    width: clamp(92px, 11vw, 168px);
+  }
+
+  .ambient-landmark-temple {
+    width: clamp(100px, 12vw, 184px);
+  }
+
+  .ambient-landmark-wide {
+    width: clamp(144px, 18vw, 280px);
+  }
+
+  @media (max-width: 640px) {
+    .ambient-landmark[data-landmark='monas'] {
+      left: 36%;
+      top: 53%;
+    }
+
+    .ambient-landmark[data-landmark='yogyakarta'] {
+      left: 39%;
+    }
+
+    .ambient-landmark-wide {
+      width: 120px;
+    }
+  }
+
+  .ambient-wave-back {
+    top: -20%;
+    height: 82%;
+    opacity: 0.85;
+    animation: wave-flow-back 74s ease-in-out -6s infinite alternate;
+  }
+
+  .ambient-wave-mid {
+    top: 2%;
+    height: 78%;
+    opacity: 0.8;
+    animation: wave-flow-mid 92s ease-in-out -24s infinite alternate;
+  }
+
+  .ambient-wave-front {
+    top: 34%;
+    height: 74%;
+    opacity: 0.75;
+    animation: wave-flow-front 64s ease-in-out -10s infinite alternate;
+  }
+
+  .ambient-background[data-hidden='true'] * {
+    animation-play-state: paused;
+  }
+
+  .trip-prompt {
+    transition: border-color 250ms ease, box-shadow 350ms ease, background-color 250ms ease;
+  }
+
+  .route-entrance {
+    animation: content-entrance 200ms var(--ease-natural) both;
+  }
+
+  .landing-entrance {
+    animation: content-entrance 250ms var(--ease-natural) both;
+  }
+
+  .trip-prompt:focus-within {
+    border-color: rgb(var(--color-action) / 0.65);
+    background-color: rgb(var(--color-paper));
+    box-shadow: 0 0 0 4px rgb(var(--color-action) / 0.14), var(--shadow-panel);
+  }
+
+  .prompt-submit:hover svg {
+    transform: translateX(3px);
+  }
+
+  .prompt-submit svg {
+    transition: transform 250ms var(--ease-natural);
+  }
+
+  .destination-viewport {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    overflow-anchor: none;
+    cursor: grab;
+    user-select: none;
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .destination-viewport .postcard-link {
+    cursor: inherit;
+  }
+
+  .destination-viewport[data-dragging='true'] {
+    cursor: grabbing;
+  }
+
+  .destination-track {
+    display: flex;
+    width: max-content;
+    padding-block: 8px 32px;
+    animation: none;
+  }
+
+  .destination-group {
+    display: flex;
+    gap: 22px;
+    padding-left: 22px;
+  }
+
+  .destination-postcard {
+    position: relative;
+    flex-shrink: 0;
+    width: clamp(220px, 20vw, 286px);
+    height: clamp(290px, 25vw, 350px);
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: 16px;
+    background: rgb(var(--color-ice));
+    transition: transform 450ms var(--ease-natural);
+  }
+
+  .postcard-lowered {
+    margin-top: 20px;
+  }
+
+  .postcard-link {
+    display: block;
+    position: relative;
+    height: 100%;
+    width: 100%;
+  }
+
+  .postcard-link:focus-visible {
+    outline-offset: -5px;
+    border-radius: 16px;
+  }
+
+  .postcard-photo {
+    height: 100%;
+    width: 100%;
+    object-fit: cover;
+    transition: transform 800ms var(--ease-natural);
+  }
+
+  .postcard-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 25%, rgba(10, 9, 7, 0.2) 45%, rgba(10, 9, 7, 0.93) 100%);
+  }
+
+  .postcard-action {
+    opacity: 0.85;
+    transition: opacity 250ms ease, transform 350ms var(--ease-natural);
+  }
+
+  @media (hover: hover) {
+    .destination-postcard:hover {
+      transform: translateY(-5px);
+    }
+
+    .destination-postcard:hover .postcard-photo,
+    .destination-postcard:focus-within .postcard-photo {
+      transform: scale(1.055);
+    }
+
+    .destination-postcard:hover .postcard-action {
+      opacity: 1;
+      transform: translateX(3px);
+    }
+  }
+}
+
+@keyframes ambient-tide {
+  from { transform: translate3d(-6%, -3%, 0) scale(0.96); }
+  to { transform: translate3d(8%, 6%, 0) scale(1.08); }
+}
+
+@keyframes horizon-drift {
+  from { transform: translate3d(-5%, 0, 0) rotate(-8deg); }
+  to { transform: translate3d(5%, -6%, 0) rotate(8deg); }
+}
+
+@keyframes wave-flow-back {
+  from { transform: translate3d(-3%, -1.5%, 0) scaleX(1.02); }
+  to { transform: translate3d(3%, 2%, 0) scaleX(1.06); }
+}
+
+@keyframes wave-flow-mid {
+  from { transform: translate3d(2.5%, 1.5%, 0) scaleX(1.05); }
+  to { transform: translate3d(-2.5%, -1.5%, 0) scaleX(1); }
+}
+
+@keyframes wave-flow-front {
+  from { transform: translate3d(-2%, 2%, 0) scaleX(1.04); }
+  to { transform: translate3d(2.5%, -2%, 0) scaleX(0.99); }
+}
+
+@keyframes landmark-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  35% { transform: translate3d(var(--float-drift), var(--float-lift), 0) rotate(var(--float-tilt)); }
+  70% { transform: translate3d(calc(var(--float-drift) * -0.6), calc(var(--float-lift) * 0.35), 0) rotate(calc(var(--float-tilt) * -0.65)); }
+}
+
+@keyframes content-entrance {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+html[data-motion='paused'] *,
+html[data-motion='paused'] *::before,
+html[data-motion='paused'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-motion='paused'] .ambient-background * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-entrance,
+  .landing-entrance {
+    animation: none;
+  }
+
+  .ambient-background * {
+    animation: none !important;
+    will-change: auto;
+  }
+
+  .destination-track {
+    animation-duration: 0.001ms !important;
+  }
+}

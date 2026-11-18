@@ -1,0 +1,4 @@
+[functions.ai]
+import_map = "./functions/deno.json"
+# Verified against Supabase Auth by the handler, including projects with signing keys.
+verify_jwt = false
