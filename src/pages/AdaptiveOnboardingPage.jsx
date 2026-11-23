@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -20,6 +20,10 @@ import {
   getActiveQuestions,
 } from '../services/adaptiveExtractor'
 import { tripService } from '../services/tripService'
+import { adaptivePreferences } from '../services/aiPlanningAdapter'
+import { usePlanningExtraction } from '../hooks/usePlanningExtraction'
+import { ai } from '../services/ai'
+import PlanningExtractionStatus from '../components/PlanningExtractionStatus'
 
 const STORAGE_ONBOARDING_KEY = 'nusatrip:onboarding-prefs'
 
@@ -31,6 +35,11 @@ export default function AdaptiveOnboardingPage() {
   const searchParams = new URLSearchParams(location.search)
   const initialPrompt = searchParams.get('prompt') || ''
 
+  const [promptInput, setPromptInput] = useState(() => initialPrompt || '')
+  const [activePrompt, setActivePrompt] = useState(() => initialPrompt || '')
+  const [isEditingPrompt, setIsEditingPrompt] = useState(false)
+  const [isAnalyzing, setIsAnalyzing] = useState(false)
+
   // Inisialisasi state preferensi
   const [prefs, setPrefs] = useState(() => {
     // Coba baca dari sessionStorage
@@ -41,17 +50,51 @@ export default function AdaptiveOnboardingPage() {
       // Abaikan
     }
     // Jika ada prompt teks dari chat awal, ekstrak
-    return extractPreferences(initialPrompt)
+    return { ...extractPreferences(initialPrompt), rawPrompt: initialPrompt }
   })
 
-  // Perbarui saat prompt baru masuk dari URL
+  const extraction = usePlanningExtraction(activePrompt)
+  const edited = useRef(new Set())
   useEffect(() => {
-    if (initialPrompt && (!prefs.rawPrompt || prefs.rawPrompt !== initialPrompt)) {
-      const extracted = extractPreferences(initialPrompt)
-      setPrefs(extracted)
-      window.sessionStorage.setItem(STORAGE_ONBOARDING_KEY, JSON.stringify(extracted))
+    if (!extraction.data) return
+    const next = adaptivePreferences(extraction.data, { ...extractPreferences(''), rawPrompt: activePrompt })
+    setPrefs((current) => ({ ...current, ...Object.fromEntries(Object.entries(next).filter(([key]) => !edited.current.has(key))) }))
+  }, [extraction.data, activePrompt])
+
+  const handleAnalyzePrompt = async (textToAnalyze) => {
+    const text = (typeof textToAnalyze === 'string' ? textToAnalyze : promptInput).trim()
+    if (!text) return
+    setIsAnalyzing(true)
+    setPromptInput(text)
+    setActivePrompt(text)
+
+    // 1. Ekstraksi lokal cepat (optimistic update untuk respons instan)
+    const localResult = extractPreferences(text)
+    const localPatch = adaptivePreferences(localResult, { ...extractPreferences(''), rawPrompt: text })
+    setPrefs((current) => ({
+      ...current,
+      rawPrompt: text,
+      ...Object.fromEntries(Object.entries(localPatch).filter(([, v]) => v?.status === 'known'))
+    }))
+    setIsEditingPrompt(false)
+    setCurrentStep(0)
+
+    // 2. Ekstraksi mendalam via Supabase AI Edge Function
+    try {
+      const aiData = await ai.extractPreferences({ text })
+      if (aiData) {
+        const aiPatch = adaptivePreferences(aiData, { ...extractPreferences(''), rawPrompt: text })
+        setPrefs((current) => ({
+          ...current,
+          ...Object.fromEntries(Object.entries(aiPatch).filter(([k, v]) => !edited.current.has(k) && v?.status === 'known'))
+        }))
+      }
+    } catch (err) {
+      console.warn('AI extraction remote warning:', err.message)
+    } finally {
+      setIsAnalyzing(false)
     }
-  }, [initialPrompt])
+  }
 
   // Simpan setiap perubahan ke sessionStorage
   useEffect(() => {
@@ -82,6 +125,7 @@ export default function AdaptiveOnboardingPage() {
 
   // Helper untuk update state preferensi
   const updatePref = (field, updates) => {
+    edited.current.add(field)
     setPrefs((prev) => {
       const current = prev[field] || {}
       return {
@@ -99,7 +143,7 @@ export default function AdaptiveOnboardingPage() {
   const handleNext = () => {
     if (currentStep < activeQuestions.length) {
       setCurrentStep((prev) => prev + 1)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      window.scrollTo(0, 0)
     }
   }
 
@@ -107,7 +151,7 @@ export default function AdaptiveOnboardingPage() {
   const handleBack = () => {
     if (currentStep > 0) {
       setCurrentStep((prev) => prev - 1)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      window.scrollTo(0, 0)
     } else {
       navigate('/')
     }
@@ -115,6 +159,7 @@ export default function AdaptiveOnboardingPage() {
 
   // Navigasi lompat ke pertanyaan tertentu dari layar Review
   const handleEditFromReview = (questionId) => {
+    edited.current.add(questionId)
     // Reset status field menjadi unknown agar muncul kembali
     setPrefs((prev) => ({
       ...prev,
@@ -132,15 +177,21 @@ export default function AdaptiveOnboardingPage() {
   // Tombol Submit dari Review Screen -> Menuju ke Rekomendasi
   const handleFinalSubmit = () => {
     // Format preferensi menjadi objek standar untuk recommendation engine & trip builder
+    const travellers = prefs.travellers?.value || (prefs.travelGroup?.value === 'pasangan' ? 2 : 1)
+    const days = prefs.duration?.value || 3
+    const basis = prefs.budget?.basis || 'total'
     const standardPrefs = {
       origin: prefs.origin?.value || 'Jakarta',
       destinationId: prefs.destination?.value || null,
-      days: prefs.duration?.value || 3,
-      budget: prefs.budget?.value || 3000000,
-      travellers: prefs.travellers?.value || (prefs.travelGroup?.value === 'pasangan' ? 2 : 1),
+      days,
+      budget: (prefs.budget?.value || 3000000) * (basis.includes('per_person') ? travellers : 1) * (basis.includes('per_day') ? days : 1),
+      travellers,
       interests: prefs.interests?.value?.length ? prefs.interests.value : ['pantai', 'alam'],
       travelStyle: prefs.travelStyle?.value || 'seimbang',
       transport: prefs.transport?.value || 'sewa',
+      dates: prefs.dates?.value || null,
+      companions: prefs.travelGroup?.value || null,
+      accommodation: prefs.accommodation?.value || null,
       promptText: prefs.rawPrompt || '',
     }
 
@@ -199,20 +250,115 @@ export default function AdaptiveOnboardingPage() {
 
       {/* CENTER CONTENT: Dynamic Question or Final Review */}
       <main className="relative z-10 mx-auto my-auto w-full max-w-2xl py-8">
-        {/* Banner Konteks Chat Awal Jika Ada */}
-        {prefs.rawPrompt ? (
-          <div className="mb-6 rounded-btn border border-line bg-ice px-4 py-2.5 text-xs text-body flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap">
+        <PlanningExtractionStatus {...extraction} />
+
+        {/* Kotak Prompt / Cerita Rencana AI */}
+        {(!prefs.rawPrompt || isEditingPrompt) ? (
+          <div className="mb-8 rounded-panel border-2 border-ocean/30 bg-paper p-5 sm:p-6 shadow-soft animate-rise">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-7 w-7 items-center justify-center rounded-btn bg-ice text-ocean">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <h2 className="font-sans text-sm font-bold text-navy">
+                  Ceritakan Liburan Impianmu ke Asisten AI
+                </h2>
+              </div>
+              <span className="rounded-control border border-ocean/30 bg-ice px-2 py-0.5 text-[0.65rem] font-bold uppercase tracking-wider text-ocean">
+                AI Planner
+              </span>
+            </div>
+            <p className="text-xs text-body leading-relaxed mb-3">
+              Tuliskan tujuan, lama liburan, rombongan, atau anggaran dengan gayamu sendiri. Asisten AI NusaTrip akan menganalisisnya dan otomatis menyesuaikan pertanyaan di bawah.
+            </p>
+            <textarea
+              id="onboarding-prompt-input"
+              rows={3}
+              maxLength={2000}
+              value={promptInput}
+              onChange={(e) => setPromptInput(e.target.value)}
+              placeholder="Contoh: Mau liburan 4 hari ke Bali bareng teman 3 orang dari Surabaya, budget 6 juta, suka pantai dan kuliner..."
+              className="field resize-none text-sm w-full"
+            />
+            {/* Quick Inspiration Chips */}
+            <div className="mt-3">
+              <p className="text-[0.72rem] font-semibold uppercase tracking-wider text-muted mb-1.5">
+                Inspirasi cepat:
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'Eksplorasi Pulau Dewata 4 hari bareng teman 3 orang dari Surabaya budget 6jt',
+                  'Akhir pekan santai di Jogja 3 hari berdua naik kereta',
+                  'Petualangan alam Bromo & Ijen 3 hari dari Malang',
+                  'Wisata keluarga ke Flores & Komodo 5 hari dari Jakarta',
+                ].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => {
+                      setPromptInput(chip)
+                      handleAnalyzePrompt(chip)
+                    }}
+                    className="pressable rounded-pill border border-line bg-ice px-2.5 py-1 text-[0.72rem] text-body hover:border-ocean hover:text-navy transition-all"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-line">
+              <span className="text-[0.72rem] text-muted">
+                {promptInput.length}/2000 karakter
+              </span>
+              <div className="flex items-center gap-2">
+                {prefs.rawPrompt ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingPrompt(false)}
+                    className="pressable rounded-btn border border-line px-3 py-1.5 text-xs text-muted hover:text-navy"
+                  >
+                    Batal
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={!promptInput.trim() || isAnalyzing}
+                  onClick={() => handleAnalyzePrompt(promptInput)}
+                  className="pressable inline-flex min-h-[40px] items-center gap-2 rounded-btn bg-action px-4 py-2 text-xs font-semibold text-canvas hover:bg-action-hover disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>{isAnalyzing ? 'Menganalisis...' : 'Analisis & Sesuaikan Pertanyaan'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="mb-6 rounded-btn border border-line bg-ice p-3 sm:px-4 sm:py-2.5 text-xs text-body flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-rise">
+            <div className="flex items-center gap-2 overflow-hidden text-ellipsis">
               <Sparkles className="h-4 w-4 shrink-0 text-ocean" />
               <span className="truncate">
                 Rencana awal: <span className="text-navy italic">"{prefs.rawPrompt}"</span>
               </span>
             </div>
-            <span className="shrink-0 font-medium text-ocean text-[0.7rem] uppercase tracking-wider">
-              Adaptif
-            </span>
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+              <span className="font-medium text-ocean text-[0.7rem] uppercase tracking-wider">
+                Adaptif
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPromptInput(prefs.rawPrompt || '')
+                  setIsEditingPrompt(true)
+                }}
+                className="pressable inline-flex items-center gap-1 rounded-control border border-line bg-paper px-2.5 py-1 text-[0.7rem] font-medium text-navy hover:border-ocean hover:text-ocean"
+                title="Sunting cerita dan analisis ulang dengan AI"
+              >
+                <Edit2 className="h-3 w-3" />
+                <span>Ubah cerita</span>
+              </button>
+            </div>
           </div>
-        ) : null}
+        )}
 
         {/* 1. REVIEW SCREEN */}
         {isReviewScreen ? (

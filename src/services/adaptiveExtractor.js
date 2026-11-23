@@ -1,4 +1,4 @@
-import { travellerOrigins } from '../data/destinations'
+import { travellerOrigins } from '../data/destinations.js'
 
 /**
  * Pemetaan kata kunci destinasi ke ID destinasi internal NusaTrip.

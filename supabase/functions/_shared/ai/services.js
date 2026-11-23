@@ -72,22 +72,26 @@ export function tripActivities(trip) {
 
 export function createAIServices(client) {
   async function structured(feature, input, schema, validate = (v) => v, options = {}) {
+    const catalog = feature === 'extractPreferences' ? [] : feature === 'generateItinerary' ? catalogContext.filter((item) => input.destinationIds.includes(item.id)) : catalogContext
     const messages = [
       { role: 'system', content: `${systemPrompt}\n${featurePrompts[feature]}` },
-      { role: 'user', content: JSON.stringify({ taskData: input, catalog: catalogContext }) },
+      { role: 'user', content: JSON.stringify({ taskData: input, catalog }) },
     ]
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const raw = await client.complete({ messages, json: true, ...options })
       try {
         const parsed = schema.safeParse(JSON.parse(raw))
-        if (!parsed.success) throw new AIError('INVALID_OUTPUT')
+        if (!parsed.success) {
+          console.warn('AI schema mismatch', feature, parsed.error.issues.map((issue) => issue.path.join('.')).join(','))
+          throw new AIError('INVALID_OUTPUT')
+        }
         return validate(parsed.data)
       } catch (error) {
         if (error instanceof AIError && error.code !== 'INVALID_OUTPUT') throw error
         if (attempt === 1) throw new AIError('INVALID_OUTPUT')
         // One repair, without forwarding validation internals or provider errors.
         messages.push({ role: 'assistant', content: raw.slice(0, 24000) },
-          { role: 'user', content: 'The previous JSON failed validation. Return a corrected JSON object matching the original contract and catalog. Do not add facts or fields.' })
+          { role: 'user', content: 'The previous JSON failed validation. Return a corrected JSON object matching the original contract and catalog. Every preference field is an object with value and status. Unknown fields must be {"value":null,"status":"unknown"}, not an object containing null members or an empty array. Do not add facts or fields.' })
       }
     }
   }
@@ -107,6 +111,17 @@ export function createAIServices(client) {
       for (const id of input.destinationIds) if (!catalogIds.has(id)) throw new AIError('INVALID_INPUT')
       return structured('generateItinerary', input, itinerarySchema, (output) => {
         if (output.totalDays !== input.totalDays) throw new AIError('INVALID_OUTPUT')
+        const seen = new Set()
+        let previous = null
+        for (let day = 1; day <= output.totalDays; day += 1) {
+          const ids = new Set(output.activities.filter((a) => a.day === day).map((a) => a.destinationId))
+          if (ids.size !== 1) throw new AIError('INVALID_OUTPUT')
+          const id = [...ids][0]
+          if (id !== previous && seen.has(id)) throw new AIError('INVALID_OUTPUT')
+          seen.add(id)
+          previous = id
+        }
+        if (input.destinationIds.some((id) => !seen.has(id))) throw new AIError('INVALID_OUTPUT')
         return { ...validateItinerary(output, new Set(input.destinationIds)), facts: { prices: null, openingHours: null, roadRoutes: null, distances: null, travelDurations: null }, visitDurationStatus: 'suggested' }
       }, input.options)
     },

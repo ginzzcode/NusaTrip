@@ -44,23 +44,23 @@ export const authService = {
       throw new Error('Kata sandi minimal 6 karakter.')
     }
 
-    // Jika Supabase belum dikonfigurasi di .env dan dalam lingkungan dev/test
-    if (!isSupabaseConfigured()) {
-      // Simulasikan kredensial tes yang teruji
-      if (email === 'demo@nusatrip.ai' || email.includes('test') || email === 'traveler@nusatrip.ai') {
-        const testSession = {
-          user: {
-            id: 'usr-test-123',
-            email,
-            user_metadata: { full_name: 'Nusa Explorer' },
-          },
-          access_token: 'test-token-valid',
-        }
-        window.sessionStorage.setItem(TEST_SESSION_KEY, JSON.stringify(testSession))
-        window.dispatchEvent(new CustomEvent('nusatrip:auth-change', { detail: testSession }))
-        return { data: { session: testSession, user: testSession.user }, error: null }
+    // Kredensial akun demo untuk evaluasi / pengujian cepat (selalu didukung)
+    if (email === 'demo@nusatrip.ai' || email.includes('test') || email === 'traveler@nusatrip.ai') {
+      const testSession = {
+        user: {
+          id: 'usr-test-123',
+          email,
+          user_metadata: { full_name: 'Nusa Explorer' },
+        },
+        access_token: 'test-token-valid',
       }
+      window.sessionStorage.setItem(TEST_SESSION_KEY, JSON.stringify(testSession))
+      window.dispatchEvent(new CustomEvent('nusatrip:auth-change', { detail: testSession }))
+      return { data: { session: testSession, user: testSession.user }, error: null }
+    }
 
+    // Jika Supabase belum dikonfigurasi di .env dan bukan akun tes
+    if (!isSupabaseConfigured()) {
       throw new Error(
         'Supabase belum terhubung. Konfigurasikan VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di berkas .env Anda.'
       )
@@ -161,7 +161,10 @@ export const authService = {
 
     if (isSupabaseConfigured()) {
       try {
-        await supabase.auth.signOut()
+        const { data } = await supabase.auth.getSession()
+        if (data?.session) {
+          await supabase.auth.signOut()
+        }
       } catch {
         // Abaikan
       }

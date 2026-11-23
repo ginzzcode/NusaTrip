@@ -72,5 +72,6 @@ Migrasi ini mendefinisikan tabel profil, perjalanan, preferensi, itinerary, sert
 
 - Supabase client dan auth service sudah membaca kedua variabel environment tersebut.
 - Placeholder tidak dianggap sebagai konfigurasi Supabase aktif.
-- Penyiapan ini belum menghubungkan proyek sungguhan atau menjalankan migrasi remote.
-- Aplikasi masih memiliki sesi demo/pengujian dan fallback penyimpanan lokal dari prototipe. Keberhasilan login demo bukan bukti autentikasi Supabase atau penyimpanan cloud berhasil. Pemisahan mode demo dari produksi dan pemeriksaan otorisasi perlu dilakukan pada tahap integrasi auth/backend berikutnya.
+- Proyek NusaTrip sudah dihubungkan dan ketiga migrasi remote diterapkan pada 18 November 2026, termasuk kuota AI dan metadata perjalanan. Edge Function `ai` sudah dideploy dan diuji dengan provider asli.
+- AI membutuhkan sesi Supabase asli. Sesi demo/pengujian browser tidak diterima backend AI. Penyimpanan perjalanan menunggu keberhasilan Supabase sebelum menampilkan hasil tersimpan.
+- Rincian konfigurasi, batas fitur, dan bukti pengujian tersedia di [docs/AI_SETUP.md](docs/AI_SETUP.md). Frontend hosting perlu dibuild/deploy terpisah agar memakai perubahan terbaru.

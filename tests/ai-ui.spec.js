@@ -9,7 +9,7 @@ async function setup(page, responder) {
   const errors = []
   let commits = 0
   page.on('pageerror', (error) => errors.push(error.message))
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(`${message.text()} ${message.location().url}`) })
   await page.addInitScript(({ userId }) => {
     const user = { id: userId, email: 'unit@example.test', user_metadata: {}, app_metadata: {}, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' }
     const expires = Math.floor(Date.now() / 1000) + 3600
@@ -27,7 +27,7 @@ async function setup(page, responder) {
   await page.route('**/rest/v1/trips*', async (route) => {
     const method = route.request().method()
     if (method === 'PATCH') commits += 1
-    await route.fulfill({ json: method === 'GET' ? [] : { id: remoteId, updated_at: '2026-11-18T00:00:00Z' } })
+    await route.fulfill({ json: method === 'GET' ? (route.request().url().includes('select=id%2Cstops') ? { id: remoteId, total_days: 1, stops: [{ id: 'ubud-0', destinationId: 'ubud-sawah', startDay: 1, activities: [{ day: 1, title: 'Kunjungan budaya', detail: 'Jelajah kawasan' }] }], updated_at: '2026-11-18T00:00:00Z' } : []) : { id: remoteId, updated_at: '2026-11-18T00:00:00Z' } })
   })
   await page.route('**/functions/v1/ai', responder)
   await page.goto('/itinerary/itinerary-ui-test')

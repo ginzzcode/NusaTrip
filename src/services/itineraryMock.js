@@ -1,7 +1,7 @@
-import { addDays, makeId } from '../lib/format'
-import { destinationById } from '../data/destinations'
-import { estimateLeg } from '../data/routes'
-import { estimateBudget } from './recommendMock'
+import { addDays, makeId } from '../lib/format.js'
+import { destinationById } from '../data/destinations.js'
+import { estimateLeg } from '../data/routes.js'
+import { estimateBudget } from './recommendMock.js'
 
 /**
  * Susun itinerary dari daftar destinasi terpilih.
@@ -57,6 +57,7 @@ export function buildItinerary({ prefs, selectIds, startDate = null }) {
 
   return {
     id: makeId('itinerary'),
+    status: 'draft',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     title: titleFor(stops),

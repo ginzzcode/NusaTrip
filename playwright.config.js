@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests',
-  testIgnore: 'ai-ui.spec.js',
+  testIgnore: ['ai-ui.spec.js', 'ai-planning-ui.spec.js'],
   timeout: 45000,
   fullyParallel: false,
   reporter: [['list']],

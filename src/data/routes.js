@@ -1,4 +1,4 @@
-import { destinationById, destinationList } from '../data/destinations'
+import { destinationById, destinationList } from '../data/destinations.js'
 
 /**
  * Rute contoh antardestinasi. `hours` adalah perkiraan waktu tempuh darat,

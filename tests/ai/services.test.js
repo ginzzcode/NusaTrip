@@ -74,6 +74,16 @@ test('modification proposals preserve unrelated activities and never mutate sour
   ]) assert.throws(() => applyProposal(source, { summary: 'x', changes }), { code: 'INVALID_OUTPUT' })
 })
 
+test('generation rejects split destination blocks and missing selections', async () => {
+  const a = activity('a', 1)
+  const b = { ...activity('b', 2), destinationId: 'borobudur' }
+  for (const bad of [
+    { totalDays: 2, activities: [a, activity('b', 2)] },
+    { totalDays: 3, activities: [a, b, activity('c', 3)] },
+    { totalDays: 2, activities: [a, { ...b, day: 1, order: 2 }, activity('c', 2)] },
+  ]) await assert.rejects(mockServices([bad, bad]).generateItinerary({ destinationIds: ['ubud-sawah', 'borobudur'], totalDays: bad.totalDays }), { code: 'INVALID_OUTPUT' })
+})
+
 test('legacy stops adapt to stable activity IDs', () => {
   const output = tripActivities({ total_days: 1, stops: [{ id: 'ubud-0', startDay: 1, destinationId: 'ubud-sawah', activities: [{ day: 1, title: 'Kunjungan', detail: 'Budaya' }] }] })
   assert.equal(output.activities[0].id, 'ubud-0:activity:0')

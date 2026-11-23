@@ -11,9 +11,12 @@ export class AIRequestError extends Error {
 
 async function request(feature, payload = {}, { signal } = {}) {
   if (!isSupabaseConfigured()) throw new AIRequestError('CONFIGURATION', 'Hubungkan Supabase untuk menggunakan AI.')
-  // Deliberately use the real SDK session, not browser demo/test sessions.
+  // Gunakan sesi asli Supabase Auth SDK; sesi demo/lokal tanpa token Supabase tidak memanggil API remote
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
-  if (sessionError || !sessionData.session) throw new AIRequestError('UNAUTHORIZED', 'Silakan masuk untuk menggunakan AI.')
+  if (sessionError || !sessionData?.session?.access_token) {
+    throw new AIRequestError('UNAUTHORIZED', 'Silakan masuk ke Supabase untuk menggunakan AI.')
+  }
+  const session = sessionData.session
   const controller = new AbortController()
   const abort = () => controller.abort()
   signal?.addEventListener('abort', abort, { once: true })
@@ -22,7 +25,7 @@ async function request(feature, payload = {}, { signal } = {}) {
   try {
     const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/ai`, {
       method: 'POST', signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: `Bearer ${sessionData.session.access_token}` },
+      headers: { 'Content-Type': 'application/json', apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}` },
       body: JSON.stringify({ ...payload, feature }),
     })
     let result

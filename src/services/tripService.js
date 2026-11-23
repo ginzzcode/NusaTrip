@@ -4,6 +4,17 @@ import { currentActivities } from './aiItineraryAdapter'
 
 const LOCAL_STORAGE_KEY = 'nusatrip-ai:trips'
 const DRAFT_KEY = 'nusatrip-ai:last-builder'
+const isUUID = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '')
+const metadata = (trip) => ({ prefs: trip.prefs, costs: trip.costs, revisions: trip.revisions || [], source: trip.source, facts: trip.facts })
+const fromRemote = (row, local = {}) => ({
+  ...local, ...(row.planning_metadata || {}), id: local.id || row.id, remoteId: row.id, userId: row.user_id,
+  title: row.title, status: row.status, startDate: row.start_date, endDate: row.end_date,
+  totalDays: row.total_days, budget: row.budget, stops: row.stops || [],
+  prefs: row.planning_metadata?.prefs || local.prefs || { origin: row.origin || '', budget: Number(row.budget) || 0, days: row.total_days, travellers: 1, interests: [] },
+  costs: row.planning_metadata?.costs || local.costs || { transport: 0, stayAndActivities: 0, total: 0, perPerson: 0 },
+  revisions: row.planning_metadata?.revisions || local.revisions || [],
+  createdAt: row.created_at, updatedAt: row.updated_at,
+})
 
 const readLocal = () => {
   try {
@@ -39,8 +50,9 @@ export const tripService = {
     }
 
     const localTrips = readLocal().filter((t) => t.userId === user.id)
+    const isDemoUser = user.id?.startsWith('identity-') || user.id?.startsWith('demo-') || user.id?.startsWith('usr-')
 
-    if (isSupabaseConfigured()) {
+    if (isSupabaseConfigured() && !isDemoUser) {
       try {
         const { data, error } = await supabase
           .from('trips')
@@ -51,21 +63,9 @@ export const tripService = {
         if (!error && data) {
           // Gabungkan dengan data lokal tanpa duplikasi
           const combinedMap = new Map()
-          localTrips.forEach((t) => combinedMap.set(t.id, t))
+          localTrips.forEach((t) => combinedMap.set(t.remoteId || t.id, t))
           data.forEach((remote) => {
-            combinedMap.set(remote.id, {
-              id: remote.id,
-              userId: user.id,
-              title: remote.title,
-              status: remote.status,
-              startDate: remote.start_date,
-              endDate: remote.end_date,
-              totalDays: remote.total_days,
-              budget: remote.budget,
-              stops: remote.stops || [],
-              createdAt: remote.created_at,
-              updatedAt: remote.updated_at,
-            })
+            combinedMap.set(remote.id, fromRemote(remote, combinedMap.get(remote.id)))
           })
           return Array.from(combinedMap.values()).sort(
             (a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt)
@@ -85,36 +85,27 @@ export const tripService = {
     const user = await authService.getUser()
     if (!user) return null
 
-    if (isSupabaseConfigured()) {
+    const local = readLocal().find((trip) => (trip.id === id || trip.remoteId === id) && trip.userId === user.id)
+    const remoteId = local?.remoteId || (isUUID(id) ? id : null)
+    const isDemoUser = user.id?.startsWith('identity-') || user.id?.startsWith('demo-') || user.id?.startsWith('usr-')
+    if (isSupabaseConfigured() && remoteId && !isDemoUser) {
       try {
         const { data, error } = await supabase
           .from('trips')
           .select('*')
-          .eq('id', id)
+          .eq('id', remoteId)
           .eq('user_id', user.id)
           .maybeSingle()
 
         if (!error && data) {
-          return {
-            id: data.id,
-            userId: user.id,
-            title: data.title,
-            status: data.status,
-            startDate: data.start_date,
-            endDate: data.end_date,
-            totalDays: data.total_days,
-            budget: data.budget,
-            stops: data.stops || [],
-            createdAt: data.created_at,
-            updatedAt: data.updated_at,
-          }
+          return fromRemote(data, local)
         }
       } catch {
         // Fallback ke lokal
       }
     }
 
-    const found = readLocal().find((trip) => trip.id === id)
+    const found = local
     if (found && found.userId === user.id) {
       return found
     }
@@ -130,36 +121,31 @@ export const tripService = {
       updatedAt: new Date().toISOString(),
     }
 
-    // 1. Simpan ke LocalStorage agar selalu tersedia offline
+    const cached = readLocal().find((trip) => trip.id === itinerary.id && trip.userId === user.id)
+    const isDemoUser = user.id?.startsWith('identity-') || user.id?.startsWith('demo-') || user.id?.startsWith('usr-')
+    if (remote && isSupabaseConfigured() && !isDemoUser) {
+      const remoteId = itinerary.remoteId || cached?.remoteId || (isUUID(itinerary.id) ? itinerary.id : crypto.randomUUID())
+      const { data, error } = await supabase.from('trips').upsert({
+        id: remoteId, user_id: user.id, title: itinerary.title || 'Perjalanan baru',
+        status: itinerary.status || 'draft', start_date: itinerary.startDate || null, end_date: itinerary.endDate || null,
+        total_days: itinerary.totalDays || 1, budget: itinerary.prefs?.budget || itinerary.budget || 0,
+        origin: itinerary.prefs?.origin || null, destination_id: itinerary.prefs?.destinationId || null,
+        stops: itinerary.stops || [], ai_plan: null, planning_metadata: metadata(itinerary), updated_at: record.updatedAt,
+      }).select('id').single()
+      if (error || !data) {
+        throw new Error('Perjalanan belum tersimpan ke Supabase. Periksa koneksi lalu coba lagi.')
+      } else {
+        record.remoteId = data.id
+      }
+    } else if (isDemoUser) {
+      record.remoteId = itinerary.remoteId || cached?.remoteId || (isUUID(itinerary.id) ? itinerary.id : crypto.randomUUID())
+    }
+
     const localTrips = readLocal()
     const index = localTrips.findIndex((t) => t.id === itinerary.id && t.userId === user.id)
     if (index >= 0) localTrips[index] = record
     else localTrips.unshift({ ...record, createdAt: new Date().toISOString() })
     writeLocal(localTrips)
-
-    // 2. Simpan ke Supabase jika ada sesi pengguna
-    if (remote && isSupabaseConfigured()) {
-      try {
-        if (user) {
-          await supabase.from('trips').upsert({
-            id: itinerary.remoteId || (itinerary.id.includes('-') && itinerary.id.length >= 32 ? itinerary.id : undefined),
-            user_id: user.id,
-            title: itinerary.title || 'Petualangan Baru',
-            status: itinerary.status || 'draft',
-            start_date: itinerary.startDate || null,
-            end_date: itinerary.endDate || null,
-            total_days: itinerary.totalDays || 1,
-            budget: itinerary.budget || 0,
-            origin: itinerary.origin || null,
-            destination_id: itinerary.destinationId || null,
-            stops: itinerary.stops || [],
-            updated_at: new Date().toISOString(),
-          })
-        }
-      } catch (err) {
-        console.warn('Gagal menyinkronkan trip ke Supabase:', err)
-      }
-    }
 
     return record
   },
@@ -167,7 +153,8 @@ export const tripService = {
   async syncForAI(itinerary) {
     const { data: { session }, error: sessionError } = await supabase.auth.getSession()
     if (sessionError || !session) throw new Error('Silakan masuk ke Supabase untuk menggunakan AI.')
-    const existingId = itinerary.remoteId || (/^[0-9a-f-]{36}$/i.test(itinerary.id) ? itinerary.id : null)
+    const cached = readLocal().find((trip) => trip.id === itinerary.id && trip.userId === session.user.id)
+    const existingId = itinerary.remoteId || cached?.remoteId || (isUUID(itinerary.id) ? itinerary.id : null)
     if (existingId) {
       const { data, error } = await supabase.from('trips').select('id,stops,total_days,updated_at')
         .eq('id', existingId).eq('user_id', session.user.id).maybeSingle()
@@ -181,9 +168,13 @@ export const tripService = {
     const { data, error } = await supabase.from('trips').insert({
       id: remoteId, user_id: session.user.id, title: itinerary.title,
       total_days: itinerary.totalDays, stops: itinerary.stops, ai_plan: null,
+      status: itinerary.status || 'draft', start_date: itinerary.startDate || null, end_date: itinerary.endDate || null,
+      budget: itinerary.prefs?.budget || 0, origin: itinerary.prefs?.origin || null,
+      planning_metadata: metadata(itinerary),
       updated_at: new Date().toISOString(),
     }).select('id,updated_at').single()
     if (error || !data) throw new Error('Simpan perjalanan ke Supabase gagal. Usulan AI belum diminta.')
+    await this.save({ ...itinerary, remoteId: data.id }, { remote: false })
     return data
   },
 
@@ -191,7 +182,7 @@ export const tripService = {
     const { data: { session }, error: sessionError } = await supabase.auth.getSession()
     if (sessionError || !session) throw new Error('Silakan masuk kembali untuk menerapkan usulan AI.')
     const { data, error } = await supabase.from('trips').update({
-      stops: itinerary.stops, updated_at: new Date().toISOString(),
+      stops: itinerary.stops, ai_plan: null, planning_metadata: metadata(itinerary), updated_at: new Date().toISOString(),
     }).eq('id', proposal.tripId).eq('user_id', session.user.id)
       .eq('updated_at', proposal.baseUpdatedAt).select('id').maybeSingle()
     if (error || !data) throw new Error('Perjalanan berubah atau tidak dapat disimpan. Muat ulang dan minta usulan baru.')
@@ -200,21 +191,15 @@ export const tripService = {
   async remove(id) {
     const user = await authService.getUser()
     if (!user) throw new Error('Silakan masuk untuk menghapus perjalanan.')
-    // 1. Hapus dari lokal
+    const existing = readLocal().find((trip) => trip.id === id && trip.userId === user.id)
+    const remoteId = existing?.remoteId || (isUUID(id) ? id : null)
+    const isDemoUser = user.id?.startsWith('identity-') || user.id?.startsWith('demo-') || user.id?.startsWith('usr-')
+    if (isSupabaseConfigured() && remoteId && !isDemoUser) {
+      const { error } = await supabase.from('trips').delete().eq('id', remoteId).eq('user_id', user.id)
+      if (error) throw new Error('Perjalanan belum dapat dihapus dari Supabase. Coba lagi.')
+    }
     const filtered = readLocal().filter((trip) => trip.id !== id || trip.userId !== user.id)
     writeLocal(filtered)
-
-    // 2. Hapus dari Supabase jika login
-    if (isSupabaseConfigured()) {
-      try {
-        const user = await authService.getUser()
-        if (user) {
-          await supabase.from('trips').delete().eq('id', id).eq('user_id', user.id)
-        }
-      } catch (err) {
-        console.warn('Gagal menghapus trip dari Supabase:', err)
-      }
-    }
 
     return true
   },

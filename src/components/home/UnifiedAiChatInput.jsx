@@ -45,6 +45,7 @@ export default function UnifiedAiChatInput() {
           <input
             id="unified-ai-chat-input"
             type="text"
+            maxLength={2000}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="Aku ingin liburan 3 hari dengan budget Rp2 juta..."

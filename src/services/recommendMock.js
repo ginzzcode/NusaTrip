@@ -1,4 +1,4 @@
-import { destinationById, destinationList } from '../data/destinations'
+import { destinationById, destinationList } from '../data/destinations.js'
 
 /**
  * Hitung kecocokan destinasi terhadap preferensi pengguna.
@@ -148,3 +148,5 @@ function labelFor(id) {
   }
   return labels[id] ?? id
 }
+
+export const rankDestinations = scoreDestinations

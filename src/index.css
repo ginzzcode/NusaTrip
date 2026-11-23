@@ -642,6 +642,56 @@
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
+/* 3D Curved Perspective Showcase & Bento Utilities */
+.perspective-container {
+  perspective: 1400px;
+  perspective-origin: center 45%;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+@keyframes float-subtle-1 {
+  0%, 100% { transform: translateY(0px) rotateZ(0deg); }
+  50% { transform: translateY(-8px) rotateZ(0.5deg); }
+}
+
+@keyframes float-subtle-2 {
+  0%, 100% { transform: translateY(0px) rotateZ(0deg); }
+  50% { transform: translateY(-11px) rotateZ(-0.5deg); }
+}
+
+@keyframes float-subtle-3 {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+.animate-float-1 {
+  animation: float-subtle-1 6.5s ease-in-out infinite;
+}
+
+.animate-float-2 {
+  animation: float-subtle-2 8s ease-in-out 1.2s infinite;
+}
+
+.animate-float-3 {
+  animation: float-subtle-3 7s ease-in-out 2.4s infinite;
+}
+
+.glass-card-3d {
+  background: rgba(25, 21, 18, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(233, 188, 127, 0.18);
+  box-shadow: 0 20px 45px -15px rgba(0, 0, 0, 0.75), 0 0 24px -6px rgba(233, 188, 127, 0.08);
+}
+
+.glass-card-3d:hover {
+  border-color: rgba(233, 188, 127, 0.45);
+  box-shadow: 0 26px 55px -12px rgba(0, 0, 0, 0.85), 0 0 35px -4px rgba(233, 188, 127, 0.18);
+}
+
 html[data-motion='paused'] *,
 html[data-motion='paused'] *::before,
 html[data-motion='paused'] *::after {
@@ -659,6 +709,12 @@ html[data-motion='paused'] .ambient-background * {
   .route-entrance,
   .landing-entrance {
     animation: none;
+  }
+
+  .animate-float-1,
+  .animate-float-2,
+  .animate-float-3 {
+    animation: none !important;
   }
 
   .ambient-background * {

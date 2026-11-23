@@ -1,0 +1,196 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { extractPreferences, getActiveQuestions } from '../../src/services/adaptiveExtractor.js'
+import { adaptivePreferences, planningPreferences, generatedItinerary } from '../../src/services/aiPlanningAdapter.js'
+import { createAIServices } from '../../supabase/functions/_shared/ai/services.js'
+
+const unknownPreferences = () => Object.fromEntries(
+  ['destination', 'origin', 'dates', 'duration', 'budget', 'budgetType', 'travellers', 'companions', 'interests', 'transport', 'travelStyle', 'accommodation']
+    .map((key) => [key, { value: null, status: 'unknown' }])
+)
+
+const mockServices = (outputs) => createAIServices({
+  complete: async () => typeof outputs[0] === 'string' ? outputs.shift() : JSON.stringify(outputs.shift())
+})
+
+test('AI question generation flow: full prompt skips known questions', async () => {
+  // 1. User provides prompt: "Mau liburan 3 hari ke Ubud Bali berdua dari Jakarta dengan budget 6 juta suka budaya dan pantai"
+  const rawPrompt = 'Mau liburan 3 hari ke Ubud Bali berdua dari Jakarta dengan budget 6 juta suka budaya dan pantai'
+
+  // Local optimistic extraction
+  const localExtracted = extractPreferences(rawPrompt)
+  assert.equal(localExtracted.destination.status, 'known')
+  assert.equal(localExtracted.destination.value, 'ubud-sawah')
+  assert.equal(localExtracted.origin.status, 'known')
+  assert.equal(localExtracted.origin.value, 'Jakarta')
+  assert.equal(localExtracted.duration.status, 'known')
+  assert.equal(localExtracted.duration.value, 3)
+  assert.equal(localExtracted.budget.status, 'known')
+  assert.equal(localExtracted.budget.value, 6000000)
+  assert.equal(localExtracted.travelGroup.status, 'known')
+  assert.equal(localExtracted.travelGroup.value, 'pasangan')
+  assert.equal(localExtracted.travellers.status, 'known')
+  assert.equal(localExtracted.travellers.value, 2)
+  assert.ok(localExtracted.interests.value.includes('budaya'))
+  assert.ok(localExtracted.interests.value.includes('pantai'))
+
+  // AI Remote extraction response simulation
+  const aiPreferencesOutput = unknownPreferences()
+  aiPreferencesOutput.destination = { value: 'Ubud, Bali', status: 'known' }
+  aiPreferencesOutput.origin = { value: 'Jakarta', status: 'known' }
+  aiPreferencesOutput.duration = { value: 3, status: 'known' }
+  aiPreferencesOutput.budget = { value: 6000000, status: 'known' }
+  aiPreferencesOutput.budgetType = { value: 'total', status: 'known' }
+  aiPreferencesOutput.travellers = { value: 2, status: 'known' }
+  aiPreferencesOutput.companions = { value: 'pasangan', status: 'known' }
+  aiPreferencesOutput.interests = { value: ['budaya', 'pantai'], status: 'known' }
+
+  // Embed AI preferences into Onboarding system via adaptivePreferences
+  const emptyBase = { ...extractPreferences(''), rawPrompt }
+  const mergedPrefs = adaptivePreferences(aiPreferencesOutput, emptyBase)
+
+  assert.equal(mergedPrefs.destination.value, 'ubud-sawah')
+  assert.equal(mergedPrefs.destination.status, 'known')
+  assert.equal(mergedPrefs.origin.value, 'Jakarta')
+  assert.equal(mergedPrefs.duration.value, 3)
+  assert.equal(mergedPrefs.budget.value, 6000000)
+  assert.equal(mergedPrefs.budget.basis, 'total')
+  assert.equal(mergedPrefs.travellers.value, 2)
+  assert.equal(mergedPrefs.travelGroup.value, 'pasangan')
+  assert.deepEqual(mergedPrefs.interests.value, ['budaya', 'pantai'])
+
+  // Check active question generation
+  const activeQuestions = getActiveQuestions(mergedPrefs)
+  const activeIds = activeQuestions.map((q) => q.id)
+
+  // Questions for known fields (destination, origin, duration, budget, companions, interests) must be SKIPPED!
+  assert.ok(!activeIds.includes('destination'), 'Destination question should be skipped')
+  assert.ok(!activeIds.includes('origin'), 'Origin question should be skipped')
+  assert.ok(!activeIds.includes('duration'), 'Duration question should be skipped')
+  assert.ok(!activeIds.includes('budget'), 'Budget question should be skipped')
+  assert.ok(!activeIds.includes('companions'), 'Companions question should be skipped')
+  assert.ok(!activeIds.includes('interests'), 'Interests question should be skipped')
+
+  // Only optional questions remain (style, transport, accommodation)
+  assert.ok(activeIds.includes('style'))
+  assert.ok(activeIds.includes('transport'))
+  assert.ok(activeIds.includes('accommodation'))
+})
+
+test('AI question generation flow: partial prompt generates only missing required questions', async () => {
+  // User only says: "Mau jalan-jalan 2 hari tapi belum tahu mau ke mana"
+  const rawPrompt = 'Mau jalan-jalan 2 hari tapi belum tahu mau ke mana'
+  const localExtracted = extractPreferences(rawPrompt)
+
+  assert.equal(localExtracted.duration.status, 'known')
+  assert.equal(localExtracted.duration.value, 2)
+  assert.equal(localExtracted.destination.status, 'unknown')
+  assert.equal(localExtracted.origin.status, 'unknown')
+  assert.equal(localExtracted.budget.status, 'unknown')
+
+  const activeQuestions = getActiveQuestions(localExtracted)
+  const activeIds = activeQuestions.map((q) => q.id)
+
+  // Missing questions must be generated
+  assert.ok(activeIds.includes('destination'), 'Destination question must be asked')
+  assert.ok(activeIds.includes('origin'), 'Origin question must be asked')
+  assert.ok(activeIds.includes('budget'), 'Budget question must be asked')
+  assert.ok(activeIds.includes('companions'), 'Companions question must be asked')
+  assert.ok(activeIds.includes('interests'), 'Interests question must be asked')
+
+  // Duration was known, so duration question must NOT be asked
+  assert.ok(!activeIds.includes('duration'), 'Duration question must be skipped')
+})
+
+test('AI question generation flow: 1-day trip automatically omits accommodation question', async () => {
+  const prefs = {
+    ...extractPreferences(''),
+    duration: { value: 1, status: 'known' },
+    destination: { value: 'prambanan', status: 'known' },
+    origin: { value: 'Yogyakarta', status: 'known' },
+    budget: { value: 500000, basis: 'total', status: 'known' },
+    travelGroup: { value: 'sendiri', status: 'known' },
+    travellers: { value: 1, status: 'known' },
+    interests: { value: ['budaya'], status: 'known' },
+    travelStyle: { value: 'santai', status: 'known' },
+    transport: { value: 'motor', status: 'known' },
+  }
+
+  const activeQuestions = getActiveQuestions(prefs)
+  const activeIds = activeQuestions.map((q) => q.id)
+
+  // Accommodation must be suppressed for 1-day trips
+  assert.ok(!activeIds.includes('accommodation'), 'Accommodation must not be asked for 1-day trip')
+  assert.equal(activeQuestions.length, 0, 'All questions are resolved; ready for review screen')
+})
+
+test('AI travel plan generation flow: end-to-end recommendation and itinerary building', async () => {
+  const prefs = {
+    origin: 'Jakarta',
+    days: 2,
+    budget: 5000000,
+    travellers: 2,
+    interests: ['budaya', 'alam'],
+    transport: 'sewa',
+  }
+
+  // 1. Generate planning preferences contract for AI
+  const aiFormattedPrefs = planningPreferences(prefs)
+  assert.equal(aiFormattedPrefs.origin.value, 'Jakarta')
+  assert.equal(aiFormattedPrefs.duration.value, 2)
+  assert.equal(aiFormattedPrefs.travellers.value, 2)
+  assert.deepEqual(aiFormattedPrefs.interests.value, ['budaya', 'alam'])
+
+  // 2. AI recommendation service
+  const aiRecommendationResponse = {
+    recommendations: [
+      { destinationId: 'ubud-sawah', rank: 1, explanation: 'Pusat budaya dan panorama sawah bertingkat di Bali.' },
+      { destinationId: 'prambanan', rank: 2, explanation: 'Kompleks candi megah sarat nilai sejarah dan budaya.' }
+    ]
+  }
+
+  const services = mockServices([aiRecommendationResponse])
+  const recommendationsResult = await services.recommendDestinations({ preferences: aiFormattedPrefs })
+
+  assert.equal(recommendationsResult.recommendations.length, 2)
+  assert.equal(recommendationsResult.recommendations[0].destinationId, 'ubud-sawah')
+  assert.equal(recommendationsResult.recommendations[0].rank, 1)
+
+  // User selects 'ubud-sawah'
+  const selectedDestinations = ['ubud-sawah']
+
+  // 3. AI Itinerary Generation service
+  const aiItineraryResponse = {
+    totalDays: 2,
+    activities: [
+      { id: 'act-1', day: 1, order: 1, destinationId: 'ubud-sawah', description: 'Kunjungan Pura Tirta Empul dan desa adat', suggestedVisitMinutes: 90 },
+      { id: 'act-2', day: 1, order: 2, destinationId: 'ubud-sawah', description: 'Menikmati kuliner tradisional bebek betutu', suggestedVisitMinutes: 60 },
+      { id: 'act-3', day: 2, order: 1, destinationId: 'ubud-sawah', description: 'Trekking di Terasering Tegallalang saat pagi', suggestedVisitMinutes: 120 },
+      { id: 'act-4', day: 2, order: 2, destinationId: 'ubud-sawah', description: 'Belanja kerajinan di Pasar Seni Ubud', suggestedVisitMinutes: 60 },
+    ]
+  }
+
+  const services2 = mockServices([aiItineraryResponse])
+  const generatedPlan = await services2.generateItinerary({
+    totalDays: prefs.days,
+    destinationIds: selectedDestinations,
+    preferences: aiFormattedPrefs
+  })
+
+  // Validate AI output against strict domain rules
+  assert.equal(generatedPlan.totalDays, 2)
+  assert.equal(generatedPlan.activities.length, 4)
+  assert.equal(generatedPlan.visitDurationStatus, 'suggested')
+
+  // 4. Adapt AI plan into full client itinerary with stops, travel times, and costs
+  const fullItinerary = generatedItinerary(generatedPlan, prefs, selectedDestinations)
+
+  assert.ok(fullItinerary.id, 'Itinerary has a valid UUID')
+  assert.equal(fullItinerary.source, 'ai')
+  assert.equal(fullItinerary.totalDays, 2)
+  assert.equal(fullItinerary.stops.length, 1)
+  assert.equal(fullItinerary.stops[0].destinationId, 'ubud-sawah')
+  assert.equal(fullItinerary.stops[0].activities.length, 4)
+  assert.ok(fullItinerary.costs.total > 0, 'Costs calculated')
+  assert.ok(fullItinerary.costs.perPerson > 0, 'Per person cost calculated')
+})

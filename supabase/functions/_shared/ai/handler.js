@@ -52,7 +52,7 @@ export function createHandler({ env, authenticate, consumeQuota, loadTrip, clien
           return respond({ ok: true, data: { configurationValid: false, providerReachable: false, model: null, health: 'unconfigured' } })
         }
         try {
-          await clientFactory(config).complete({ messages: [{ role: 'user', content: 'Reply OK.' }], maxTokens: 8, temperature: null, timeoutMs: Math.min(config.timeoutMs, 15000) })
+          await clientFactory(config).complete({ messages: [{ role: 'user', content: 'Reply only OK. Do not explain.' }], maxTokens: Math.min(config.maxTokens, 1024), temperature: null, timeoutMs: Math.min(config.timeoutMs, 30000) })
           return respond({ ok: true, data: { configurationValid: true, providerReachable: true, model: config.model, health: 'healthy' } })
         } catch (error) {
           return respond({ ok: true, data: { configurationValid: true, providerReachable: !['NETWORK', 'TIMEOUT'].includes(error.code), model: config.model, health: 'unhealthy', code: safeError(error).code } })

@@ -33,6 +33,22 @@ test('unsupported optional parameters are removed individually and remembered', 
   assert.equal(calls, 5)
 })
 
+test('Nemotron requests disable thinking and negotiate an unsupported template option', async () => {
+  const bodies = []
+  const client = createAIClient({ ...config, model: 'nemotron-3.5-lightning' }, { fetchImpl: async (_, options) => {
+    const body = JSON.parse(options.body)
+    bodies.push(body)
+    if (body.chat_template_kwargs) return Response.json({ error: { param: 'chat_template_kwargs', message: 'Unsupported parameter' } }, { status: 400 })
+    return ok()
+  } })
+  await client.complete({ messages })
+  await client.complete({ messages })
+  assert.deepEqual(bodies[0].chat_template_kwargs, { enable_thinking: false })
+  assert.equal(Object.hasOwn(bodies[1], 'chat_template_kwargs'), false)
+  assert.equal(Object.hasOwn(bodies[2], 'chat_template_kwargs'), false)
+  assert.equal(bodies[1].max_tokens, config.maxTokens)
+})
+
 test('permanent failures are safe and never retried', async () => {
   for (const [status, code] of [[400, 'PROVIDER_BAD_REQUEST'], [401, 'PROVIDER_AUTH'], [403, 'PROVIDER_AUTH'], [404, 'PROVIDER_NOT_FOUND']]) {
     let calls = 0

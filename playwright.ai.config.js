@@ -3,7 +3,7 @@ import config from './playwright.config.js'
 
 export default defineConfig({
   ...config,
-  testMatch: 'ai-ui.spec.js',
+  testMatch: ['ai-ui.spec.js', 'ai-planning-ui.spec.js'],
   testIgnore: [],
   use: { ...config.use, baseURL: 'http://localhost:5181' },
   webServer: {

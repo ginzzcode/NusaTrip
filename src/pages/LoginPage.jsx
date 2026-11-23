@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
 
 export default function LoginPage() {
-  const { user, isConfigured, signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth()
+  const { user, signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -275,21 +275,19 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Petunjuk konfigurasi jika Supabase belum terhubung */}
-          {!isConfigured ? (
-            <div className="mt-6 rounded-btn border border-line bg-ice p-3 text-center">
-              <p className="text-[0.72rem] text-body">
-                Mode Pratinjau / Pengujian Pengembang aktif.
-              </p>
-              <button
-                type="button"
-                onClick={handleQuickDemo}
-                className="inline-flex min-h-11 items-center mt-1.5 text-xs font-medium text-ocean hover:text-navy underline"
-              >
-                Gunakan Akun Demo Pengujian Cepat
-              </button>
-            </div>
-          ) : null}
+          {/* Petunjuk akun demo pengujian cepat */}
+          <div className="mt-6 rounded-btn border border-line bg-ice p-3 text-center">
+            <p className="text-[0.72rem] text-body">
+              Mode Pratinjau / Pengujian Pengembang aktif.
+            </p>
+            <button
+              type="button"
+              onClick={handleQuickDemo}
+              className="inline-flex min-h-11 items-center mt-1.5 text-xs font-medium text-ocean hover:text-navy underline"
+            >
+              Gunakan Akun Demo Pengujian Cepat
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -11,5 +11,5 @@ export const NOTICE = {
   budget: 'Rentang biaya adalah estimasi untuk prototipe, bukan tarif resmi.',
   season: 'Musim kunjungan bersifat umum dan tidak menjamin kondisi cuaca.',
   photo: 'Foto berasal dari Unsplash dan mewakili suasana, bukan dokumentasi resmi.',
-  ai: 'Rekomendasi dan usulan perubahan dihitung dari aturan lokal, bukan dari model AI eksternal.',
+  ai: 'Rekomendasi dan kegiatan disusun oleh AI. Tinjau hasilnya; biaya dan waktu tempuh memakai estimasi lokal yang belum diverifikasi.',
 }

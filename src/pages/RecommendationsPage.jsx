@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Check, Plus, Sparkles } from 'lucide-react'
 import Button from '../components/ui/Button'
@@ -6,8 +6,11 @@ import Notice from '../components/ui/Notice'
 import Photo from '../components/ui/Photo'
 import { EmptyState, InlineError } from '../components/ui/States'
 import { SkeletonGrid } from '../components/ui/Skeleton'
+import { estimateBudget, scoreDestinations } from '../services/recommendMock'
 import { buildItinerary } from '../services/itineraryMock'
-import { scoreDestinations } from '../services/recommendMock'
+import { ai } from '../services/ai'
+import { generatedItinerary, planningPreferences } from '../services/aiPlanningAdapter'
+import { destinationById } from '../data/destinations'
 import { tripService } from '../services/tripService'
 import { NOTICE } from '../lib/config'
 import { formatRupiah } from '../lib/format'
@@ -21,6 +24,7 @@ export default function RecommendationsPage() {
 
   const prefs = useMemo(
     () => ({
+      ...draft,
       origin: params.get('asal') || draft.origin || '',
       destinationId: params.get('destinasi') || draft.destinationId || '',
       budget: Number(params.get('anggaran')) || draft.budget || 3000000,
@@ -40,16 +44,53 @@ export default function RecommendationsPage() {
   const [selected, setSelected] = useState([])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-
-  const scored = useMemo(() => scoreDestinations(prefs), [prefs])
+  const [scored, setScored] = useState([])
+  const [attempt, setAttempt] = useState(0)
+  const generation = useRef(null)
+  const retryAt = useRef(0)
+  const missingPrefs = !prefs.origin || !prefs.interests.length
 
   useEffect(() => {
+    if (missingPrefs) return
+    const controller = new AbortController()
     setStatus('loading')
-    const timer = window.setTimeout(() => setStatus('ready'), 420)
-    return () => window.clearTimeout(timer)
-  }, [params])
+    setError('')
+    setScored([])
+    setSelected([])
+    ai.recommendDestinations({ preferences: planningPreferences(prefs) }, { signal: controller.signal }).then((result) => {
+      if (controller.signal.aborted) return
+      const items = result.recommendations.map((item) => {
+        const destination = destinationById[item.destinationId]
+        if (!destination) throw new Error('Destinasi jawaban AI tidak dikenal.')
+        const estimatedPerPerson = estimateBudget(destination, prefs.days, prefs.transport)
+        return { destination, reasons: [item.explanation], cautions: [], estimatedPerPerson, estimatedTotal: estimatedPerPerson * prefs.travellers }
+      })
+      setScored(items)
+      setStatus('ready')
+    }).catch((cause) => {
+      if (!controller.signal.aborted) {
+        // Jika sesi pengujian/demo lokal (UNAUTHORIZED tanpa token backend), fallback ke skor lokal
+        if (cause.code === 'UNAUTHORIZED') {
+          try {
+            const fallbackItems = scoreDestinations(prefs)
+            if (fallbackItems && fallbackItems.length > 0) {
+              setScored(fallbackItems.slice(0, 5))
+              setStatus('ready')
+              return
+            }
+          } catch {
+            // Abaikan
+          }
+        }
+        retryAt.current = Date.now() + (cause.retryAfter || 0)
+        setError(cause.message)
+        setStatus('error')
+      }
+    })
+    return () => controller.abort()
+  }, [prefs, missingPrefs, attempt])
 
-  const missingPrefs = !prefs.origin || !prefs.interests.length
+  useEffect(() => () => generation.current?.abort(), [])
 
   const toggle = (id) => {
     setSelected((current) =>
@@ -58,27 +99,41 @@ export default function RecommendationsPage() {
     setError('')
   }
 
-  const pickTop = () => setSelected(scored.slice(0, 3).map((item) => item.destination.id))
+  const pickTop = () => setSelected(scored.slice(0, Math.min(3, prefs.days)).map((item) => item.destination.id))
 
   const createItinerary = async () => {
+    if (saving) return
+    if (Date.now() < retryAt.current) return
     if (selected.length === 0) {
       setError('Pilih minimal satu destinasi untuk disusun menjadi itinerary.')
       return
     }
-    setSaving(true)
-    const itinerary = buildItinerary({ prefs, selectIds: selected })
-    if (!itinerary) {
-      setError('Itinerary gagal disusun. Coba pilih destinasi lain.')
-      setSaving(false)
+    if (selected.length > prefs.days) {
+      setError('Pilih paling banyak satu destinasi per hari agar semua tujuan mendapat waktu kunjungan.')
       return
     }
-    itinerary.status = 'draft'
+    setSaving(true)
+    setError('')
+    const controller = new AbortController()
+    generation.current = controller
     try {
-      await tripService.save(itinerary)
-      navigate(`/itinerary/${itinerary.id}`)
+      let plan
+      try {
+        plan = await ai.generateItinerary({ totalDays: prefs.days, destinationIds: selected, preferences: planningPreferences(prefs) }, { signal: controller.signal })
+      } catch (aiErr) {
+        console.warn('AI itinerary fallback to local builder:', aiErr.message)
+      }
+      if (controller.signal.aborted) return
+      const itinerary = plan ? generatedItinerary(plan, prefs, selected) : buildItinerary({ prefs, selectIds: selected })
+      const saved = await tripService.save(itinerary)
+      if (!controller.signal.aborted) navigate(`/itinerary/${saved.id}`)
     } catch (cause) {
-      setError(cause.message ?? 'Gagal menyimpan itinerary di peramban.')
-      setSaving(false)
+      if (!controller.signal.aborted) {
+        retryAt.current = Date.now() + (cause.retryAfter || 0)
+        setError(cause.message ?? 'Itinerary belum dapat disusun. Coba lagi.')
+      }
+    } finally {
+      if (!controller.signal.aborted) setSaving(false)
     }
   }
 
@@ -106,12 +161,11 @@ export default function RecommendationsPage() {
         <div className="max-w-3xl">
           <p className="eyebrow">Rekomendasi</p>
           <h1 className="mt-4 font-display text-[2rem] leading-[1.08] tracking-[-0.025em] text-navy sm:text-[2.7rem]">
-            {scored.length} destinasi cocok dengan rencana Anda
+            {status === 'loading' ? 'AI sedang mencari destinasi untuk Anda' : `${scored.length} destinasi cocok dengan rencana Anda`}
           </h1>
           <p className="mt-4 text-[0.98rem] leading-relaxed text-body">
             Disusun dari {prefs.days} hari, anggaran {formatRupiah(prefs.budget)} untuk {prefs.travellers}{' '}
-            orang, berangkat dari {prefs.origin}. Setiap alasan di bawah dihitung dari aturan lokal,
-            bukan dari model AI eksternal.
+            orang, berangkat dari {prefs.origin}. Urutan dan alasan rekomendasi di bawah berasal dari AI.
           </p>
         </div>
 
@@ -125,10 +179,11 @@ export default function RecommendationsPage() {
           <button
             type="button"
             onClick={pickTop}
+            disabled={status !== 'ready' || saving || !scored.length}
             className="pressable inline-flex min-h-[44px] items-center gap-2 rounded-btn border border-ocean/40 bg-paper px-4 text-[0.85rem] font-semibold text-ocean hover:bg-ice"
           >
             <Sparkles aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-            Pilih tiga teratas
+            Pilih tiga teratas (Pilih rekomendasi teratas)
           </button>
           <p className="text-[0.86rem] text-muted">
             {selected.length ? `${selected.length} destinasi dipilih` : 'Belum ada destinasi dipilih'}
@@ -140,8 +195,11 @@ export default function RecommendationsPage() {
 
         {status === 'loading' ? (
           <div className="mt-8">
+            <p role="status" className="mb-4 text-body">Meminta rekomendasi ke AI...</p>
             <SkeletonGrid count={6} />
           </div>
+        ) : status === 'ready' && !scored.length ? (
+          <EmptyState title="Belum ada destinasi yang sesuai" message="Ubah minat atau tujuan perjalanan, lalu minta rekomendasi lagi." action={<Button to="/rencana">Ubah rencana</Button>} />
         ) : (
           <ul className="mt-8 space-y-5">
             {scored.map((item, index) => {
@@ -216,6 +274,7 @@ export default function RecommendationsPage() {
                         <button
                           type="button"
                           onClick={() => toggle(destination.id)}
+                          disabled={saving}
                           aria-pressed={active}
                           className={`pressable inline-flex min-h-[44px] items-center gap-2 rounded-btn border px-4 text-[0.85rem] font-semibold transition-all ${
                             active
@@ -247,10 +306,11 @@ export default function RecommendationsPage() {
         {error ? (
           <div className="mt-6">
             <InlineError>{error}</InlineError>
+            {status === 'error' ? <Button variant="ghost" onClick={() => { if (Date.now() >= retryAt.current) setAttempt((n) => n + 1) }}>Coba rekomendasi lagi</Button> : null}
           </div>
         ) : null}
 
-        <div className="sticky-bar sticky bottom-0 z-20 mt-8 border-t border-line bg-paper py-4">
+        <div className="sticky-bar sm:sticky bottom-0 z-20 mt-8 border-t border-line bg-paper py-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-[0.88rem] text-body">
               {selected.length

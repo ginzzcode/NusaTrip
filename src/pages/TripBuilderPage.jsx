@@ -1,11 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Sparkles } from 'lucide-react'
 import Button from '../components/ui/Button'
 import Notice from '../components/ui/Notice'
 import { InlineError } from '../components/ui/States'
 import { destinationById, destinationList, interestOptions, transportModes, travellerOrigins } from '../data/destinations'
 import { parsePromptToPrefs } from '../lib/promptParser'
+import { extractedPlanningPatch } from '../services/aiPlanningAdapter'
+import { usePlanningExtraction } from '../hooks/usePlanningExtraction'
+import { ai } from '../services/ai'
+import PlanningExtractionStatus from '../components/PlanningExtractionStatus'
 import { NOTICE } from '../lib/config'
 import { formatRupiah } from '../lib/format'
 import { tripService } from '../services/tripService'
@@ -40,6 +44,9 @@ export default function TripBuilderPage() {
       }
     })()
 
+  const [activePrompt, setActivePrompt] = useState(promptParam || '')
+  const [manualPromptInput, setManualPromptInput] = useState('')
+  const [isAnalyzingPrompt, setIsAnalyzingPrompt] = useState(false)
   const [stepIndex, setStepIndex] = useState(0)
   const [errors, setErrors] = useState({})
   const [prefs, setPrefs] = useState(() => {
@@ -63,10 +70,51 @@ export default function TripBuilderPage() {
     return initial
   })
 
+  const extraction = usePlanningExtraction(activePrompt)
+  const edited = useRef(new Set())
+  useEffect(() => {
+    if (!extraction.data) return
+    const patch = extractedPlanningPatch(extraction.data)
+    setPrefs((current) => {
+      const next = { ...current, ...Object.fromEntries(Object.entries(patch).filter(([key]) => !edited.current.has(key))) }
+      tripService.writeDraft(next)
+      return next
+    })
+  }, [extraction.data])
+
+  const handleManualPromptAnalyze = async () => {
+    const text = manualPromptInput.trim()
+    if (!text) return
+    setIsAnalyzingPrompt(true)
+    setActivePrompt(text)
+
+    // Ekstraksi lokal cepat (optimistic update)
+    const localPatch = parsePromptToPrefs(text, prefs)
+    setPrefs(localPatch)
+    tripService.writeDraft(localPatch)
+
+    try {
+      const aiData = await ai.extractPreferences({ text })
+      if (aiData) {
+        const patch = extractedPlanningPatch(aiData)
+        setPrefs((current) => {
+          const next = { ...current, ...Object.fromEntries(Object.entries(patch).filter(([key]) => !edited.current.has(key))) }
+          tripService.writeDraft(next)
+          return next
+        })
+      }
+    } catch (err) {
+      console.warn('Manual prompt AI extraction fallback:', err.message)
+    } finally {
+      setIsAnalyzingPrompt(false)
+    }
+  }
+
   const step = STEPS[stepIndex]
   const progress = ((stepIndex + 1) / STEPS.length) * 100
 
   const update = (patch) => {
+    Object.keys(patch).forEach((key) => edited.current.add(key))
     setPrefs((current) => {
       const next = { ...current, ...patch }
       tripService.writeDraft(next)
@@ -76,6 +124,7 @@ export default function TripBuilderPage() {
   }
 
   const toggleInterest = (id) => {
+    edited.current.add('interests')
     setPrefs((current) => {
       const list = current.interests.includes(id)
         ? current.interests.filter((item) => item !== id)
@@ -109,7 +158,7 @@ export default function TripBuilderPage() {
     if (!validateStep()) return
     if (stepIndex < STEPS.length - 1) {
       setStepIndex(stepIndex + 1)
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      window.scrollTo(0, 0)
       return
     }
     const query = new URLSearchParams({
@@ -127,7 +176,7 @@ export default function TripBuilderPage() {
   const goBack = () => {
     if (stepIndex === 0) return
     setStepIndex(stepIndex - 1)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo(0, 0)
   }
 
   const budgetPerPersonNote = useMemo(
@@ -148,15 +197,63 @@ export default function TripBuilderPage() {
             Lima langkah singkat sebelum rute disusun
           </h1>
 
-          {promptParam ? (
+          {activePrompt || promptParam ? (
             <div className="mt-4 rounded-input border border-sky bg-ice px-4 py-3 text-[0.86rem] leading-relaxed text-body">
               <p className="font-semibold text-ocean">Preferensi terisi dari cerita Anda:</p>
-              <p className="italic text-navy">&ldquo;{promptParam}&rdquo;</p>
+              <p className="italic text-navy">&ldquo;{activePrompt || promptParam}&rdquo;</p>
               <p className="mt-1 text-[0.78rem] text-body">
-                Parameter telah disesuaikan otomatis. Anda dapat meninjau atau menyunting setiap langkah di bawah.
+                Anda dapat meninjau atau menyunting setiap langkah di bawah.
               </p>
             </div>
-          ) : null}
+          ) : (
+            <div className="mt-4 rounded-panel border border-sky/40 bg-ice/60 p-4 shadow-soft">
+              <div className="flex items-center gap-2 mb-2">
+                <Sparkles className="h-4 w-4 text-ocean" />
+                <span className="font-semibold text-xs sm:text-sm text-navy">
+                  Punya ide liburan? Ceritakan pada AI untuk mengisi langkah di bawah otomatis:
+                </span>
+              </div>
+              <textarea
+                rows={2}
+                maxLength={2000}
+                value={manualPromptInput}
+                onChange={(e) => setManualPromptInput(e.target.value)}
+                placeholder="Contoh: Liburan 4 hari ke Bali bareng teman 3 orang dari Surabaya budget 6 juta, suka pantai..."
+                className="field resize-none text-xs sm:text-sm w-full bg-paper"
+              />
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1">
+                  {[
+                    'Eksplorasi Pulau Dewata 4 hari bareng teman budget 6jt',
+                    'Jogja 3 hari berdua naik kereta',
+                    'Bromo & Ijen 3 hari dari Surabaya',
+                  ].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => {
+                        setManualPromptInput(chip)
+                      }}
+                      className="rounded-pill border border-line bg-paper px-2 py-0.5 text-[0.7rem] text-muted hover:text-navy hover:border-ocean transition-all"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={!manualPromptInput.trim() || isAnalyzingPrompt}
+                  onClick={handleManualPromptAnalyze}
+                  className="pressable inline-flex items-center gap-1.5 rounded-btn bg-action px-3.5 py-1.5 text-xs font-semibold text-canvas hover:bg-action-hover disabled:opacity-50"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>{isAnalyzingPrompt ? 'Menganalisis...' : 'Analisis AI'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <PlanningExtractionStatus {...extraction} />
 
           <nav aria-label="Langkah penyusunan" className="mt-8">
             <ol className="flex flex-wrap gap-x-6 gap-y-2">
