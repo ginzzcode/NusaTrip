@@ -164,12 +164,12 @@ test('MOCKED planning: recommendation retry, selection, generation, save and rel
   await expect(page.getByRole('button', { name: 'Dipilih', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Susun itinerary', exact: true }).click()
   await expect(page).toHaveURL(/\/itinerary\/[0-9a-f-]{36}$/)
-  await expect(page.getByText('Kegiatan nyata dari respons AI hari 1')).toBeVisible()
+  await expect(page.getByText('Kegiatan nyata dari respons AI hari 1').first()).toBeVisible()
   expect(record.planning_metadata.source).toBe('ai')
   expect(record.planning_metadata.prefs.travellers).toBe(2)
   await page.evaluate(() => localStorage.removeItem('nusatrip-ai:trips'))
   await page.reload()
-  await expect(page.getByText('Kegiatan nyata dari respons AI hari 2')).toBeVisible()
+  await expect(page.getByText('Kegiatan nyata dari respons AI hari 2').first()).toBeVisible()
   expect(errors).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
@@ -212,4 +212,100 @@ test('MOCKED planning: empty recommendations never generate fake results', async
   await page.goto('/rekomendasi')
   await expect(page.getByRole('heading', { name: 'Belum ada destinasi yang sesuai' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Susun itinerary' })).toBeDisabled()
+})
+
+test('MOCKED planning: direct timeline completion with chronological schedule, map overlay, and directions', async ({ page }) => {
+  const errors = await setup(page)
+  let savedRecord = null
+
+  await page.route('**/rest/v1/trips*', async (route) => {
+    if (route.request().method() === 'POST') {
+      savedRecord = route.request().postDataJSON()
+      return route.fulfill({ json: { id: savedRecord.id } })
+    }
+    await route.fulfill({ json: savedRecord ? { ...savedRecord, created_at: '2026-11-25T00:00:00Z' } : null })
+  })
+
+  await page.route('**/functions/v1/ai', async (route) => {
+    const payload = route.request().postDataJSON()
+    if (payload.feature === 'generateQuestions') {
+      return route.fulfill({
+        json: {
+          ok: true,
+          data: buildQuestionsResponse(
+            {
+              destination: { value: 'Ubud, Bali', status: 'known' },
+              origin: { value: 'Jakarta', status: 'known' },
+              duration: { value: 2, status: 'known' },
+              budget: { value: 6000000, status: 'known' },
+              budgetType: { value: 'total', status: 'known' },
+              travellers: { value: 2, status: 'known' },
+              companions: { value: 'pasangan', status: 'known' },
+              interests: { value: ['budaya'], status: 'known' },
+            },
+            [],
+          ),
+        },
+      })
+    }
+    if (payload.feature === 'recommendDestinations') {
+      return route.fulfill({
+        json: {
+          ok: true,
+          data: { recommendations: [{ destinationId: 'ubud-sawah', rank: 1, explanation: 'Budaya tenang sesuai prompt.' }] },
+        },
+      })
+    }
+    expect(payload.feature).toBe('generateItinerary')
+    return route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          totalDays: 2,
+          activities: [
+            {
+              id: 't1',
+              day: 1,
+              order: 1,
+              destinationId: 'ubud-sawah',
+              title: 'Sawah Tegallalang Pagi',
+              startTime: '08:00',
+              endTime: '10:30',
+              timeSlot: 'pagi',
+              placeQuery: 'Tegallalang, Gianyar',
+              transportNote: 'Mobil sewa 25 menit',
+              description: 'Berjalan di tepi sawah bertingkat saat suasana masih teduh.',
+              suggestedVisitMinutes: 150,
+            },
+            {
+              id: 't2',
+              day: 2,
+              order: 1,
+              destinationId: 'ubud-sawah',
+              title: 'Pasar Seni & Galeri Ubud',
+              startTime: '09:00',
+              endTime: '11:30',
+              timeSlot: 'pagi',
+              placeQuery: 'Pusat Ubud, Gianyar',
+              transportNote: 'Jalan kaki santai',
+              description: 'Menyusuri kerajinan lokal dan kopi pagi.',
+              suggestedVisitMinutes: 150,
+            },
+          ],
+        },
+      },
+    })
+  })
+
+  await page.goto('/rencana?prompt=Liburan%20budaya%202%20hari%20di%20Ubud%20dari%20Jakarta%20berdua%20budget%206%20juta')
+  await expect(page.getByRole('button', { name: 'Susun timeline lengkap' })).toBeVisible({ timeout: 10000 })
+  await page.getByRole('button', { name: 'Susun timeline lengkap' }).click()
+
+  await expect(page).toHaveURL(/\/itinerary\/[0-9a-f-]{36}$/, { timeout: 15000 })
+  await expect(page.getByText('Sawah Tegallalang Pagi').first()).toBeVisible()
+  await expect(page.getByText('08:00 – 10:30').first()).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Overlay detail titik terpilih' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Buka rute lengkap di Google Maps/ })).toBeVisible()
+  expect(errors).toEqual([])
 })

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { Menu, X, User, LogOut } from 'lucide-react'
 import { useAuth } from '../../features/auth/AuthContext'
+import { safeAvatarUrl } from '../../lib/authHelpers'
 import Button from '../ui/Button'
 
 const links = [
@@ -25,6 +26,7 @@ function Wordmark() {
 
 export default function Header() {
   const [open, setOpen] = useState(false)
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState('')
   const location = useLocation()
   const isHome = location.pathname === '/'
   const { user, signOut } = useAuth()
@@ -58,6 +60,11 @@ export default function Header() {
     user?.user_metadata?.name ||
     user?.email?.split('@')[0] ||
     'Traveler'
+
+  const avatarUrl = safeAvatarUrl(
+    user?.user_metadata?.avatar_url || user?.user_metadata?.picture
+  )
+  const showAvatar = Boolean(avatarUrl && avatarUrl !== failedAvatarUrl)
 
   return (
     <header className="site-header sticky top-0 z-40 border-b border-line bg-canvas transition-colors duration-180">
@@ -106,7 +113,17 @@ export default function Header() {
           {user ? (
             <div className="hidden lg:flex items-center gap-2 pl-1">
               <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-ice px-3 py-1.5 text-xs text-navy">
-                <User className="h-3.5 w-3.5 text-ocean" />
+                {showAvatar ? (
+                  <img
+                    src={avatarUrl}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedAvatarUrl(avatarUrl)}
+                    className="h-4 w-4 shrink-0 rounded-full object-cover"
+                  />
+                ) : (
+                  <User aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
+                )}
                 <span className="max-w-[120px] truncate">{userDisplayName}</span>
               </span>
               <button
@@ -178,7 +195,17 @@ export default function Header() {
               {user ? (
                 <div className="flex items-center justify-between p-2">
                   <div className="flex items-center gap-2">
-                    <User className="h-4 w-4 text-ocean" />
+                    {showAvatar ? (
+                      <img
+                        src={avatarUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        onError={() => setFailedAvatarUrl(avatarUrl)}
+                        className="h-5 w-5 shrink-0 rounded-full object-cover"
+                      />
+                    ) : (
+                      <User aria-hidden="true" className="h-4 w-4 text-ocean" />
+                    )}
                     <span className="text-xs text-navy truncate">{userDisplayName}</span>
                   </div>
                   <button

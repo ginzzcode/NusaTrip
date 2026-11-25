@@ -924,3 +924,62 @@ progress.planning-progress-bar:indeterminate {
     transform: translate3d(2px, 0, 0);
   }
 }
+
+/* --- Interactive Map & Route Directions Accordion --- */
+.leaflet-container {
+  background: rgb(var(--color-canvas));
+  font-family: inherit;
+  z-index: 1;
+}
+
+.leaflet-container img {
+  max-width: none !important;
+}
+
+.leaflet-control-attribution {
+  background: rgb(var(--color-paper) / 0.88) !important;
+  color: rgb(var(--color-muted)) !important;
+  font-size: 10px !important;
+  border-top-left-radius: 6px;
+}
+
+.leaflet-control-attribution a {
+  color: rgb(var(--color-ocean)) !important;
+}
+
+.nusatrip-map-pin {
+  background: transparent;
+  border: 0;
+}
+
+.directions-disclosure summary {
+  list-style: none;
+}
+
+.directions-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.directions-disclosure[open] .disclosure-chevron {
+  transform: rotate(90deg);
+}
+
+.directions-disclosure::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.directions-disclosure:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .directions-disclosure .disclosure-chevron {
+    transition: transform 0.2s var(--ease-natural);
+  }
+
+  .directions-disclosure::details-content {
+    transition: block-size 0.28s var(--ease-natural), content-visibility 0.28s allow-discrete;
+  }
+}

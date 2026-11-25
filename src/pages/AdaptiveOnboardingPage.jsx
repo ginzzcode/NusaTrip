@@ -16,7 +16,9 @@ import InitialPromptGate from '../components/planning/InitialPromptGate'
 import PlanningLoadingAnimation from '../components/planning/PlanningLoadingAnimation'
 import PromptQuestionCard from '../components/planning/PromptQuestionCard'
 import PlanningExtractionStatus from '../components/PlanningExtractionStatus'
+import { InlineError } from '../components/ui/States'
 import { useAdaptivePlanning } from '../hooks/useAdaptivePlanning'
+import { buildAndSaveCompletePlan } from '../services/directPlanService'
 import { tripService } from '../services/tripService'
 import { destinationById, interestOptions } from '../data/destinations'
 import { formatRupiah } from '../lib/format'
@@ -138,11 +140,17 @@ export default function AdaptiveOnboardingPage() {
   const [currentStep, setCurrentStep] = useState(0)
   const [stepError, setStepError] = useState('')
   const [editingReviewQuestion, setEditingReviewQuestion] = useState(null)
+  const [buildingTimeline, setBuildingTimeline] = useState(false)
+  const [timelineStage, setTimelineStage] = useState('recommending')
+  const [buildError, setBuildError] = useState('')
   const mainRef = useRef(null)
+  const planControllerRef = useRef(null)
+
+  useEffect(() => () => planControllerRef.current?.abort(), [])
 
   const questions = aiQuestionBundle?.questions || []
   const needsInitialPrompt = !activePrompt || isEditingPrompt
-  const isPlanningLoading = !needsInitialPrompt && status === 'loading'
+  const isPlanningLoading = !needsInitialPrompt && (status === 'loading' || buildingTimeline)
   const clampedStep = Math.min(currentStep, questions.length)
   const isReviewScreen = !editingReviewQuestion && clampedStep >= questions.length
   const currentQuestion = editingReviewQuestion || (!isReviewScreen ? questions[clampedStep] : null)
@@ -244,10 +252,41 @@ export default function AdaptiveOnboardingPage() {
     window.scrollTo(0, 0)
   }
 
-  const handleFinalSubmit = () => {
+  const openManualRecommendations = () => {
     const standardPrefs = buildStandardPrefs()
     tripService.writeDraft(standardPrefs)
     navigate('/rekomendasi')
+  }
+
+  const handleFinalSubmit = async () => {
+    if (buildingTimeline) return
+    const standardPrefs = buildStandardPrefs()
+    tripService.writeDraft(standardPrefs)
+
+    planControllerRef.current?.abort()
+    const controller = new AbortController()
+    planControllerRef.current = controller
+
+    setBuildError('')
+    setTimelineStage('recommending')
+    setBuildingTimeline(true)
+
+    try {
+      const { itinerary } = await buildAndSaveCompletePlan(standardPrefs, {
+        signal: controller.signal,
+        onStageChange: (nextStage) => {
+          if (!controller.signal.aborted) setTimelineStage(nextStage)
+        },
+      })
+      if (!controller.signal.aborted) {
+        navigate(`/itinerary/${itinerary.id}`)
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setBuildError(cause?.message || 'Timeline perjalanan belum dapat disusun. Silakan coba lagi.')
+        setBuildingTimeline(false)
+      }
+    }
   }
 
   const totalSteps = Math.max(1, questions.length + 1)
@@ -331,7 +370,11 @@ export default function AdaptiveOnboardingPage() {
             onSubmit={handlePromptSubmit}
           />
         ) : isPlanningLoading ? (
-          <PlanningLoadingAnimation promptText={activePrompt} />
+          <PlanningLoadingAnimation
+            promptText={activePrompt}
+            mode={buildingTimeline ? 'timeline' : 'questions'}
+            liveStage={buildingTimeline ? timelineStage : ''}
+          />
         ) : (
           <>
             <div className="mb-6 rounded-btn border border-line bg-ice p-3.5 text-xs text-body animate-rise">
@@ -483,15 +526,23 @@ export default function AdaptiveOnboardingPage() {
                   ) : null}
                 </div>
 
-                <div className="pt-2">
+                <div className="space-y-3 pt-2">
                   <button
                     type="button"
                     onClick={handleFinalSubmit}
                     className="pressable flex min-h-[52px] w-full items-center justify-center gap-2 rounded-btn bg-action px-6 py-3.5 text-base font-semibold text-canvas hover:bg-action-hover"
                   >
-                    <span>Temukan perjalanan saya</span>
+                    <span>Susun timeline lengkap</span>
                     <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
                   </button>
+                  <button
+                    type="button"
+                    onClick={openManualRecommendations}
+                    className="pressable flex min-h-11 w-full items-center justify-center rounded-btn border border-line bg-paper px-4 py-2 text-xs font-medium text-body hover:border-ocean hover:text-ocean"
+                  >
+                    Atau pilih destinasi manual di /rekomendasi
+                  </button>
+                  {buildError ? <InlineError>{buildError}</InlineError> : null}
                 </div>
               </div>
             ) : currentQuestion ? (

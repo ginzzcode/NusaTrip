@@ -180,6 +180,40 @@ export function normalizeRawQuestionsOutput(raw) {
   }
 }
 
+function normalizeTimeSlot(rawSlot) {
+  const str = clampString(rawSlot, 20).toLowerCase()
+  if (['pagi', 'siang', 'sore', 'malam'].includes(str)) return str
+  if (str.includes('morning') || str.includes('fajar') || str.includes('subuh')) return 'pagi'
+  if (str.includes('noon') || str.includes('midday')) return 'siang'
+  if (str.includes('afternoon')) return 'sore'
+  if (str.includes('evening') || str.includes('night')) return 'malam'
+  return undefined
+}
+
+export function normalizeRawItineraryOutput(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.activities)) return raw
+  return {
+    ...raw,
+    activities: raw.activities.map((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return item
+      const next = { ...item }
+      if ('timeSlot' in next) {
+        const slot = normalizeTimeSlot(next.timeSlot)
+        if (slot) next.timeSlot = slot
+        else delete next.timeSlot
+      }
+      for (const optKey of ['title', 'startTime', 'endTime', 'placeQuery', 'transportNote']) {
+        if (optKey in next && (next[optKey] === null || next[optKey] === '')) {
+          delete next[optKey]
+        } else if (typeof next[optKey] === 'string') {
+          next[optKey] = next[optKey].trim().slice(0, 200)
+        }
+      }
+      return next
+    }),
+  }
+}
+
 function isFieldAlreadyKnown(preferences, targetField) {
   if (!preferences || targetField === 'custom') return false
   if (targetField === 'budget') {
@@ -351,7 +385,7 @@ export function createAIServices(client) {
         }
         if (input.destinationIds.some((id) => !seen.has(id))) throw new AIError('INVALID_OUTPUT')
         return { ...validateItinerary(output, new Set(input.destinationIds)), facts: { prices: null, openingHours: null, roadRoutes: null, distances: null, travelDurations: null }, visitDurationStatus: 'suggested' }
-      }, input.options)
+      }, input.options, normalizeRawItineraryOutput)
     },
     modifyItinerary: (input, trip) => {
       const base = tripActivities(trip)

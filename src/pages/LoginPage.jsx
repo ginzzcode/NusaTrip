@@ -2,23 +2,43 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react'
 import { useAuth } from '../features/auth/AuthContext'
+import { extractOAuthCallbackParams, formatGoogleAuthError, sanitizeReturnTo } from '../lib/authHelpers'
 
 export default function LoginPage() {
   const { user, signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
-  // Ambil returnTo dari search params
+  // Ambil & validasi returnTo dari search params agar selalu same-origin
   const searchParams = new URLSearchParams(location.search)
-  const returnTo = searchParams.get('returnTo') || '/rencana'
+  const returnTo = sanitizeReturnTo(searchParams.get('returnTo'), '/rencana')
 
   const [mode, setMode] = useState('signin') // 'signin' | 'signup'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
   const [loading, setLoading] = useState(false)
-  const [errorMsg, setErrorMsg] = useState('')
+  const [googleLoading, setGoogleLoading] = useState(false)
+  const [errorMsg, setErrorMsg] = useState(() => {
+    if (location.state?.authError) return location.state.authError
+    const oauthParams = extractOAuthCallbackParams(location.search, location.hash)
+    if (oauthParams.error || oauthParams.errorCode || oauthParams.errorDescription) {
+      return formatGoogleAuthError(oauthParams)
+    }
+    return ''
+  })
   const [successMsg, setSuccessMsg] = useState('')
+
+  const isBusy = loading || googleLoading
+
+  // Bersihkan parameter error OAuth di URL bila ada agar tidak terulang saat refresh
+  useEffect(() => {
+    const oauthParams = extractOAuthCallbackParams(location.search, location.hash)
+    if (oauthParams.error || oauthParams.errorCode || oauthParams.errorDescription) {
+      const cleanUrl = `${location.pathname}?returnTo=${encodeURIComponent(returnTo)}`
+      window.history.replaceState(window.history.state, '', cleanUrl)
+    }
+  }, [location.hash, location.pathname, location.search, returnTo])
 
   // Jika sudah ada sesi aktif, otomatis arahkan ke returnTo
   useEffect(() => {
@@ -63,13 +83,13 @@ export default function LoginPage() {
 
   const handleGoogleSignIn = async () => {
     setErrorMsg('')
-    setLoading(true)
+    setSuccessMsg('')
+    setGoogleLoading(true)
     try {
-      const target = window.location.origin + returnTo
-      await signInWithGoogle(target)
+      await signInWithGoogle(returnTo)
     } catch (err) {
       setErrorMsg(err.message || 'Gagal masuk dengan Google.')
-      setLoading(false)
+      setGoogleLoading(false)
     }
   }
 
@@ -143,28 +163,37 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={handleGoogleSignIn}
-              disabled={loading}
+              disabled={isBusy}
               className="pressable flex w-full min-h-[48px] items-center justify-center gap-3 rounded-btn border border-line bg-paper px-4 py-3 text-sm font-medium text-navy transition-colors duration-180 hover:border-ocean hover:bg-ice active:scale-[0.98] disabled:opacity-50"
             >
-              <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="#EA4335"
-                  d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.9C6.2 7.2 8.9 5 12 5z"
-                />
-                <path
-                  fill="#4285F4"
-                  d="M23.5 12.3c0-.8-.1-1.7-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.9z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.3 14.7c-.2-.7-.4-1.5-.4-2.7s.1-2 .4-2.7L1.6 6.4C.6 8.3 0 10.1 0 12s.6 3.7 1.6 5.6l3.7-2.9z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.2-6.7-5.3L1.6 16C3.5 19.8 7.4 23 12 23z"
-                />
-              </svg>
-              <span>Lanjutkan dengan Google</span>
+              {googleLoading ? (
+                <span className="inline-flex items-center gap-2">
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-navy/30 border-t-ocean" />
+                  <span>Menghubungkan ke Google...</span>
+                </span>
+              ) : (
+                <>
+                  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#EA4335"
+                      d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.9C6.2 7.2 8.9 5 12 5z"
+                    />
+                    <path
+                      fill="#4285F4"
+                      d="M23.5 12.3c0-.8-.1-1.7-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.9z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.3 14.7c-.2-.7-.4-1.5-.4-2.7s.1-2 .4-2.7L1.6 6.4C.6 8.3 0 10.1 0 12s.6 3.7 1.6 5.6l3.7-2.9z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.2-6.7-5.3L1.6 16C3.5 19.8 7.4 23 12 23z"
+                    />
+                  </svg>
+                  <span>Lanjutkan dengan Google</span>
+                </>
+              )}
             </button>
           </div>
 
@@ -219,7 +248,10 @@ export default function LoginPage() {
                 </label>
                 <input
                   id="fullname"
+                  name="fullname"
                   type="text"
+                  autoComplete="name"
+                  enterKeyHint="next"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Nama Anda"
@@ -234,7 +266,11 @@ export default function LoginPage() {
               </label>
               <input
                 id="email"
+                name="email"
                 type="email"
+                autoComplete="username"
+                spellCheck={false}
+                enterKeyHint="next"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -249,7 +285,10 @@ export default function LoginPage() {
               </label>
               <input
                 id="password"
+                name="password"
                 type="password"
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                enterKeyHint="done"
                 required
                 minLength={6}
                 value={password}
@@ -261,7 +300,7 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={isBusy}
               className="pressable mt-2 flex w-full min-h-[46px] items-center justify-center rounded-btn bg-action px-4 py-3 text-sm font-semibold text-canvas hover:bg-action-hover active:scale-[0.98] disabled:opacity-50"
             >
               {loading ? (

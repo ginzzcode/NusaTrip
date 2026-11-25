@@ -234,3 +234,43 @@ test('recommendDestinations and generateItinerary accept promptContext and quest
     questionAnswers: [{ question: 'Ritme?', answer: 'Santai' }],
   }).success, true)
 })
+
+test('generateItinerary supports chronological time slots and normalizes timeSlot aliases safely', async () => {
+  const scheduled = {
+    totalDays: 2,
+    activities: [
+      {
+        id: 'd1-1',
+        day: 1,
+        order: 1,
+        destinationId: 'ubud-sawah',
+        title: 'Sawah Tegallalang Pagi',
+        startTime: '08:00',
+        endTime: '10:30',
+        timeSlot: 'morning',
+        placeQuery: 'Tegallalang, Gianyar',
+        transportNote: 'Mobil sewa 25 menit',
+        description: 'Menyusuri terasering sebelum siang.',
+        suggestedVisitMinutes: 150,
+      },
+      {
+        id: 'd2-1',
+        day: 2,
+        order: 1,
+        destinationId: 'ubud-sawah',
+        title: 'Pasar Seni & Ubud',
+        startTime: '09:00',
+        endTime: '11:30',
+        timeSlot: 'pagi',
+        placeQuery: null,
+        description: 'Eksplorasi pasar seni pagi.',
+        suggestedVisitMinutes: 150,
+      },
+    ],
+  }
+  const output = await mockServices([scheduled]).generateItinerary({ totalDays: 2, destinationIds: ['ubud-sawah'] })
+  assert.equal(output.activities[0].timeSlot, 'pagi')
+  assert.equal(output.activities[0].title, 'Sawah Tegallalang Pagi')
+  assert.equal(output.activities[0].startTime, '08:00')
+  assert.equal(output.activities[1].placeQuery, undefined)
+})

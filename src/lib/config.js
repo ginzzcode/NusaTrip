@@ -5,11 +5,11 @@
  * tersedia, cukup ganti implementasi mock di berkas service masing-masing dengan
  * panggilan Supabase atau API AI. Bentuk keluaran dijaga sama agar UI tidak berubah.
  */
-export const DATA_SOURCE = 'mock'
+export const DATA_SOURCE = 'live'
 
 export const NOTICE = {
-  budget: 'Rentang biaya adalah estimasi untuk prototipe, bukan tarif resmi.',
-  season: 'Musim kunjungan bersifat umum dan tidak menjamin kondisi cuaca.',
-  photo: 'Foto berasal dari Unsplash dan mewakili suasana, bukan dokumentasi resmi.',
-  ai: 'Rekomendasi dan kegiatan disusun oleh AI. Tinjau hasilnya; biaya dan waktu tempuh memakai estimasi lokal yang belum diverifikasi.',
+  budget: 'Rentang biaya merupakan estimasi perencanaan perjalanan, bukan tarif pemesanan resmi.',
+  season: 'Musim kunjungan bersifat umum dan dapat berubah mengikuti kondisi cuaca terkini.',
+  photo: 'Foto berasal dari Unsplash dan mewakili suasana destinasi.',
+  ai: 'Rekomendasi dan jadwal aktivitas disusun oleh NusaTrip AI. Periksa kembali tarif tiket dan jam operasional sebelum memesan.',
 }

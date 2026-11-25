@@ -36,7 +36,7 @@ export default function Footer() {
             bukan dari daftar paket siap jual.
           </p>
           <p className="mt-5 max-w-sm text-[0.78rem] leading-relaxed text-body">
-            Prototipe kompetisi. Harga, jam buka, dan rute adalah data contoh. {NOTICE.ai}
+            {NOTICE.ai}
           </p>
           <Link to="/tentang-kami" className="link-subtle mt-3 inline-flex min-h-11 items-center text-sm text-ocean underline decoration-ocean/40 underline-offset-4 hover:text-navy">Kenali tim pembuat</Link>
         </div>

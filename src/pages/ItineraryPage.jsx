@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Download, Users, Wallet } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Compass, Download, Users, Wallet } from 'lucide-react'
 import Button from '../components/ui/Button'
 import Notice from '../components/ui/Notice'
 import Photo from '../components/ui/Photo'
@@ -10,7 +10,7 @@ import { useToast } from '../components/ui/Toast'
 import TimelineStop from '../components/itinerary/TimelineStop'
 import ItineraryMap from '../components/itinerary/ItineraryMap'
 import AssistantPanel, { useAssistant } from '../features/ai-assistant/AssistantPanel'
-import { recalcCosts } from '../services/itineraryMock'
+import { assignTimelineSchedule, recalcCosts } from '../services/itineraryMock'
 import { removeStop } from '../services/aiMock'
 import { tripService } from '../services/tripService'
 import { destinationById } from '../data/destinations'
@@ -23,6 +23,7 @@ export default function ItineraryPage() {
   const { push } = useToast()
   const [state, setState] = useState({ status: 'loading', itinerary: null, error: '' })
   const [savedAt, setSavedAt] = useState(null)
+  const [selectedStopId, setSelectedStopId] = useState('')
 
   useEffect(() => {
     let active = true
@@ -121,7 +122,7 @@ export default function ItineraryPage() {
 
         <header className="mt-4 grid gap-8 border-b border-line pb-8 lg:grid-cols-[1.5fr_1fr] lg:items-end">
           <div>
-            <p className="eyebrow">Itinerary</p>
+            <p className="eyebrow">Timeline Rencana Lengkap</p>
             <h1 className="mt-3 font-display text-[2rem] leading-[1.08] tracking-[-0.025em] text-navy sm:text-[2.7rem]">
               {itinerary.title}
             </h1>
@@ -129,16 +130,25 @@ export default function ItineraryPage() {
               {formatDate(itinerary.startDate)} sampai {formatDate(itinerary.endDate)} ·{' '}
               {formatDays(itinerary.totalDays)} · berangkat dari {itinerary.prefs.origin || 'titik awal'}
             </p>
+            {itinerary.prefs?.promptText ? (
+              <p className="mt-3 max-w-2xl rounded-input border border-line bg-ice px-3.5 py-2 text-xs italic text-navy">
+                Disusun sesuai rencanamu: &ldquo;{itinerary.prefs.promptText}&rdquo;
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap gap-3 lg:justify-end">
             <Button
               variant="accent"
               onClick={async () => {
-                await persist(itinerary, 'Itinerary disimpan di peramban ini.')
+                await persist(itinerary, 'Itinerary disimpan.')
               }}
             >
               Simpan perubahan
+            </Button>
+            <Button variant="outline" to="/rekomendasi">
+              <Compass aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+              Ganti destinasi
             </Button>
             <Button variant="outline" onClick={() => window.print()}>
               <Download aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
@@ -186,6 +196,11 @@ export default function ItineraryPage() {
                   total={itinerary.stops.length}
                   isLast={index === itinerary.stops.length - 1}
                   editable
+                  isSelected={selectedStopId === stop.id}
+                  onSelectOnMap={(stopId) => {
+                    setSelectedStopId(stopId)
+                    document.getElementById('judul-peta')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }}
                   onRemove={(stopId) => {
                     const next = setItinerary(removeStop(itinerary, stopId))
                     persist(next, 'Destinasi dihapus dari rute.')
@@ -218,7 +233,13 @@ export default function ItineraryPage() {
           </div>
 
           <div className="space-y-6">
-            <ItineraryMap stops={stopsWithDestination} />
+            <ItineraryMap
+              stops={stopsWithDestination}
+              origin={itinerary.prefs?.origin || ''}
+              preferredTransport={itinerary.prefs?.transport || 'sewa'}
+              selectedStopId={selectedStopId}
+              onSelectStop={setSelectedStopId}
+            />
 
             {assistant.error && !itinerary ? null : (
               <AssistantPanel
@@ -282,12 +303,19 @@ function withDestinations(trip) {
     ...trip,
     stops: trip.stops.map((stop) => {
       const destination = destinationById[stop.destinationId]
+      const dayCounters = new Map()
+      const activities = (stop.activities ?? []).map((item) => {
+        const relDay = Math.max(1, Number(item.day) || 1)
+        const idx = dayCounters.get(relDay) || 0
+        dayCounters.set(relDay, idx + 1)
+        return assignTimelineSchedule(item, idx, destination)
+      })
       return {
         ...stop,
         travelIn: stop.travelIn ?? { hours: 2, mode: 'Darat' },
         destination,
-        lodging: stop.lodging ?? 'Penginapan lokal, belum dipilih',
-        activities: stop.activities ?? [],
+        lodging: stop.lodging ?? 'Penginapan lokal direkomendasikan',
+        activities,
       }
     }),
   }

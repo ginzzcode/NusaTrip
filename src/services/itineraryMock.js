@@ -43,7 +43,7 @@ export function buildItinerary({ prefs, selectIds, startDate = null }) {
       endDay,
       date: addDays(start, startDay - 1),
       travelIn: leg,
-      activities: activitiesFor(destination, dayCount),
+      activities: activitiesFor(destination, dayCount, prefs.travelStyle),
       lodging: lodgingFor(destination),
       cost: Math.round(estimateBudget(destination, dayCount, prefs.transport) * 0.86),
     }
@@ -72,6 +72,10 @@ export function buildItinerary({ prefs, selectIds, startDate = null }) {
       transport: prefs.transport ?? 'pesawat',
       interests: prefs.interests ?? [],
       destinationId: prefs.destinationId ?? '',
+      travelStyle: prefs.travelStyle ?? 'seimbang',
+      companions: prefs.companions ?? '',
+      accommodation: prefs.accommodation ?? '',
+      promptText: prefs.promptText ?? '',
     },
     stops,
     costs: {
@@ -107,36 +111,102 @@ function titleFor(stops) {
   return `${stops[0].name}, ${stops[1].name}, dan ${stops.length - 2} tempat lain`
 }
 
+const DEFAULT_SLOTS = [
+  { startTime: '08:00', endTime: '10:30', timeSlot: 'pagi', minutes: 150 },
+  { startTime: '11:30', endTime: '14:00', timeSlot: 'siang', minutes: 150 },
+  { startTime: '15:30', endTime: '18:00', timeSlot: 'sore', minutes: 150 },
+  { startTime: '19:00', endTime: '20:30', timeSlot: 'malam', minutes: 90 },
+]
+
 const ACTIVITY_LIBRARY = {
-  pantai: ['Berjalan di pantai sebelum sarapan', 'Snorkeling di titik dangkal', 'Menyusuri pulau dengan sepeda'],
-  gunung: ['Pendakian sebelum fajar', 'Sarapan di titik pandang', 'Istirahat di kaki gunung'],
-  budaya: ['Mengunjungi situs utama pagi hari', 'Mengikuti lokakarya kerajinan lokal', 'Menyusuri kampung dengan pemandu'],
-  bahari: ['Berlayar ke titik snorkeling', 'Menyelam bersama pemandu', 'Makan siang di dek kapal'],
-  alam: ['Menjelajah jalur alam bersama pemandu', 'Menyaksikan satwa di habitat aslinya', 'Menikmati sore di tepi danau'],
-  kuliner: ['Menjelajah pasar pagi', 'Makan malam di warung lokal', 'Kelas memasak singkat'],
+  pantai: [
+    { title: 'Eksplorasi pesisir pagi', detail: 'Menyusuri garis pantai dan titik pandang utama sebelum terik siang.', slot: 0, mobility: 'Jalan kaki / skuter' },
+    { title: 'Aktivitas laut & snorkeling', detail: 'Berenang atau snorkeling di perairan jernih serta istirahat di tepi pantai.', slot: 1, mobility: 'Perahu lokal / pesisir' },
+    { title: 'Kuliner senja tepi pantai', detail: 'Menikmati matahari terbenam dilanjutkan makan malam hidangan laut lokal.', slot: 2, mobility: 'Transport lokal area' },
+  ],
+  gunung: [
+    { title: 'Pendakian titik pandang fajar', detail: 'Berangkat dini hari mengejar panorama gunung dan lautan awan.', slot: 0, mobility: 'Jeep / trekking pemandu' },
+    { title: 'Istirahat & eksplorasi kaldera', detail: 'Sarapan hangat dilanjutkan menyusuri jalur alam di sekitar kawasan gunung.', slot: 1, mobility: 'Kendaraan area / jalan kaki' },
+    { title: 'Relaksasi kaki gunung', detail: 'Pemulihan sore dan santap malam hangat khas daerah dataran tinggi.', slot: 2, mobility: 'Di sekitar penginapan' },
+  ],
+  budaya: [
+    { title: 'Kunjungan situs budaya utama', detail: 'Datang lebih pagi untuk menikmati arsitektur candi/pura dengan suasana tenang.', slot: 0, mobility: 'Kendaraan sewa / jalan kaki' },
+    { title: 'Jelajah kampung & kerajinan lokal', detail: 'Menyusuri kampung sekitar bersama pemandu atau mencoba lokakarya tradisi setempat.', slot: 1, mobility: 'Sepeda / mobil lokal' },
+    { title: 'Pasar malam & kuliner tradisional', detail: 'Mencicipi hidangan autentik daerah pada sore hingga malam hari.', slot: 2, mobility: 'Jalan kaki / taksi lokal' },
+  ],
+  bahari: [
+    { title: 'Keberangkatan dermaga & island hopping', detail: 'Berlayar menuju gugusan pulau utama dan titik pantau laut.', slot: 0, mobility: 'Kapal / speed boat' },
+    { title: 'Menyelam atau snorkeling terumbu karang', detail: 'Sesi utama di perairan terumbu karang dan teluk terlindung bersama pemandu.', slot: 1, mobility: 'Perahu wisata' },
+    { title: 'Singgah teluk & santai di dermaga', detail: 'Menikmati panorama senja dari dek kapal atau tepi dermaga sebelum makan malam.', slot: 2, mobility: 'Kapal / area dermaga' },
+  ],
+  alam: [
+    { title: 'Trekking pagi jalur alam utama', detail: 'Menyusuri jalur hijau dan pemandangan bentang alam saat udara paling segar.', slot: 0, mobility: 'Kendaraan sewa & jalan kaki' },
+    { title: 'Eksplorasi danau & titik konservasi', detail: 'Menikmati panorama lanskap alam, satwa endemik, dan istirahat siang.', slot: 1, mobility: 'Transport darat lokal' },
+    { title: 'Sore tenang di kawasan sekitar', detail: 'Waktu bebas santai menikmati udara sore dan makan malam dekat penginapan.', slot: 2, mobility: 'Jalan kaki sekitar area' },
+  ],
+  kuliner: [
+    { title: 'Sarapan & jelajah pasar pagi', detail: 'Berburu jajanan pasar tradisional dan kopi lokal sejak pagi.', slot: 0, mobility: 'Jalan kaki' },
+    { title: 'Wisata kota tua & kawasan ikonik', detail: 'Mengunjungi kawasan kota bersejarah serta pusat kriya lokal.', slot: 1, mobility: 'Transport dalam kota' },
+    { title: 'Tur kuliner malam legendaris', detail: 'Menikmati hidangan khas populer dan suasana malam kota.', slot: 2, mobility: 'Kendaraan dalam kota' },
+  ],
 }
 
 const LODGING_LIBRARY = {
-  pantai: 'Losmen dekat pantai, kamar mandi dalam',
-  gunung: 'Homestay lereng dengan air panas',
-  budaya: 'Guesthouse di kawasan kota lama',
-  bahari: 'Kabin kapal atau resor tepi dermaga',
-  alam: 'Penginapan tepi danau',
-  kuliner: 'Hotel kecil di pusat kota',
+  pantai: 'Penginapan tepi pantai dengan akses mudah ke dermaga/pesisir',
+  gunung: 'Homestay lereng sejuk dengan akses keberangkatan dini hari',
+  budaya: 'Guesthouse nyaman dekat kawasan cagar budaya & pusat kuliner',
+  bahari: 'Resor dekat pelabuhan atau kabin liveaboard',
+  alam: 'Penginapan bernuansa alam di sekitar area lembah/danau',
+  kuliner: 'Hotel strategis dekat pusat kuliner & transportasi kota',
 }
 
-function activitiesFor(destination, dayCount) {
+export function assignTimelineSchedule(activity, indexInDay = 0, destination = null) {
+  const fallbackSlot = DEFAULT_SLOTS[indexInDay % DEFAULT_SLOTS.length]
+  const areaLabel = destination ? `${destination.area}, ${destination.province}` : 'area destinasi'
+  const cleanDetail = String(activity.detail || activity.description || '').trim()
+  const inferredTitle =
+    activity.title && activity.title !== 'Rencana kegiatan'
+      ? activity.title
+      : cleanDetail
+        ? cleanDetail.split(/[.!?]/)[0].trim().slice(0, 65)
+        : `Aktivitas ${indexInDay + 1}`
+
+  return {
+    ...activity,
+    title: inferredTitle,
+    startTime: activity.startTime || fallbackSlot.startTime,
+    endTime: activity.endTime || fallbackSlot.endTime,
+    timeSlot: activity.timeSlot || fallbackSlot.timeSlot,
+    placeQuery: activity.placeQuery || (destination ? `${destination.name}, ${areaLabel}` : areaLabel),
+    transportNote: activity.transportNote || 'Transport lokal menuju titik aktivitas',
+    ...(activity.suggestedVisitMinutes != null ? { suggestedVisitMinutes: activity.suggestedVisitMinutes } : {}),
+  }
+}
+
+function activitiesFor(destination, dayCount, style = 'seimbang') {
   const pool = ACTIVITY_LIBRARY[destination.category] ?? ACTIVITY_LIBRARY.alam
+  const perDayCount = dayCount > 7 ? 2 : style === 'santai' ? 2 : 3
   const items = []
+
   for (let day = 1; day <= dayCount; day += 1) {
-    items.push({
-      day,
-      title: day === 1 ? `Tiba di ${destination.area}` : pool[(day - 1) % pool.length],
-      detail:
-        day === 1
-          ? `Kegiatan ringan setelah perjalanan. ${pool[0]}.`
-          : pool[day % pool.length] + '.',
-    })
+    for (let idx = 0; idx < perDayCount; idx += 1) {
+      const template = pool[(idx + day - 1) % pool.length]
+      const slot = DEFAULT_SLOTS[idx % DEFAULT_SLOTS.length]
+      items.push({
+        day,
+        title: day === 1 && idx === 0 ? `Tiba & check-in di ${destination.area}` : template.title,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        timeSlot: slot.timeSlot,
+        placeQuery: `${destination.name}, ${destination.area}`,
+        transportNote: template.mobility,
+        suggestedVisitMinutes: slot.minutes,
+        detail:
+          day === 1 && idx === 0
+            ? `Kedatangan di ${destination.area}, adaptasi rute sekitar penginapan, lalu ${template.detail.charAt(0).toLowerCase()}${template.detail.slice(1)}`
+            : template.detail,
+      })
+    }
   }
   return items
 }

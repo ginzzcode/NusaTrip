@@ -58,6 +58,12 @@ export const questionsResponseSchema = z.object({
 
 export const activitySchema = z.object({
   id: short, day, order: z.number().int().min(1).max(20), destinationId: short,
+  title: optionalShort,
+  startTime: optionalShort,
+  endTime: optionalShort,
+  timeSlot: z.enum(['pagi', 'siang', 'sore', 'malam']).optional(),
+  placeQuery: optionalShort,
+  transportNote: optionalShort,
   description: text, suggestedVisitMinutes: z.number().int().min(5).max(720),
 }).strict()
 export const itinerarySchema = z.object({ totalDays: day, activities: z.array(activitySchema).min(1).max(120) }).strict()

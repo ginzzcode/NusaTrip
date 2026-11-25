@@ -10,6 +10,7 @@ const RecommendationsPage = lazy(() => import('./pages/RecommendationsPage'))
 const ItineraryPage = lazy(() => import('./pages/ItineraryPage'))
 const MyTripsPage = lazy(() => import('./pages/MyTripsPage'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
+const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage'))
 const AdaptiveOnboardingPage = lazy(() => import('./pages/AdaptiveOnboardingPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 const AboutPage = lazy(() => import('./pages/AboutPage'))
@@ -21,6 +22,7 @@ export default function App() {
         {/* Public Routes */}
         <Route index element={<LandingPage />} />
         <Route path="login" element={<LoginPage />} />
+        <Route path="auth/callback" element={<AuthCallbackPage />} />
         <Route path="jelajah" element={<ExplorePage />} />
         <Route path="tentang-kami" element={<AboutPage />} />
 

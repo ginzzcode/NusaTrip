@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Compass, Sparkles } from 'lucide-react'
 
-const PLANNING_STAGES = [
+const QUESTION_STAGES = [
   {
     id: 'analyze',
     title: 'Membaca cerita & preferensi perjalananmu',
@@ -19,20 +19,52 @@ const PLANNING_STAGES = [
   },
 ]
 
-export default function PlanningLoadingAnimation({ promptText = '' }) {
-  const [stageIndex, setStageIndex] = useState(0)
+const TIMELINE_STAGES = [
+  {
+    id: 'recommending',
+    title: 'Menentukan destinasi terbaik sesuai jawabanmu',
+    detail: 'Menyelaraskan prompt awal, anggaran, dan minat ke destinasi paling realistis.',
+  },
+  {
+    id: 'timeline',
+    title: 'Menyusun timeline harian pagi hingga malam',
+    detail: 'Mengatur jam aktivitas, durasi kunjungan, akomodasi, serta estimasi biaya.',
+  },
+  {
+    id: 'saving',
+    title: 'Menyiapkan rute peta & petunjuk jalan',
+    detail: 'Menyimpan rencana dan menghitung jalur perjalanan dari titik keberangkatan.',
+  },
+]
+
+export default function PlanningLoadingAnimation({ promptText = '', mode = 'questions', liveStage = '' }) {
+  const [autoIndex, setAutoIndex] = useState(0)
+
+  const stages = mode === 'timeline' ? TIMELINE_STAGES : QUESTION_STAGES
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => setStageIndex(1), 420)
-    const t2 = window.setTimeout(() => setStageIndex(2), 900)
+    const t1 = window.setTimeout(() => setAutoIndex(1), 420)
+    const t2 = window.setTimeout(() => setAutoIndex(2), 900)
     return () => {
       window.clearTimeout(t1)
       window.clearTimeout(t2)
     }
-  }, [promptText])
+  }, [promptText, mode])
+
+  const liveIndex = liveStage ? stages.findIndex((item) => item.id === liveStage) : -1
+  const stageIndex = liveIndex >= 0 ? Math.max(liveIndex, 0) : autoIndex
 
   const progressValues = [34, 68, 92]
   const progressValue = progressValues[stageIndex] ?? 92
+  const badgeText = mode === 'timeline' ? 'Menyusun Timeline Lengkap AI' : 'Menyusun Rencana Planning AI'
+  const headingText =
+    mode === 'timeline'
+      ? 'Menyusun timeline & rute perjalananmu...'
+      : 'Sedang membuat rencana sesuai ceritamu...'
+  const statusText =
+    mode === 'timeline'
+      ? 'AI sedang menyusun jadwal harian lengkap, peta rute, dan petunjuk jalan.'
+      : 'AI sedang membaca preferensi dan menyesuaikan pertanyaan perencanaan berdasarkan prompt kamu.'
 
   return (
     <section
@@ -43,7 +75,7 @@ export default function PlanningLoadingAnimation({ promptText = '' }) {
         <div className="relative flex h-16 w-16 items-center justify-center">
           <progress
             className="planning-spinner"
-            aria-label="AI sedang menyusun rencana perjalanan"
+            aria-label={headingText}
           />
           <Compass
             aria-hidden="true"
@@ -54,15 +86,15 @@ export default function PlanningLoadingAnimation({ promptText = '' }) {
 
         <span className="mt-5 inline-flex items-center gap-1.5 rounded-pill border border-ocean/30 bg-ice px-3 py-1 text-[0.7rem] font-bold uppercase tracking-wider text-ocean">
           <Sparkles aria-hidden="true" className="h-3 w-3" />
-          Menyusun Rencana Planning AI
+          {badgeText}
         </span>
 
         <h1 id="planning-loading-title" className="mt-3 font-display text-2xl leading-tight text-navy sm:text-3xl">
-          Sedang membuat rencana sesuai ceritamu...
+          {headingText}
         </h1>
 
         <p role="status" className="mt-2 max-w-lg text-sm text-body">
-          AI sedang membaca preferensi dan menyesuaikan pertanyaan perencanaan berdasarkan prompt kamu.
+          {statusText}
         </p>
 
         {promptText ? (
@@ -79,14 +111,14 @@ export default function PlanningLoadingAnimation({ promptText = '' }) {
             aria-label="Kemajuan pembuatan rencana AI"
           />
           <div className="mt-2 flex items-center justify-between text-[0.72rem] text-muted">
-            <span>Tahap {stageIndex + 1} dari {PLANNING_STAGES.length}</span>
+            <span>Tahap {stageIndex + 1} dari {stages.length}</span>
             <span>{progressValue}%</span>
           </div>
         </div>
       </div>
 
       <ol className="mt-7 space-y-2.5" aria-label="Tahapan analisis rencana AI">
-        {PLANNING_STAGES.map((stage, index) => {
+        {stages.map((stage, index) => {
           const isDone = index < stageIndex
           const isCurrent = index === stageIndex
           return (

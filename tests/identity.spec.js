@@ -54,15 +54,16 @@ test('planning, review, map selection and zoom retain the identity', async ({ pa
   await assertLayout(page)
   await page.screenshot({ path: `${evidence}/identity-onboarding-${testInfo.project.name}.png`, fullPage: true })
   for (let i = 0; i < 10; i++) {
-    if (await page.getByRole('button', { name: 'Temukan perjalanan saya', exact: true }).isVisible()) break
+    if (await page.getByRole('button', { name: 'Susun timeline lengkap', exact: true }).isVisible()) break
     const openDest = page.getByRole('button', { name: /Belum menentukan, carikan rekomendasi AI/ })
     if (await openDest.isVisible().catch(() => false)) await openDest.click()
     await page.getByRole('button', { name: /Lanjut|Lihat ringkasan/ }).click()
   }
-  await expect(page.getByRole('button', { name: 'Temukan perjalanan saya', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Susun timeline lengkap', exact: true })).toBeVisible()
   await assertLayout(page)
   await page.screenshot({ path: `${evidence}/identity-review-${testInfo.project.name}.png`, fullPage: true })
-  await page.getByRole('button', { name: 'Temukan perjalanan saya', exact: true }).click()
+  // Uji halaman rekomendasi manual untuk visual token, lalu kembali menyusun timeline lengkap ke /itinerary/:id
+  await page.getByRole('button', { name: 'Atau pilih destinasi manual di /rekomendasi', exact: true }).click()
   await expect(page.getByText('Peringkat 1', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Pilih tiga teratas' }).click()
   await assertLayout(page)
@@ -74,11 +75,13 @@ test('planning, review, map selection and zoom retain the identity', async ({ pa
   const marker = map.getByRole('button', { name: /^Pilih 1\./ })
   await marker.click()
   await expect(marker).toHaveAttribute('aria-pressed', 'true')
-  await expect(marker.locator('span')).toHaveCSS('background-color', 'rgb(237, 189, 123)')
+  await expect(marker.locator('span').first()).toHaveCSS('background-color', 'rgb(237, 189, 123)')
   await expect(map.getByRole('status')).toContainText('Dipilih: 1.')
-  await map.getByRole('button', { name: 'Perbesar peta skematis' }).click()
+  await expect(map.getByRole('article', { name: 'Overlay detail titik terpilih' })).toBeVisible()
+  await expect(map.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible()
+  await map.getByRole('button', { name: 'Perbesar peta' }).click()
   await expect(map.getByText(/Zoom 125%/)).toBeVisible()
-  await map.getByRole('button', { name: 'Perkecil peta skematis' }).click()
+  await map.getByRole('button', { name: 'Perkecil peta' }).click()
   await expect(map.getByText(/Zoom 100%/)).toBeVisible()
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
   expect(await page.locator('.site-header').evaluate((element) => element.getBoundingClientRect().top)).toBe(0)

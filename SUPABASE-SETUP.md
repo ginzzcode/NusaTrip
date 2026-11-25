@@ -7,10 +7,13 @@ Isi dua variabel di `.env`:
 ```dotenv
 VITE_SUPABASE_URL=https://your-project-id.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-publishable-key-here
+# Opsional: isi agar peta di halaman itinerary langsung memakai Google Maps JS + Directions API
+VITE_GOOGLE_MAPS_API_KEY=your-google-maps-browser-api-key
 ```
 
 - `VITE_SUPABASE_URL`: Project URL dari dashboard proyek Supabase.
 - `VITE_SUPABASE_ANON_KEY`: publishable key (`sb_publishable_...`) atau anon key legacy dari proyek yang sama. Nama variabel dipertahankan agar sesuai dengan `src/lib/supabaseClient.js`.
+- `VITE_GOOGLE_MAPS_API_KEY` *(opsional)*: Browser API key Google Cloud Platform dengan **Maps JavaScript API**, **Directions API**, dan **Geocoding API** aktif (batasi dengan HTTP referrer domain aplikasi). Bila dikosongkan, peta web tetap berjalan aktif menggunakan OpenStreetMap + OSRM serta tautan navigasi Google Maps.
 
 File `.env` dan varian environment lain diabaikan Git; hanya `.env.example` yang boleh dilacak. Jangan mengirim key asli ke chat atau memasukkannya ke dokumentasi.
 
@@ -28,10 +31,13 @@ Untuk deployment, isi kedua variabel melalui pengaturan environment penyedia hos
 
 Di Supabase Dashboard, buka **Authentication > URL Configuration**.
 
-Untuk development dengan port 5180:
+Aplikasi memakai rute callback khusus `/auth/callback` (flow PKCE) serta menyimpan tujuan `returnTo` secara lokal sebelum redirect ke Google, sehingga Anda cukup mendaftarkan callback bersih per origin.
+
+Untuk development dengan port `5180`:
 
 - **Site URL**: `http://localhost:5180`
 - **Redirect URLs**:
+  - `http://localhost:5180/auth/callback`
   - `http://localhost:5180/`
   - `http://localhost:5180/rencana`
   - `http://localhost:5180/rencana?**`
@@ -41,9 +47,9 @@ Untuk development dengan port 5180:
   - `http://localhost:5180/rekomendasi`
   - `http://localhost:5180/itinerary/*`
 
-Pola query diperlukan karena login Google meneruskan tujuan login beserta parameter prompt/destinasi. Sesuaikan allowlist dengan tujuan auth yang benar-benar dipakai aplikasi. Jika memakai port lain, ganti URL sesuai alamat di browser. Gunakan origin yang konsisten, karena `localhost` dan `127.0.0.1` adalah origin berbeda.
+Jika memakai port lain, ganti URL sesuai alamat di browser. Gunakan origin yang konsisten, karena `localhost` dan `127.0.0.1` adalah origin berbeda.
 
-Saat deploy, ubah Site URL ke domain HTTPS produksi dan tambahkan URL redirect produksi yang diperlukan. Jangan menambahkan wildcard domain yang tidak dikelola sendiri.
+Saat deploy (mis. Vercel), ubah **Site URL** ke domain HTTPS produksi (`https://domain-anda.vercel.app`) dan pastikan `https://domain-anda.vercel.app/auth/callback` ditambahkan ke daftar **Redirect URLs**. Jangan menambahkan wildcard domain yang tidak dikelola sendiri.
 
 ## 3. Aktifkan provider
 
@@ -51,14 +57,16 @@ Saat deploy, ubah Site URL ke domain HTTPS produksi dan tambahkan URL redirect p
 
 Aktifkan Email di pengaturan provider Authentication. Jika **Confirm email** aktif, pengguna perlu memverifikasi email sebelum login. Pengiriman email dan batas pengiriman mengikuti konfigurasi Supabase; atur SMTP untuk penggunaan produksi.
 
-### Google (opsional)
+### Google
 
-1. Buat OAuth client tipe Web application di Google Cloud Console.
-2. Gunakan callback dari halaman provider Google di Supabase, biasanya `https://your-project-id.supabase.co/auth/v1/callback`, sebagai **Authorized redirect URI** di Google Cloud.
-3. Isi Google Client ID dan Google Client Secret di pengaturan provider Google **di dashboard Supabase**, bukan di `.env` frontend.
-4. Aktifkan provider tersebut. URL kembali ke aplikasi harus masuk daftar Redirect URLs pada langkah 2.
+1. Buka [Google Cloud Console — Credentials](https://console.cloud.google.com/apis/credentials), atur **OAuth consent screen** (External), lalu buat **OAuth client ID** tipe **Web application**.
+2. Pada bagian **Authorized redirect URIs** di Google Cloud Console, masukkan callback resmi Supabase project Anda:
+   `https://<project-ref>.supabase.co/auth/v1/callback` (contoh: `https://lsqhajbzcfmkpuwvpcqr.supabase.co/auth/v1/callback`).
+3. Pada bagian **Authorized JavaScript origins** (opsional jika diminta), isi `http://localhost:5180` dan origin produksi Anda.
+4. Salin **Client ID** dan **Client Secret** dari Google Cloud ke **Supabase Dashboard > Authentication > Sign In / Providers > Google**, lalu aktifkan toggle **Enable Sign in with Google** dan simpan (jangan simpan Client Secret di `.env` frontend atau Git).
+5. Pastikan `https://<domain-anda>/auth/callback` dan `http://localhost:5180/auth/callback` sudah terdaftar di langkah 2.
 
-Callback Google menuju Supabase berbeda dari URL redirect kembali ke NusaTrip.
+Callback Google menuju Supabase berbeda dari `/auth/callback` aplikasi NusaTrip.
 
 ## 4. Database
 

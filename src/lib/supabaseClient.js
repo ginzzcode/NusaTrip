@@ -23,6 +23,7 @@ export const supabase = createClient(
       persistSession: isConfigured,
       autoRefreshToken: isConfigured,
       detectSessionInUrl: isConfigured,
+      flowType: 'pkce',
       storageKey: 'nusatrip-auth-token',
     },
   }

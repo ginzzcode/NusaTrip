@@ -1,31 +1,66 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
+import { extractOAuthCallbackParams, formatGoogleAuthError, sanitizeReturnTo } from '../lib/authHelpers'
 
 const TEST_SESSION_KEY = 'nusatrip:test-session'
+const OAUTH_RETURN_KEY = 'nusatrip:oauth-return-to'
 
 export const authService = {
   isConfigured() {
     return isSupabaseConfigured()
   },
 
-  async getSession() {
-    // 1. Fallback sesi pengujian (Playwright/Automated Tests)
+  sanitizeReturnTo,
+  formatGoogleAuthError,
+  extractOAuthCallbackParams,
+
+  peekOAuthReturnTo(fallback = '/rencana') {
     try {
-      const raw = window.sessionStorage.getItem(TEST_SESSION_KEY)
-      if (raw) return JSON.parse(raw)
+      const stored = window.sessionStorage.getItem(OAUTH_RETURN_KEY)
+      if (stored) return sanitizeReturnTo(stored, fallback)
     } catch {
       // Abaikan
     }
+    return sanitizeReturnTo(fallback, '/rencana')
+  },
 
-    // 2. Periksa sesi aktif dari Supabase Auth
+  clearOAuthReturnTo() {
+    try {
+      window.sessionStorage.removeItem(OAUTH_RETURN_KEY)
+    } catch {
+      // Abaikan
+    }
+  },
+
+  consumeOAuthReturnTo(fallback = '/rencana') {
+    const target = this.peekOAuthReturnTo(fallback)
+    this.clearOAuthReturnTo()
+    return target
+  },
+
+  async getSession() {
+    // 1. Prioritaskan sesi aktif resmi dari Supabase Auth (termasuk hasil Google OAuth PKCE)
     if (isSupabaseConfigured()) {
       try {
         const { data, error } = await supabase.auth.getSession()
         if (!error && data?.session) {
+          try {
+            window.sessionStorage.removeItem(TEST_SESSION_KEY)
+          } catch {
+            // Abaikan
+          }
           return data.session
         }
       } catch {
         // Abaikan jika offline / belum dikonfigurasi
       }
+    }
+
+    // 2. Fallback sesi pengujian (Playwright / Demo cepat)
+    try {
+      const raw = window.sessionStorage.getItem(TEST_SESSION_KEY)
+      if (raw) return JSON.parse(raw)
+    } catch {
+      // Abaikan
     }
 
     return null
@@ -121,7 +156,7 @@ export const authService = {
     const { data, error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: window.location.origin,
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
       },
     })
 
@@ -136,21 +171,40 @@ export const authService = {
       )
     }
 
-    const targetUrl = redirectTo || `${window.location.origin}/onboarding`
+    const safeReturnTo = sanitizeReturnTo(redirectTo, '/rencana')
+    try {
+      window.sessionStorage.removeItem(TEST_SESSION_KEY)
+      window.sessionStorage.setItem(OAUTH_RETURN_KEY, safeReturnTo)
+    } catch {
+      // Abaikan
+    }
+
+    const callbackUrl = `${window.location.origin}/auth/callback`
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: targetUrl,
+        redirectTo: callbackUrl,
+        queryParams: {
+          prompt: 'select_account',
+        },
       },
     })
 
-    if (error) throw error
+    if (error) {
+      try {
+        window.sessionStorage.removeItem(OAUTH_RETURN_KEY)
+      } catch {
+        // Abaikan
+      }
+      throw new Error(formatGoogleAuthError(error))
+    }
     return { data, error: null }
   },
 
   async signOut() {
     window.sessionStorage.removeItem(TEST_SESSION_KEY)
     try {
+      window.sessionStorage.removeItem(OAUTH_RETURN_KEY)
       window.sessionStorage.removeItem('nusatrip:onboarding-prefs')
       window.sessionStorage.removeItem('nusatrip:builder-session')
       window.sessionStorage.removeItem('nusatrip:initial-prompt')
@@ -179,6 +233,16 @@ export const authService = {
     if (isSupabaseConfigured()) {
       try {
         const { data } = supabase.auth.onAuthStateChange((event, session) => {
+          if (session) {
+            try {
+              window.sessionStorage.removeItem(TEST_SESSION_KEY)
+            } catch {
+              // Abaikan
+            }
+            callback(event, session)
+            return
+          }
+
           let testSession = null
           try {
             const raw = window.sessionStorage.getItem(TEST_SESSION_KEY)
@@ -187,9 +251,7 @@ export const authService = {
             // Abaikan
           }
 
-          if (session) {
-            callback(event, session)
-          } else if (testSession) {
+          if (testSession) {
             callback('TEST_SESSION', testSession)
           } else {
             callback(event, null)

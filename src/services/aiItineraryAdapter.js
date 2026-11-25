@@ -27,9 +27,24 @@ export function reviewAIProposal(itinerary, proposal, instruction) {
     const activities = planned.map((activity) => {
       const index = proposal.base.activities.findIndex((a) => a.id === activity.id)
       const previous = index >= 0 ? proposal.base.activities[index] : null
-      const localIndex = Number(activity.id.slice(`${stop.id}:activity:`.length))
-      if (previous && JSON.stringify(previous) === JSON.stringify(activity) && activity.id.startsWith(`${stop.id}:activity:`)) return stop.activities[localIndex]
-      return { day: activity.day - stop.startDay + 1, title: 'Kegiatan yang diusulkan', detail: activity.description, suggestedVisitMinutes: activity.suggestedVisitMinutes }
+      const localIndex = activity.id.startsWith(`${stop.id}:activity:`)
+        ? Number(activity.id.slice(`${stop.id}:activity:`.length))
+        : -1
+      const existingLocal = localIndex >= 0 ? stop.activities[localIndex] : null
+      if (previous && JSON.stringify(previous) === JSON.stringify(activity) && existingLocal) return existingLocal
+      return {
+        ...(existingLocal ? {
+          startTime: existingLocal.startTime,
+          endTime: existingLocal.endTime,
+          timeSlot: existingLocal.timeSlot,
+          placeQuery: existingLocal.placeQuery,
+          transportNote: existingLocal.transportNote,
+        } : {}),
+        day: activity.day - stop.startDay + 1,
+        title: activity.title || 'Kegiatan yang diusulkan',
+        detail: activity.description,
+        suggestedVisitMinutes: activity.suggestedVisitMinutes,
+      }
     })
     return JSON.stringify(activities) === JSON.stringify(stop.activities) ? stop : { ...stop, activities }
   })

@@ -1,5 +1,5 @@
 import { destinationById, destinationList, interestOptions, transportModes } from '../data/destinations.js'
-import { buildItinerary, recalcCosts } from './itineraryMock.js'
+import { assignTimelineSchedule, buildItinerary, recalcCosts } from './itineraryMock.js'
 import { estimateBudget } from './recommendMock.js'
 import { estimateLeg } from '../data/routes.js'
 import { addDays } from '../lib/format.js'
@@ -100,6 +100,7 @@ export function generatedItinerary(plan, prefs, selected) {
   if (!shell || plan.totalDays !== prefs.days) throw new Error('Durasi itinerary AI tidak sesuai rencana.')
   const ordered = [...plan.activities].sort((a, b) => a.day - b.day || a.order - b.order)
   const stops = []
+  const dayCounters = new Map()
   for (const activity of ordered) {
     let stop = stops.at(-1)
     if (!stop || stop.destinationId !== activity.destinationId) {
@@ -110,11 +111,30 @@ export function generatedItinerary(plan, prefs, selected) {
       stops.push(stop)
     }
     stop.endDay = activity.day
-    stop.activities.push({ day: activity.day - stop.startDay + 1, title: 'Rencana kegiatan', detail: activity.description, suggestedVisitMinutes: activity.suggestedVisitMinutes })
+    const idxInDay = dayCounters.get(activity.day) || 0
+    dayCounters.set(activity.day, idxInDay + 1)
+    const dest = destinationById[activity.destinationId]
+    stop.activities.push(
+      assignTimelineSchedule(
+        {
+          day: activity.day - stop.startDay + 1,
+          title: activity.title || undefined,
+          startTime: activity.startTime || undefined,
+          endTime: activity.endTime || undefined,
+          timeSlot: activity.timeSlot || undefined,
+          placeQuery: activity.placeQuery || undefined,
+          transportNote: activity.transportNote || undefined,
+          detail: activity.description,
+          suggestedVisitMinutes: activity.suggestedVisitMinutes,
+        },
+        idxInDay,
+        dest,
+      ),
+    )
   }
   stops.forEach((stop, index) => {
     stop.cost = Math.round(estimateBudget(destinationById[stop.destinationId], stop.endDay - stop.startDay + 1, prefs.transport) * 0.86)
-    stop.travelIn = index ? estimateLeg(stops[index - 1].destinationId, stop.destinationId) : { hours: 2.5, mode: `Dari titik awal, ${prefs.transport || 'pesawat'}` }
+    stop.travelIn = index ? estimateLeg(stops[index - 1].destinationId, stop.destinationId) : { hours: 2.5, mode: `Dari ${prefs.origin || 'titik awal'}, ${prefs.transport || 'pesawat'}` }
   })
   const result = { ...shell, id: crypto.randomUUID(), stops, prefs: { ...prefs, ...shell.prefs }, source: 'ai', status: 'draft', facts: plan.facts }
   return { ...result, costs: recalcCosts(result) }

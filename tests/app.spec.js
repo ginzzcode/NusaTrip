@@ -68,7 +68,7 @@ test('alur utama tanpa destinasi: rencana, rekomendasi, itinerary, simpan', asyn
   await expect(page.getByRole('heading', { level: 1, name: /Pertanyaan lanjutan/ })).toBeVisible({ timeout: 10000 })
 
   for (let i = 0; i < 10; i++) {
-    const nextBtn = page.getByRole('button', { name: /Lanjut|Lihat rekomendasi/ })
+    const nextBtn = page.getByRole('button', { name: /Lanjut|Susun timeline lengkap/ })
     const btnText = await nextBtn.innerText()
     const openDest = page.getByRole('button', { name: /Belum menentukan, carikan rekomendasi AI/ })
     if (await openDest.isVisible().catch(() => false)) await openDest.click()
@@ -84,26 +84,16 @@ test('alur utama tanpa destinasi: rencana, rekomendasi, itinerary, simpan', asyn
       await page.getByRole('button', { name: /^Gunung/ }).click()
     }
     await nextBtn.click()
-    if (btnText.includes('Lihat rekomendasi')) break
+    if (btnText.includes('Susun timeline lengkap')) break
   }
 
-  await expect(page).toHaveURL(/\/rekomendasi/)
-  await expect(page.getByRole('heading', { name: /destinasi cocok dengan rencana Anda/ })).toBeVisible()
-
-  const ranking = page.getByText(/^Peringkat \d+$/)
-  await expect(ranking.first()).toBeVisible()
-  expect(await ranking.count()).toBeGreaterThan(2)
-
-  const firstRanked = await page.locator('h2').nth(1).innerText()
-
-  await page.getByRole('button', { name: 'Pilih tiga teratas' }).click()
-  await expect(page.getByText('3 destinasi dipilih')).toBeVisible()
-  await page.getByRole('button', { name: 'Susun itinerary' }).click()
-
-  await expect(page).toHaveURL(/\/itinerary\//)
+  // Langsung diarahkan ke timeline lengkap (/itinerary/:id), bukan berhenti di rekomendasi saja
+  await expect(page).toHaveURL(/\/itinerary\//, { timeout: 15000 })
   await expect(page.getByRole('heading', { name: 'Linimasa hari' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Peta rute' })).toBeVisible()
-  await expect(page.getByText(firstRanked).first()).toBeVisible()
+  await expect(page.locator('time').first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Peta rute' })).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Overlay detail titik terpilih' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible()
 
   const panel = page.locator('section').filter({ hasText: 'Ubah dengan bahasa sehari-hari' })
   await panel.getByRole('button', { name: 'Turunkan biaya sekitar 15 persen' }).click()
@@ -130,19 +120,15 @@ test('itinerary bisa disunting: urutan diubah dan destinasi dihapus', async ({ p
   await expect(page.getByRole('heading', { level: 1, name: /Pertanyaan lanjutan/ })).toBeVisible({ timeout: 10000 })
 
   for (let i = 0; i < 8; i++) {
-    const nextBtn = page.getByRole('button', { name: /Lanjut|Lihat rekomendasi/ })
+    const nextBtn = page.getByRole('button', { name: /Lanjut|Susun timeline lengkap/ })
     const btnText = await nextBtn.innerText()
     const openDest = page.getByRole('button', { name: /Belum menentukan, carikan rekomendasi AI/ })
     if (await openDest.isVisible().catch(() => false)) await openDest.click()
     await nextBtn.click()
-    if (btnText.includes('Lihat rekomendasi')) break
+    if (btnText.includes('Susun timeline lengkap')) break
   }
 
-  await expect(page.getByText(/^Peringkat 1$/)).toBeVisible()
-
-  await page.getByRole('button', { name: 'Pilih tiga teratas' }).click()
-  await page.getByRole('button', { name: 'Susun itinerary' }).click()
-  await expect(page).toHaveURL(/\/itinerary\//)
+  await expect(page).toHaveURL(/\/itinerary\//, { timeout: 15000 })
 
   const order = page.locator('ol > li h3')
   const firstBefore = await order.first().innerText()
@@ -172,12 +158,15 @@ test('input berbeda menghasilkan rekomendasi berbeda', async ({ page }) => {
     await expect(page).toHaveURL(/\/rencana\?prompt=/)
     await expect(page.getByRole('heading', { level: 1, name: /Pertanyaan lanjutan/ })).toBeVisible({ timeout: 10000 })
     for (let i = 0; i < 8; i++) {
-      const nextBtn = page.getByRole('button', { name: /Lanjut|Lihat rekomendasi/ })
+      const nextBtn = page.getByRole('button', { name: /Lanjut|Susun timeline lengkap/ })
       const btnText = await nextBtn.innerText()
       const openDest = page.getByRole('button', { name: /Belum menentukan, carikan rekomendasi AI/ })
       if (await openDest.isVisible().catch(() => false)) await openDest.click()
+      if (btnText.includes('Susun timeline lengkap')) {
+        await page.getByRole('button', { name: /Atau pilih destinasi manual dulu/ }).click()
+        break
+      }
       await nextBtn.click()
-      if (btnText.includes('Lihat rekomendasi')) break
     }
     await expect(page.getByText(/^Peringkat 1$/)).toBeVisible()
     return page.getByText(/^Peringkat \d+$/).count().then(async (total) => {
@@ -479,7 +468,7 @@ test('adaptive onboarding: bisa memilih jawaban, lanjut hingga review, dan terus
 
   // Klik Lanjut / Lewati beberapa kali hingga mencapai layar Review
   for (let i = 0; i < 10; i++) {
-    const submitCta = page.getByRole('button', { name: 'Temukan perjalanan saya' })
+    const submitCta = page.getByRole('button', { name: 'Susun timeline lengkap' })
     if (await submitCta.isVisible().catch(() => false)) break
     const nextBtn = page.getByRole('button', { name: /Lanjut|Lihat ringkasan/ })
     if (await nextBtn.isVisible().catch(() => false)) {
@@ -490,13 +479,14 @@ test('adaptive onboarding: bisa memilih jawaban, lanjut hingga review, dan terus
     }
   }
 
-  // Pada ringkasan akhir (Review Screen)
-  const submitCta = page.getByRole('button', { name: 'Temukan perjalanan saya' })
+  // Pada ringkasan akhir (Review Screen), langsung susun timeline lengkap ke /itinerary/:id
+  const submitCta = page.getByRole('button', { name: 'Susun timeline lengkap' })
   await expect(submitCta).toBeVisible()
   await submitCta.click()
 
-  // Teruskan ke /rekomendasi
-  await expect(page).toHaveURL(/\/rekomendasi/)
+  await expect(page).toHaveURL(/\/itinerary\//, { timeout: 15000 })
+  await expect(page.getByRole('heading', { name: 'Linimasa hari' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -705,6 +695,136 @@ test.describe('STATE PRESERVATION', () => {
     // Refresh halaman
     await page.reload()
     await expect(page.getByText(/Pertanyaan \d+ dari \d+|Tinjauan Akhir/)).toBeVisible()
+    expect(errors).toEqual([])
+  })
+
+  test('19. Google OAuth: inisiasi PKCE ke /auth/callback dan penanganan pembatalan', async ({ page }) => {
+    const errors = collectErrors(page)
+    let capturedAuthorizeUrl = null
+
+    await page.route('**/auth/v1/authorize**', async (route) => {
+      capturedAuthorizeUrl = new URL(route.request().url())
+      await route.fulfill({
+        status: 302,
+        headers: {
+          Location: `${new URL(route.request().headers().referer || 'http://localhost:5180').origin}/auth/callback?error=access_denied&error_description=User+cancelled`,
+        },
+      })
+    })
+
+    await page.goto('/login?returnTo=%2Frencana%3Fprompt%3DLiburan%20Bali')
+    await page.getByRole('button', { name: /Lanjutkan dengan Google/i }).click()
+
+    await expect(page).toHaveURL(/\/login\?returnTo=%2Frencana/)
+    await expect(page.getByRole('alert')).toContainText('Proses masuk dengan Google dibatalkan')
+
+    expect(capturedAuthorizeUrl).not.toBeNull()
+    expect(capturedAuthorizeUrl.searchParams.get('provider')).toBe('google')
+    expect(capturedAuthorizeUrl.searchParams.get('code_challenge_method')).toBe('s256')
+    expect(capturedAuthorizeUrl.searchParams.get('prompt')).toBe('select_account')
+    expect(capturedAuthorizeUrl.searchParams.get('redirect_to')).toMatch(/\/auth\/callback$/)
+    expect(errors).toEqual([])
+  })
+
+  test('20. Google OAuth: /auth/callback menyelesaikan PKCE, menjaga tujuan aman, dan memblokir open redirect', async ({ page }) => {
+    const errors = collectErrors(page)
+
+    await page.route('https://lh3.googleusercontent.com/**', async (route) => {
+      const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: Buffer.from(pngBase64, 'base64'),
+      })
+    })
+
+    await page.route('**/functions/v1/ai**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          data: {
+            promptSummary: 'Snorkeling Raja Ampat 4 hari.',
+            detectedHighlights: ['Tujuan: Raja Ampat', 'Durasi: 4 hari'],
+            preferences: {
+              destination: { value: 'raja-ampat', status: 'known' },
+              origin: { value: null, status: 'unknown' },
+              dates: { value: null, status: 'unknown' },
+              duration: { value: 4, status: 'known' },
+              budget: { value: null, status: 'unknown' },
+              budgetType: { value: null, status: 'unknown' },
+              travellers: { value: null, status: 'unknown' },
+              companions: { value: null, status: 'unknown' },
+              interests: { value: ['bahari'], status: 'known' },
+              transport: { value: null, status: 'unknown' },
+              travelStyle: { value: null, status: 'unknown' },
+              accommodation: { value: null, status: 'unknown' },
+            },
+            questions: [],
+          },
+        }),
+      })
+    })
+
+    await page.route('**/auth/v1/authorize**', async (route) => {
+      const reqUrl = new URL(route.request().url())
+      const redirectTo = reqUrl.searchParams.get('redirect_to') || 'http://localhost:5180/auth/callback'
+      const callbackUrl = new URL(redirectTo)
+      callbackUrl.searchParams.set('code', 'mock-pkce-code')
+      await route.fulfill({
+        status: 302,
+        headers: { Location: callbackUrl.toString() },
+      })
+    })
+
+    await page.route('**/auth/v1/token?grant_type=pkce', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          access_token: 'mock-google-jwt-access-token',
+          token_type: 'bearer',
+          expires_in: 3600,
+          refresh_token: 'mock-google-refresh-token',
+          user: {
+            id: '00000000-0000-0000-0000-000000000999',
+            aud: 'authenticated',
+            role: 'authenticated',
+            email: 'sari@gmail.com',
+            app_metadata: { provider: 'google', providers: ['google'] },
+            user_metadata: {
+              full_name: 'Sari Dewi',
+              avatar_url: 'https://lh3.googleusercontent.com/a/sari-avatar=s96-c',
+            },
+          },
+        }),
+      })
+    })
+
+    await page.goto('/login?returnTo=%2Frencana%3Fprompt%3DSnorkeling%2520Raja%2520Ampat%25204%2520hari')
+    await page.getByRole('button', { name: /Lanjutkan dengan Google/i }).click()
+
+    await expect(page).toHaveURL(/\/rencana\?prompt=Snorkeling%20Raja%20Ampat%204%20hari/)
+    const mobileMenu = page.locator('#tombol-nav')
+    if (await mobileMenu.isVisible().catch(() => false)) {
+      await mobileMenu.click()
+    }
+    await expect(page.getByText('Sari Dewi').filter({ visible: true })).toBeVisible()
+
+    // Uji perlindungan open redirect: //evil.com harus jatuh ke /rencana
+    if (await mobileMenu.isVisible().catch(() => false)) {
+      await page.getByRole('button', { name: 'Keluar' }).click()
+    } else {
+      await page.getByRole('button', { name: 'Keluar dari akun' }).click().catch(() => {})
+    }
+    await page.evaluate(() => {
+      window.localStorage.clear()
+      window.sessionStorage.clear()
+    })
+    await page.goto('/login?returnTo=%2F%2Fevil.com')
+    await page.getByRole('button', { name: 'Gunakan Akun Demo Pengujian Cepat' }).click()
+    await expect(page).toHaveURL(/\/rencana/)
     expect(errors).toEqual([])
   })
 })

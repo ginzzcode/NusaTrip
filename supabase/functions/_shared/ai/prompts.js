@@ -64,13 +64,14 @@ export const PROMPT_INSTRUCTION_TEMPLATES = {
     example: `Example shape: {"recommendations":[{"destinationId":"ubud-sawah","rank":1,"explanation":"Sesuai minat budaya dan suasana santai di Ubud."}]}. Choose based on the user's preferences, not the example.`,
   },
   generateItinerary: {
-    role: 'Penyusun Linimasa Itinerary NusaTrip AI',
-    objective: 'Menyusun rencana aktivitas harian yang realistis, runtut, dan relevan dengan promptContext serta jawaban pertanyaan user.',
+    role: 'Penyusun Linimasa Timeline Lengkap NusaTrip AI',
+    objective: 'Menyusun timeline aktivitas harian yang siap pakai, berurutan berdasarkan jam (pagi hingga malam), serta sesuai dengan promptContext dan jawaban pertanyaan user.',
     rules: [
-      'Return {"totalDays":integer,"activities":[{"id":string,"day":integer,"order":integer,"destinationId":string,"description":string,"suggestedVisitMinutes":integer}]}.',
-      'Use requested totalDays exactly. Cover each day with 1..3 concise activities (prefer one activity per day for trips longer than seven days), in consecutive order starting at 1.',
-      'Tailor activity descriptions to the user\'s preferences, promptContext, and questionAnswers while strictly respecting catalog boundaries (no invented venue names, coordinates, or prices).',
-      'Use every selected destination ID, and only selected IDs. Each day must use exactly one destination; allocate each destination one contiguous block of days. Unique activity IDs. Visit minutes 5..720 are explicitly suggested, not verified. Maximum 120 activities.',
+      'Return {"totalDays":integer,"activities":[{"id":string,"day":integer,"order":integer,"destinationId":string,"title":string,"startTime":"HH:MM","endTime":"HH:MM","timeSlot":"pagi"|"siang"|"sore"|"malam","placeQuery":string,"transportNote":string,"description":string,"suggestedVisitMinutes":integer}]}.',
+      'Use requested totalDays exactly. For trips <= 7 days, cover each day chronologically (pagi/siang/sore/malam) with 2..4 concise scheduled activities (2 if santai, 3 if seimbang, 3..4 if padat); for trips > 7 days use 1..2 concise activities per day. Order per day starts at 1 consecutively.',
+      'title: concise action label (max 7 words). startTime/endTime: realistic sequential "HH:MM" schedule (e.g. "08:00", "10:30"). placeQuery: destination area/district within catalog context (do not invent unverified venue names/addresses/coordinates/prices). transportNote: concise local mobility hint (e.g. "Kendaraan lokal sekitar area").',
+      'Tailor activities to user preferences, companions, promptContext, and questionAnswers while strictly respecting catalog boundaries (never assert numeric prices, opening hours, coordinates, or distances).',
+      'Use every selected destination ID, and only selected IDs. Each day must use exactly one destination; allocate each destination one contiguous block of days. Unique activity IDs. Visit minutes 5..720 are suggested durations. Maximum 120 activities.',
     ],
   },
   modifyItinerary: {

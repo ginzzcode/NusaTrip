@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, Edit2, Sparkles } from 'lucide-react'
 import Button from '../components/ui/Button'
 import Notice from '../components/ui/Notice'
+import { InlineError } from '../components/ui/States'
 import InitialPromptGate from '../components/planning/InitialPromptGate'
 import PlanningLoadingAnimation from '../components/planning/PlanningLoadingAnimation'
 import PromptQuestionCard from '../components/planning/PromptQuestionCard'
@@ -11,6 +12,7 @@ import { buildStandardPrefsFromState, useAdaptivePlanning } from '../hooks/useAd
 import { destinationById, interestOptions, transportModes } from '../data/destinations'
 import { NOTICE } from '../lib/config'
 import { formatRupiah } from '../lib/format'
+import { buildAndSaveCompletePlan } from '../services/directPlanService'
 import { tripService } from '../services/tripService'
 
 const BUILDER_SESSION_KEY = 'nusatrip:builder-session'
@@ -60,10 +62,16 @@ export default function TripBuilderPage() {
   const [isEditingPrompt, setIsEditingPrompt] = useState(false)
   const [stepIndex, setStepIndex] = useState(0)
   const [stepError, setStepError] = useState('')
+  const [buildingTimeline, setBuildingTimeline] = useState(false)
+  const [timelineStage, setTimelineStage] = useState('recommending')
+  const [buildError, setBuildError] = useState('')
+  const planControllerRef = useRef(null)
+
+  useEffect(() => () => planControllerRef.current?.abort(), [])
 
   const questions = aiQuestionBundle?.questions || []
   const needsInitialPrompt = !activePrompt || isEditingPrompt
-  const isPlanningLoading = !needsInitialPrompt && status === 'loading'
+  const isPlanningLoading = !needsInitialPrompt && (status === 'loading' || buildingTimeline)
   const clampedIndex = Math.min(stepIndex, Math.max(0, questions.length - 1))
   const currentQuestion = questions[clampedIndex] || null
   const hasNoPendingQuestions = !needsInitialPrompt && !isPlanningLoading && questions.length === 0
@@ -143,7 +151,7 @@ export default function TripBuilderPage() {
     return true
   }
 
-  const finishAndNavigate = () => {
+  const openManualRecommendations = () => {
     const finalPrefs = buildStandardPrefsFromState({
       prefs,
       activePrompt,
@@ -151,7 +159,6 @@ export default function TripBuilderPage() {
       aiQuestionBundle,
     })
     tripService.writeDraft(finalPrefs)
-
     const query = new URLSearchParams({
       asal: finalPrefs.origin,
       anggaran: String(finalPrefs.budget),
@@ -162,6 +169,42 @@ export default function TripBuilderPage() {
     })
     if (finalPrefs.destinationId) query.set('destinasi', finalPrefs.destinationId)
     navigate(`/rekomendasi?${query.toString()}`)
+  }
+
+  const finishAndNavigate = async () => {
+    if (buildingTimeline) return
+    const finalPrefs = buildStandardPrefsFromState({
+      prefs,
+      activePrompt,
+      customAnswerLabels,
+      aiQuestionBundle,
+    })
+    tripService.writeDraft(finalPrefs)
+
+    planControllerRef.current?.abort()
+    const controller = new AbortController()
+    planControllerRef.current = controller
+
+    setBuildError('')
+    setTimelineStage('recommending')
+    setBuildingTimeline(true)
+
+    try {
+      const { itinerary } = await buildAndSaveCompletePlan(finalPrefs, {
+        signal: controller.signal,
+        onStageChange: (nextStage) => {
+          if (!controller.signal.aborted) setTimelineStage(nextStage)
+        },
+      })
+      if (!controller.signal.aborted) {
+        navigate(`/itinerary/${itinerary.id}`)
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setBuildError(cause?.message || 'Timeline perjalanan belum dapat disusun. Silakan coba lagi.')
+        setBuildingTimeline(false)
+      }
+    }
   }
 
   const goNext = () => {
@@ -214,7 +257,11 @@ export default function TripBuilderPage() {
               onSubmit={handlePromptSubmit}
             />
           ) : isPlanningLoading ? (
-            <PlanningLoadingAnimation promptText={activePrompt} />
+            <PlanningLoadingAnimation
+              promptText={activePrompt}
+              mode={buildingTimeline ? 'timeline' : 'questions'}
+              liveStage={buildingTimeline ? timelineStage : ''}
+            />
           ) : (
             <>
               <p className="eyebrow">Bangun rencana</p>
@@ -270,11 +317,25 @@ export default function TripBuilderPage() {
                       <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                       Ubah cerita awal
                     </Button>
-                    <Button variant="accent" onClick={finishAndNavigate}>
-                      Lihat rekomendasi
-                      <ArrowRight aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={openManualRecommendations}
+                        className="pressable min-h-[44px] px-3 text-xs font-medium text-muted underline underline-offset-4 hover:text-ocean"
+                      >
+                        Pilih destinasi manual
+                      </button>
+                      <Button variant="accent" onClick={finishAndNavigate}>
+                        Susun timeline lengkap
+                        <ArrowRight aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+                      </Button>
+                    </div>
                   </div>
+                  {buildError ? (
+                    <div className="mt-4">
+                      <InlineError>{buildError}</InlineError>
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 <>
@@ -388,11 +449,27 @@ export default function TripBuilderPage() {
                           </button>
                         ) : null}
                         <Button type="submit" variant="accent">
-                          {clampedIndex === questions.length - 1 ? 'Lihat rekomendasi' : 'Lanjut'}
+                          {clampedIndex === questions.length - 1 ? 'Susun timeline lengkap' : 'Lanjut'}
                           <ArrowRight aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
                         </Button>
                       </div>
                     </div>
+                    {clampedIndex === questions.length - 1 ? (
+                      <div className="mt-3 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={openManualRecommendations}
+                          className="pressable min-h-[44px] px-2 text-xs font-medium text-muted underline underline-offset-4 hover:text-ocean"
+                        >
+                          Atau pilih destinasi manual dulu di /rekomendasi
+                        </button>
+                      </div>
+                    ) : null}
+                    {buildError ? (
+                      <div className="mt-4">
+                        <InlineError>{buildError}</InlineError>
+                      </div>
+                    ) : null}
                   </form>
                 </>
               )}

@@ -164,11 +164,10 @@ export default function AiCapabilitiesSection() {
           </div>
         </div>
 
-        {/* Kejujuran Prototipe / Disclaimer */}
+        {/* Catatan Transparansi Perencanaan */}
         <div className="mt-8 rounded-card border border-line bg-sand/70 p-4 text-[0.82rem] leading-relaxed text-muted">
           <p>
-            <strong className="text-ink">Catatan Transparansi Rekomendasi:</strong> {NOTICE.ai} {NOTICE.budget} Prototipe
-            ini menghitung kecocokan menggunakan aturan lokal dan matriks jarak Indonesia, tanpa memerlukan API pihak ketiga.
+            <strong className="text-ink">Catatan Transparansi Perencanaan:</strong> {NOTICE.ai} {NOTICE.budget}
           </p>
         </div>
       </div>
