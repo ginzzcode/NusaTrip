@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 const text = z.string().trim().min(1).max(2000)
 const short = z.string().trim().min(1).max(200)
+const optionalText = z.union([text, z.literal(''), z.null()]).optional().transform((v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined))
+const optionalShort = z.union([short, z.literal(''), z.null()]).optional().transform((v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined))
 const day = z.number().int().min(1).max(30)
 const field = (schema) => z.object({ value: schema.nullable().default(null), status: z.enum(['known', 'inferred', 'unknown']) }).strict()
   .superRefine((item, ctx) => {
@@ -16,6 +18,42 @@ export const preferencesSchema = z.object({
   travellers: field(z.number().int().min(1).max(100)), companions: field(short),
   interests: field(z.array(short).min(1).max(20)), transport: field(short),
   travelStyle: field(short), accommodation: field(short),
+}).strict()
+
+export const questionOptionSchema = z.object({
+  value: short,
+  label: short,
+  description: optionalText,
+}).strict()
+
+export const dynamicQuestionSchema = z.object({
+  id: short,
+  targetField: z.enum([
+    'destination',
+    'origin',
+    'duration',
+    'budget',
+    'companions',
+    'interests',
+    'travelStyle',
+    'transport',
+    'accommodation',
+    'custom',
+  ]),
+  title: short,
+  subtitle: text,
+  contextReason: optionalText,
+  inputType: z.enum(['single', 'multi', 'origin', 'budget', 'companions', 'duration', 'text']),
+  required: z.boolean().default(true),
+  options: z.array(questionOptionSchema).max(10).default([]),
+  placeholder: optionalShort,
+}).strict()
+
+export const questionsResponseSchema = z.object({
+  promptSummary: text,
+  detectedHighlights: z.array(short).max(8).default([]),
+  preferences: preferencesSchema,
+  questions: z.array(dynamicQuestionSchema).max(9),
 }).strict()
 
 export const activitySchema = z.object({
@@ -43,13 +81,15 @@ export const modificationsSchema = z.object({
 }).strict()
 
 const history = z.array(z.object({ role: z.enum(['user', 'assistant']), content: text }).strict()).max(16).default([])
+const questionAnswers = z.array(z.object({ question: short, answer: short }).strict()).max(12).optional()
 const options = z.object({ temperature: z.number().min(0).max(2).optional(), maxTokens: z.number().int().min(1).max(4000).optional() }).strict().optional()
 const common = { preferences: preferencesSchema.optional(), options }
 export const requestSchema = z.discriminatedUnion('feature', [
   z.object({ feature: z.literal('chat'), text, history, ...common }).strict(),
   z.object({ feature: z.literal('extractPreferences'), text, history, ...common }).strict(),
-  z.object({ feature: z.literal('recommendDestinations'), ...common }).strict(),
-  z.object({ feature: z.literal('generateItinerary'), totalDays: day, destinationIds: z.array(short).min(1).max(20), ...common }).strict(),
+  z.object({ feature: z.literal('generateQuestions'), text, history, ...common }).strict(),
+  z.object({ feature: z.literal('recommendDestinations'), promptContext: text.optional(), questionAnswers, ...common }).strict(),
+  z.object({ feature: z.literal('generateItinerary'), totalDays: day, destinationIds: z.array(short).min(1).max(20), promptContext: text.optional(), questionAnswers, ...common }).strict(),
   z.object({ feature: z.literal('modifyItinerary'), tripId: z.uuid(), instruction: text, options }).strict(),
   z.object({ feature: z.literal('health') }).strict(),
 ])

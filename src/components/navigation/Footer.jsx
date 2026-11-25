@@ -51,7 +51,8 @@ export default function Footer() {
                 <li key={link.label}>
                   <Link
                     to={link.to}
-                     className="link-subtle inline-flex min-h-[44px] items-center text-[0.9rem] text-body hover:text-ocean"
+                    state={link.to === '/rencana' ? { freshPlan: true } : undefined}
+                    className="link-subtle inline-flex min-h-[44px] items-center text-[0.9rem] text-body hover:text-ocean"
                   >
                     {link.label}
                   </Link>

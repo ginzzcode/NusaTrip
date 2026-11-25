@@ -56,6 +56,7 @@ async function request(feature, payload = {}, { signal } = {}) {
 export const ai = {
   chat: (payload, options) => request('chat', payload, options),
   extractPreferences: (payload, options) => request('extractPreferences', payload, options),
+  generateQuestions: (payload, options) => request('generateQuestions', payload, options),
   recommendDestinations: (payload = {}, options) => request('recommendDestinations', payload, options),
   generateItinerary: (payload, options) => request('generateItinerary', payload, options),
   modifyItinerary: (payload, options) => request('modifyItinerary', payload, options),

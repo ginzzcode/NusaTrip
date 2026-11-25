@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createAIServices, applyProposal, validateItinerary, catalogContext, tripActivities } from '../../supabase/functions/_shared/ai/services.js'
-import { preferencesSchema, requestSchema } from '../../supabase/functions/_shared/ai/schemas.js'
+import { preferencesSchema, questionsResponseSchema, requestSchema } from '../../supabase/functions/_shared/ai/schemas.js'
+import { buildInstructionTemplate, PROMPT_INSTRUCTION_TEMPLATES } from '../../supabase/functions/_shared/ai/prompts.js'
 
 const unknownPreferences = () => Object.fromEntries(['destination', 'origin', 'dates', 'duration', 'budget', 'budgetType', 'travellers', 'companions', 'interests', 'transport', 'travelStyle', 'accommodation'].map((key) => [key, { value: null, status: 'unknown' }]))
 const activity = (id, day, order = 1) => ({ id, day, order, destinationId: 'ubud-sawah', description: 'Menjelajahi kawasan budaya.', suggestedVisitMinutes: 60 })
@@ -100,4 +101,136 @@ test('payload limits exclude arbitrary roles, user IDs and model overrides', () 
     { feature: 'modifyItinerary', tripId: 'not-uuid', instruction: 'x' },
   ]) assert.equal(requestSchema.safeParse(request).success, false)
   assert.ok(catalogContext.every((item) => !Object.hasOwn(item, 'budgetFrom') && !Object.hasOwn(item, 'coordinates') && !Object.hasOwn(item, 'summary')))
+})
+
+test('generateQuestions instruction template and sanitization enforce prompt alignment and catalog safety', async () => {
+  const instruction = buildInstructionTemplate('generateQuestions')
+  assert.match(instruction, /ATURAN UTAMA PENYELARASAN PERTANYAAN DENGAN PROMPT USER/)
+  assert.ok(PROMPT_INSTRUCTION_TEMPLATES.generateQuestions.rules.length >= 6)
+
+  const prefs = unknownPreferences()
+  prefs.destination = { value: 'Bali', status: 'known' }
+  prefs.duration = { value: 1, status: 'known' }
+
+  const aiPayload = {
+    promptSummary: 'One day trip ke Bali.',
+    detectedHighlights: ['Tujuan: Bali', 'Durasi: 1 hari'],
+    preferences: { ...prefs, interests: { value: ['pantai', 'invented-interest'], status: 'known' } },
+    questions: [
+      {
+        id: 'q-dest-dup',
+        targetField: 'destination',
+        title: 'Seharusnya tidak ditanyakan ulang karena sudah known',
+        subtitle: 'Skip me',
+        inputType: 'single',
+        required: true,
+        options: [{ value: 'ubud-sawah', label: 'Ubud' }, { value: 'invented-place', label: 'Fake' }],
+      },
+      {
+        id: 'q-accom',
+        targetField: 'accommodation',
+        title: 'Penginapan?',
+        subtitle: 'Seharusnya disembunyikan untuk 1 hari',
+        inputType: 'single',
+        required: false,
+        options: [{ value: 'ya', label: 'Ya' }],
+      },
+      {
+        id: 'q-origin',
+        targetField: 'origin',
+        title: 'Berangkat dari kota mana untuk one day trip Bali?',
+        subtitle: 'Menentukan transportasi yang masuk akal untuk perjalanan 1 hari ke Bali.',
+        contextReason: 'Kota asal belum tercantum di prompt.',
+        inputType: 'origin',
+        required: true,
+        options: [{ value: 'Denpasar', label: 'Denpasar' }, { value: 'Surabaya', label: 'Surabaya' }],
+      },
+      {
+        id: 'q-transport',
+        targetField: 'transport',
+        title: 'Transportasi selama di Bali?',
+        subtitle: 'Pilih moda yang nyaman untuk 1 hari.',
+        inputType: 'single',
+        required: false,
+        options: [{ value: 'sewa', label: 'Sewa kendaraan' }, { value: 'invalid-mode', label: 'Helikopter' }],
+      },
+    ],
+  }
+
+  const capture = []
+  const output = await mockServices([aiPayload], capture).generateQuestions({ text: 'One day trip pantai di Bali' })
+  assert.equal(questionsResponseSchema.safeParse(output).success, true)
+  assert.match(capture[0].messages[0].content, /Perancang Pertanyaan Perencanaan Adaptif/)
+  assert.deepEqual(output.preferences.interests.value, ['pantai'])
+  assert.deepEqual(output.questions.map((q) => q.id), ['q-origin', 'q-transport'])
+  assert.deepEqual(output.questions[1].options.map((o) => o.value), ['sewa'])
+})
+
+test('generateQuestions normalizes messy LLM outputs without relaxing schema or catalog contracts', async () => {
+  const messyMarkdownResponse = [
+    '```json',
+    JSON.stringify({
+      promptSummary: 'Liburan santai 4 hari di Ubud Bali berdua dari Jakarta.',
+      notes: 'stray top-level field should be stripped safely',
+      detectedHighlights: ['Tujuan: Ubud', 'Durasi: 4 hari', ''],
+      preferences: {
+        destination: { value: 'Ubud, Bali', status: 'known' },
+        origin: { value: 'Jakarta', status: 'known' },
+        dates: { value: { start: null, end: null }, status: 'unknown' },
+        duration: { value: 4, status: 'known' },
+        interests: { value: [], status: 'unknown' },
+      },
+      questions: [
+        {
+          targetField: 'budgetType',
+          title: 'Bagaimana skema anggaran liburan ke Ubud?',
+          inputType: 'select',
+          options: [
+            { value: 5000000, label: 'Sekitar Rp 5 Juta', recommended: true },
+            { value: '10000000', label: 'Sekitar Rp 10 Juta', description: null },
+          ],
+        },
+        {
+          targetField: 'specialNote',
+          title: 'Apakah ada permintaan khusus selama honeymoon di Ubud?',
+          subtitle: 'Bantu sesuaikan ritme harian.',
+          inputType: 'free_text',
+          options: null,
+          placeholder: 'Contoh: sarapan pagi tenang',
+        },
+      ],
+    }),
+    '```',
+  ].join('\n')
+
+  const output = await mockServices([messyMarkdownResponse]).generateQuestions({
+    text: 'Honeymoon santai 4 hari di Ubud Bali dari Jakarta bersama pasangan',
+  })
+  assert.equal(questionsResponseSchema.safeParse(output).success, true)
+  assert.equal(output.preferences.dates.status, 'unknown')
+  assert.equal(output.preferences.dates.value, null)
+  assert.equal(output.preferences.interests.status, 'unknown')
+  assert.equal(output.preferences.interests.value, null)
+  assert.equal(output.preferences.accommodation.status, 'unknown')
+  assert.equal(output.questions[0].targetField, 'budget')
+  assert.equal(output.questions[0].inputType, 'single')
+  assert.equal(output.questions[0].options[0].value, '5000000')
+  assert.equal(output.questions[1].targetField, 'custom')
+  assert.equal(output.questions[1].inputType, 'text')
+  assert.deepEqual(output.questions[1].options, [])
+})
+
+test('recommendDestinations and generateItinerary accept promptContext and questionAnswers safely', () => {
+  assert.equal(requestSchema.safeParse({
+    feature: 'recommendDestinations',
+    promptContext: 'Honeymoon santai di Bali',
+    questionAnswers: [{ question: 'Fokus?', answer: 'Pantai dan spa' }],
+  }).success, true)
+  assert.equal(requestSchema.safeParse({
+    feature: 'generateItinerary',
+    totalDays: 2,
+    destinationIds: ['ubud-sawah'],
+    promptContext: 'Honeymoon santai di Ubud',
+    questionAnswers: [{ question: 'Ritme?', answer: 'Santai' }],
+  }).success, true)
 })

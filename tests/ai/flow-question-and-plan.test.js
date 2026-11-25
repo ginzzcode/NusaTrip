@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { extractPreferences, getActiveQuestions } from '../../src/services/adaptiveExtractor.js'
-import { adaptivePreferences, planningPreferences, generatedItinerary } from '../../src/services/aiPlanningAdapter.js'
+import { adaptivePreferences, planningExtraContext, planningPreferences, generatedItinerary } from '../../src/services/aiPlanningAdapter.js'
+import { buildPlanningPromptPayload, buildPromptAlignedQuestions } from '../../src/lib/aiPromptTemplates.js'
 import { createAIServices } from '../../supabase/functions/_shared/ai/services.js'
 
 const unknownPreferences = () => Object.fromEntries(
@@ -193,4 +194,36 @@ test('AI travel plan generation flow: end-to-end recommendation and itinerary bu
   assert.equal(fullItinerary.stops[0].activities.length, 4)
   assert.ok(fullItinerary.costs.total > 0, 'Costs calculated')
   assert.ok(fullItinerary.costs.perPerson > 0, 'Per person cost calculated')
+})
+
+test('prompt-aligned question builder customizes titles, options and context to user prompt', () => {
+  const honeymoonPrompt = 'Honeymoon romantis 4 hari ke Ubud Bali dari Jakarta'
+  const honeymoonPrefs = extractPreferences(honeymoonPrompt)
+  const honeymoonBundle = buildPromptAlignedQuestions({ promptText: honeymoonPrompt, prefs: honeymoonPrefs })
+
+  assert.equal(honeymoonBundle.source, 'local')
+  assert.match(honeymoonBundle.promptSummary, /Ubud|Bali/i)
+  assert.ok(honeymoonBundle.detectedHighlights.some((item) => /Jakarta/i.test(item)))
+  assert.ok(!honeymoonBundle.questions.some((q) => q.targetField === 'destination'))
+  assert.ok(!honeymoonBundle.questions.some((q) => q.targetField === 'origin'))
+  assert.ok(!honeymoonBundle.questions.some((q) => q.targetField === 'duration'))
+  const styleQ = honeymoonBundle.questions.find((q) => q.targetField === 'travelStyle')
+  assert.ok(styleQ && /bulan madu/i.test(styleQ.title))
+  const transportQ = honeymoonBundle.questions.find((q) => q.targetField === 'transport')
+  assert.ok(transportQ && !transportQ.options.some((opt) => opt.value === 'kereta'))
+
+  const payload = buildPlanningPromptPayload({ promptText: 'Liburan santai 3 hari', destinationId: 'labuan-bajo' })
+  assert.match(payload.text, /Labuan Bajo/)
+
+  const extra = planningExtraContext({
+    promptText: honeymoonPrompt,
+    customAnswers: [{ question: 'Fokus honeymoon', answer: 'Vila tenang' }],
+  })
+  assert.equal(extra.promptContext, honeymoonPrompt)
+  assert.equal(extra.questionAnswers.length, 1)
+
+  const originOnlyPrompt = extractPreferences('Trip bahari dan menyelam 5 hari berdua dari Denpasar budget 12 juta')
+  assert.equal(originOnlyPrompt.origin.status, 'known')
+  assert.equal(originOnlyPrompt.origin.value, 'Denpasar')
+  assert.equal(originOnlyPrompt.destination.status, 'unknown')
 })

@@ -16,6 +16,21 @@ export function planningPreferences(prefs) {
   return Object.fromEntries(fields.map((key) => [key, field(values[key])]))
 }
 
+export function planningExtraContext(prefs) {
+  const result = {}
+  if (prefs.promptText && typeof prefs.promptText === 'string' && prefs.promptText.trim()) {
+    result.promptContext = prefs.promptText.trim().slice(0, 2000)
+  }
+  if (Array.isArray(prefs.customAnswers) && prefs.customAnswers.length > 0) {
+    const valid = prefs.customAnswers
+      .filter((item) => item?.question && item?.answer)
+      .slice(0, 12)
+      .map((item) => ({ question: String(item.question).slice(0, 200), answer: String(item.answer).slice(0, 200) }))
+    if (valid.length > 0) result.questionAnswers = valid
+  }
+  return result
+}
+
 export function destinationForText(text) {
   if (!text) return null
   const value = text.toLowerCase().trim()
@@ -55,14 +70,24 @@ export function extractedPlanningPatch(extracted) {
 
 export function adaptivePreferences(extracted, empty) {
   const prefs = { ...empty }
-  for (const key of ['origin', 'duration', 'travellers', 'interests', 'travelStyle', 'transport', 'accommodation']) {
+  for (const key of ['origin', 'duration', 'travellers', 'interests', 'travelStyle', 'transport', 'accommodation', 'dates']) {
     if (extracted[key]?.value != null) prefs[key] = extracted[key]
   }
   const destination = destinationForText(extracted.destination?.value)
   if (destination) prefs.destination = { status: extracted.destination.status, value: destination.id, destinationId: destination.id, label: destination.name }
   if (extracted.budget?.value != null) prefs.budget = { ...extracted.budget, basis: extracted.budgetType?.value || 'unknown' }
   const companions = extracted.companions?.value?.toLowerCase() || ''
-  const group = companions.includes('pasang') ? 'pasangan' : companions.includes('keluarga') ? 'keluarga' : companions.includes('teman') ? 'teman' : companions.includes('sendiri') ? 'sendiri' : null
+  const group = companions.includes('pasang')
+    ? 'pasangan'
+    : companions.includes('keluarga')
+      ? 'keluarga'
+      : companions.includes('teman')
+        ? 'teman'
+        : companions.includes('rombongan') || companions.includes('grup') || companions.includes('kantor')
+          ? 'rombongan'
+          : companions.includes('sendiri') || companions.includes('solo')
+            ? 'sendiri'
+            : null
   if (group) prefs.travelGroup = { value: group, status: extracted.companions.status }
   const patch = extractedPlanningPatch(extracted)
   if (patch.transport) prefs.transport = { value: patch.transport, status: extracted.transport.status }

@@ -178,6 +178,7 @@ export default function ExplorePage() {
                           </Button>
                           <Button
                             to={`/rencana?destinasi=${destination.id}`}
+                            state={{ freshPlan: true }}
                             size="sm"
                             variant="primary"
                             className="flex-1"
@@ -301,12 +302,13 @@ function DestinationDetailDialog({ destination, onClose }) {
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <Button
               to={`/rencana?destinasi=${destination.id}`}
+              state={{ freshPlan: true }}
               variant="accent"
               className="flex-1"
             >
               Jadikan destinasi utama
             </Button>
-            <Button to="/rencana" variant="outline" className="flex-1">
+            <Button to="/rencana" state={{ freshPlan: true }} variant="outline" className="flex-1">
               Susun rencana bebas
             </Button>
           </div>

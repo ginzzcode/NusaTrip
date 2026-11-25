@@ -79,7 +79,7 @@ export default function ItineraryPage() {
           <EmptyState
             title="Itinerary tidak ditemukan"
             message="Tautan mungkin sudah tidak berlaku, atau data peramban dibersihkan. Anda bisa mulai menyusun rencana baru."
-            action={<Button to="/onboarding" variant="amber">Susun rencana baru</Button>}
+            action={<Button to="/onboarding" state={{ freshPlan: true }} variant="amber">Susun rencana baru</Button>}
           />
         </div>
       </div>

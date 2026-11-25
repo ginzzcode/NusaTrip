@@ -9,7 +9,7 @@ import { SkeletonGrid } from '../components/ui/Skeleton'
 import { estimateBudget, scoreDestinations } from '../services/recommendMock'
 import { buildItinerary } from '../services/itineraryMock'
 import { ai } from '../services/ai'
-import { generatedItinerary, planningPreferences } from '../services/aiPlanningAdapter'
+import { generatedItinerary, planningExtraContext, planningPreferences } from '../services/aiPlanningAdapter'
 import { destinationById } from '../data/destinations'
 import { tripService } from '../services/tripService'
 import { NOTICE } from '../lib/config'
@@ -57,7 +57,10 @@ export default function RecommendationsPage() {
     setError('')
     setScored([])
     setSelected([])
-    ai.recommendDestinations({ preferences: planningPreferences(prefs) }, { signal: controller.signal }).then((result) => {
+    ai.recommendDestinations(
+      { preferences: planningPreferences(prefs), ...planningExtraContext(prefs) },
+      { signal: controller.signal },
+    ).then((result) => {
       if (controller.signal.aborted) return
       const items = result.recommendations.map((item) => {
         const destination = destinationById[item.destinationId]
@@ -119,9 +122,18 @@ export default function RecommendationsPage() {
     try {
       let plan
       try {
-        plan = await ai.generateItinerary({ totalDays: prefs.days, destinationIds: selected, preferences: planningPreferences(prefs) }, { signal: controller.signal })
+        plan = await ai.generateItinerary(
+          {
+            totalDays: prefs.days,
+            destinationIds: selected,
+            preferences: planningPreferences(prefs),
+            ...planningExtraContext(prefs),
+          },
+          { signal: controller.signal },
+        )
       } catch (aiErr) {
-        console.warn('AI itinerary fallback to local builder:', aiErr.message)
+        if (aiErr?.code !== 'UNAUTHORIZED') throw aiErr
+        console.warn('Demo session local itinerary builder fallback:', aiErr.message)
       }
       if (controller.signal.aborted) return
       const itinerary = plan ? generatedItinerary(plan, prefs, selected) : buildItinerary({ prefs, selectIds: selected })
@@ -144,7 +156,7 @@ export default function RecommendationsPage() {
           <EmptyState
             title="Isi rencana dulu sebelum melihat rekomendasi"
             message="Halaman ini membutuhkan kota keberangkatan dan minimal satu minat. Mulai dari penyusun rencana atau adaptive onboarding."
-            action={<Button to="/onboarding" variant="amber">Buka penyusun rencana</Button>}
+            action={<Button to="/onboarding" state={{ freshPlan: true }} variant="amber">Buka penyusun rencana</Button>}
           />
         </div>
       </div>
@@ -167,6 +179,11 @@ export default function RecommendationsPage() {
             Disusun dari {prefs.days} hari, anggaran {formatRupiah(prefs.budget)} untuk {prefs.travellers}{' '}
             orang, berangkat dari {prefs.origin}. Urutan dan alasan rekomendasi di bawah berasal dari AI.
           </p>
+          {prefs.promptText ? (
+            <p className="mt-2 rounded-input border border-line bg-ice px-3.5 py-2 text-xs italic text-navy">
+              Berdasarkan ceritamu: &ldquo;{prefs.promptText}&rdquo;
+            </p>
+          ) : null}
         </div>
 
         <div className="mt-5 max-w-3xl">

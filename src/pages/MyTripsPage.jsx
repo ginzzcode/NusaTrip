@@ -37,7 +37,7 @@ export default function MyTripsPage() {
               sehingga dapat diakses kapan saja.
             </p>
           </div>
-          <Button to="/onboarding" variant={status === 'ready' && trips.length === 0 ? 'outline' : 'accent'}>
+          <Button to="/onboarding" state={{ freshPlan: true }} variant={status === 'ready' && trips.length === 0 ? 'outline' : 'accent'}>
             Susun perjalanan baru
           </Button>
         </header>
@@ -67,7 +67,7 @@ export default function MyTripsPage() {
               icon={MapPin}
               title="Belum ada perjalanan tersimpan"
               body="Susun rencana pertama Anda. Butuh sekitar satu menit, dan Anda tidak perlu menentukan destinasi di awal."
-              action={<Button to="/rencana" variant="accent">Mulai susun rencana</Button>}
+              action={<Button to="/rencana" state={{ freshPlan: true }} variant="accent">Mulai susun rencana</Button>}
             />
           </div>
         ) : null}

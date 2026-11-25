@@ -93,6 +93,7 @@ export default function Header() {
           {!isHome ? (
             <Button
               to={user ? '/rencana' : '/login?returnTo=/rencana'}
+              state={{ freshPlan: true }}
               size="sm"
               variant="outline"
               className="hidden whitespace-nowrap lg:inline-flex"
@@ -205,6 +206,7 @@ export default function Header() {
               <li className="pt-2">
                 <Button
                   to={user ? '/rencana' : '/login?returnTo=/rencana'}
+                  state={{ freshPlan: true }}
                   variant="outline"
                   className="w-full"
                 >

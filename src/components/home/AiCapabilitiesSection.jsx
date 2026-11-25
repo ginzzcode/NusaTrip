@@ -111,6 +111,7 @@ export default function AiCapabilitiesSection() {
             <div className="mt-6 pt-2">
               <Link
                 to="/rencana"
+                state={{ freshPlan: true }}
                 className="inline-flex items-center gap-1.5 text-[0.84rem] font-semibold text-ink hover:text-clay"
               >
                 Mulai bangun rencana

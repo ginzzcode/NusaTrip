@@ -152,6 +152,7 @@ export const authService = {
     window.sessionStorage.removeItem(TEST_SESSION_KEY)
     try {
       window.sessionStorage.removeItem('nusatrip:onboarding-prefs')
+      window.sessionStorage.removeItem('nusatrip:builder-session')
       window.sessionStorage.removeItem('nusatrip:initial-prompt')
       window.localStorage.removeItem('nusatrip-ai:last-builder')
     } catch {

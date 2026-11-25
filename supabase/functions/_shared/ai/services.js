@@ -1,12 +1,232 @@
 import { destinationList } from '../catalog.js'
 import { AIError } from './errors.js'
-import { chatSchema, itinerarySchema, modificationsSchema, preferencesSchema, recommendationsSchema } from './schemas.js'
-import { featurePrompts, systemPrompt } from './prompts.js'
+import { chatSchema, itinerarySchema, modificationsSchema, preferencesSchema, questionsResponseSchema, recommendationsSchema } from './schemas.js'
+import { buildInstructionTemplate, featurePrompts, systemPrompt } from './prompts.js'
 
 // Deliberately omit illustrative prices, prose with unverified schedules, and coordinates from model context.
 export const catalogContext = destinationList.map(({ id, name, province, area, category, interests, tags }) => ({ id, name, province, area, category, interests, tags }))
 const catalogIds = new Set(catalogContext.map((item) => item.id))
+const validInterestIds = new Set(['alam', 'budaya', 'pantai', 'gunung', 'bahari', 'kuliner'])
+const validTransportIds = new Set(['pesawat', 'kereta', 'kapal', 'sewa'])
+const validStyleIds = new Set(['santai', 'seimbang', 'padat'])
+const validAccommodationIds = new Set(['ya', 'tidak', 'belum_tahu'])
+const validTargetFields = new Set(['destination', 'origin', 'duration', 'budget', 'companions', 'interests', 'travelStyle', 'transport', 'accommodation', 'custom'])
+const validInputTypes = new Set(['single', 'multi', 'origin', 'budget', 'companions', 'duration', 'text'])
+const validBudgetTypes = new Set(['total', 'per_person', 'per_day', 'per_person_per_day'])
+const preferenceKeys = ['destination', 'origin', 'dates', 'duration', 'budget', 'budgetType', 'travellers', 'companions', 'interests', 'transport', 'travelStyle', 'accommodation']
 const requireId = (id, allowed = catalogIds) => { if (!allowed.has(id)) throw new AIError('INVALID_OUTPUT') }
+
+function unwrapJsonText(raw) {
+  const trimmed = typeof raw === 'string' ? raw.trim() : ''
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
+  return fenced ? fenced[1].trim() : trimmed
+}
+
+function clampString(value, maxLen = 200) {
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value).slice(0, maxLen)
+  if (typeof value !== 'string') return ''
+  return value.trim().slice(0, maxLen)
+}
+
+function normalizeRawPreferences(rawPrefs) {
+  const source = rawPrefs && typeof rawPrefs === 'object' && !Array.isArray(rawPrefs) ? rawPrefs : {}
+  const result = {}
+  for (const key of preferenceKeys) {
+    const entry = source[key]
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      result[key] = { value: null, status: 'unknown' }
+      continue
+    }
+    let status = ['known', 'inferred', 'unknown'].includes(entry.status) ? entry.status : (entry.value === null || entry.value === undefined ? 'unknown' : 'inferred')
+    let value = entry.value ?? null
+
+    if (status === 'unknown' || value === null || value === '') {
+      result[key] = { value: null, status: 'unknown' }
+      continue
+    }
+
+    if (key === 'dates') {
+      const isoDate = /^\d{4}-\d{2}-\d{2}$/
+      const start = value && typeof value === 'object' && isoDate.test(String(value.start || '').trim()) ? String(value.start).trim() : null
+      const end = value && typeof value === 'object' && isoDate.test(String(value.end || '').trim()) ? String(value.end).trim() : null
+      value = (start || end) && (!start || !end || start <= end) ? { start, end } : null
+    } else if (key === 'duration') {
+      const parsed = typeof value === 'number' ? value : Number(String(value).match(/\d+/)?.[0])
+      value = Number.isFinite(parsed) && Math.round(parsed) >= 1 && Math.round(parsed) <= 30 ? Math.round(parsed) : null
+    } else if (key === 'travellers') {
+      const parsed = typeof value === 'number' ? value : Number(String(value).match(/\d+/)?.[0])
+      value = Number.isFinite(parsed) && Math.round(parsed) >= 1 && Math.round(parsed) <= 100 ? Math.round(parsed) : null
+    } else if (key === 'budget') {
+      const numeric = typeof value === 'number' ? value : Number(String(value).replace(/[^\d.]/g, ''))
+      value = Number.isFinite(numeric) && numeric >= 0 && numeric <= 1e12 ? Math.round(numeric) : null
+    } else if (key === 'budgetType') {
+      const normalized = clampString(value, 40).toLowerCase().replace(/\s+/g, '_')
+      const aliasMap = { per_orang: 'per_person', orang: 'per_person', per_hari: 'per_day', hari: 'per_day', keseluruhan: 'total', semua: 'total' }
+      const candidate = aliasMap[normalized] || normalized
+      value = validBudgetTypes.has(candidate) ? candidate : null
+    } else if (key === 'interests') {
+      const rawList = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;/]+/) : []
+      const cleaned = rawList.map((item) => clampString(item, 200)).filter(Boolean).slice(0, 20)
+      value = cleaned.length ? cleaned : null
+    } else {
+      const first = Array.isArray(value) ? value[0] : value
+      const str = clampString(first, 200)
+      value = str || null
+    }
+
+    if (value === null) status = 'unknown'
+    result[key] = { value, status }
+  }
+  return result
+}
+
+function normalizeTargetField(rawField) {
+  const str = clampString(rawField, 80)
+  if (validTargetFields.has(str)) return str
+  const lower = str.toLowerCase()
+  const aliases = {
+    budgettype: 'budget',
+    budget_type: 'budget',
+    anggaran: 'budget',
+    travellers: 'companions',
+    travelers: 'companions',
+    jumlah_orang: 'companions',
+    peserta: 'companions',
+    rekan: 'companions',
+    destinasi: 'destination',
+    tujuan: 'destination',
+    asal: 'origin',
+    kota_asal: 'origin',
+    durasi: 'duration',
+    lama: 'duration',
+    minat: 'interests',
+    gaya: 'travelStyle',
+    style: 'travelStyle',
+    pace: 'travelStyle',
+    travel_style: 'travelStyle',
+    akomodasi: 'accommodation',
+    penginapan: 'accommodation',
+    hotel: 'accommodation',
+    transportasi: 'transport',
+    dates: 'custom',
+    tanggal: 'custom',
+  }
+  return aliases[lower] || 'custom'
+}
+
+function normalizeInputType(rawType, hasOptions) {
+  const str = clampString(rawType, 40).toLowerCase()
+  if (validInputTypes.has(str)) return str
+  if (['select', 'radio', 'choice', 'single_select', 'single-select'].includes(str)) return 'single'
+  if (['multiple', 'multi_select', 'multi-select', 'checkbox', 'chips'].includes(str)) return 'multi'
+  if (['string', 'textarea', 'open', 'free_text', 'date'].includes(str)) return 'text'
+  return hasOptions ? 'single' : 'text'
+}
+
+export function normalizeRawQuestionsOutput(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
+  const promptSummary = clampString(raw.promptSummary ?? raw.summary, 2000)
+  if (!promptSummary) return raw
+
+  const detectedHighlights = Array.isArray(raw.detectedHighlights)
+    ? raw.detectedHighlights.map((item) => clampString(item, 200)).filter(Boolean).slice(0, 8)
+    : []
+
+  const preferences = normalizeRawPreferences(raw.preferences)
+
+  const rawQuestions = Array.isArray(raw.questions) ? raw.questions.slice(0, 9) : []
+  const questions = rawQuestions
+    .filter((q) => q && typeof q === 'object' && !Array.isArray(q))
+    .map((q, idx) => {
+      const targetField = normalizeTargetField(q.targetField)
+      const options = Array.isArray(q.options)
+        ? q.options
+          .filter((o) => o && typeof o === 'object' && !Array.isArray(o))
+          .slice(0, 10)
+          .map((o) => {
+            const value = clampString(o.value ?? o.id ?? o.label, 200)
+            const label = clampString(o.label ?? o.title ?? o.value, 200)
+            const description = clampString(o.description, 2000)
+            return value && label ? (description ? { value, label, description } : { value, label }) : null
+          })
+          .filter(Boolean)
+        : []
+      const title = clampString(q.title, 200)
+      const contextReason = clampString(q.contextReason, 2000)
+      const subtitle = clampString(q.subtitle, 2000) || contextReason || title
+      const id = clampString(q.id, 200) || `q-${targetField}-${idx + 1}`
+      const placeholder = clampString(q.placeholder, 200)
+      const inputType = normalizeInputType(q.inputType, options.length > 0)
+      const normalized = {
+        id,
+        targetField,
+        title,
+        subtitle,
+        inputType,
+        required: typeof q.required === 'boolean' ? q.required : true,
+        options,
+      }
+      if (contextReason) normalized.contextReason = contextReason
+      if (placeholder) normalized.placeholder = placeholder
+      return normalized
+    })
+    .filter((q) => Boolean(q.title && q.subtitle))
+
+  return {
+    promptSummary,
+    detectedHighlights,
+    preferences,
+    questions,
+  }
+}
+
+function isFieldAlreadyKnown(preferences, targetField) {
+  if (!preferences || targetField === 'custom') return false
+  if (targetField === 'budget') {
+    return preferences.budget?.status === 'known' && preferences.budgetType?.status === 'known'
+  }
+  if (targetField === 'companions') {
+    return preferences.companions?.status === 'known' && preferences.travellers?.status === 'known'
+  }
+  const map = { travelStyle: 'travelStyle', destination: 'destination', origin: 'origin', duration: 'duration', interests: 'interests', transport: 'transport', accommodation: 'accommodation' }
+  const key = map[targetField]
+  return Boolean(key && preferences[key]?.status === 'known')
+}
+
+export function validateQuestionsPayload(output) {
+  const prefs = structuredClone(output.preferences)
+  if (Array.isArray(prefs.interests?.value)) {
+    const filtered = prefs.interests.value.filter((id) => validInterestIds.has(id))
+    prefs.interests = filtered.length ? { value: filtered, status: prefs.interests.status } : { value: null, status: 'unknown' }
+  }
+  const seenIds = new Set()
+  const questions = []
+  for (const raw of output.questions) {
+    if (raw.targetField === 'accommodation' && prefs.duration?.value === 1) continue
+    if (isFieldAlreadyKnown(prefs, raw.targetField)) continue
+    let id = raw.id
+    let suffix = 2
+    while (seenIds.has(id)) {
+      id = `${raw.id}-${suffix}`
+      suffix += 1
+    }
+    seenIds.add(id)
+    let options = raw.options || []
+    if (raw.targetField === 'destination') {
+      options = options.filter((opt) => opt.value === 'open' || catalogIds.has(opt.value))
+    } else if (raw.targetField === 'interests') {
+      options = options.filter((opt) => validInterestIds.has(opt.value))
+    } else if (raw.targetField === 'transport') {
+      options = options.filter((opt) => validTransportIds.has(opt.value))
+    } else if (raw.targetField === 'travelStyle') {
+      options = options.filter((opt) => validStyleIds.has(opt.value))
+    } else if (raw.targetField === 'accommodation') {
+      options = options.filter((opt) => validAccommodationIds.has(opt.value))
+    }
+    questions.push({ ...raw, id, options })
+  }
+  return { ...output, preferences: prefs, questions }
+}
 
 export function validateItinerary(value, allowed = catalogIds) {
   const result = itinerarySchema.safeParse(value)
@@ -71,16 +291,23 @@ export function tripActivities(trip) {
 }
 
 export function createAIServices(client) {
-  async function structured(feature, input, schema, validate = (v) => v, options = {}) {
-    const catalog = feature === 'extractPreferences' ? [] : feature === 'generateItinerary' ? catalogContext.filter((item) => input.destinationIds.includes(item.id)) : catalogContext
+  async function structured(feature, input, schema, validate = (v) => v, options = {}, preparse = null) {
+    const catalog = feature === 'extractPreferences'
+      ? []
+      : feature === 'generateItinerary'
+        ? catalogContext.filter((item) => input.destinationIds.includes(item.id))
+        : catalogContext
+    const instruction = buildInstructionTemplate(feature) || featurePrompts[feature]
     const messages = [
-      { role: 'system', content: `${systemPrompt}\n${featurePrompts[feature]}` },
+      { role: 'system', content: `${systemPrompt}\n\n${instruction}` },
       { role: 'user', content: JSON.stringify({ taskData: input, catalog }) },
     ]
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const raw = await client.complete({ messages, json: true, ...options })
       try {
-        const parsed = schema.safeParse(JSON.parse(raw))
+        const jsonObj = JSON.parse(unwrapJsonText(raw))
+        const prepared = preparse ? preparse(jsonObj) : jsonObj
+        const parsed = schema.safeParse(prepared)
         if (!parsed.success) {
           console.warn('AI schema mismatch', feature, parsed.error.issues.map((issue) => issue.path.join('.')).join(','))
           throw new AIError('INVALID_OUTPUT')
@@ -98,6 +325,7 @@ export function createAIServices(client) {
   return {
     chat: (input) => structured('chat', input, chatSchema, undefined, input.options),
     extractPreferences: (input) => structured('extractPreferences', input, preferencesSchema, undefined, input.options),
+    generateQuestions: (input) => structured('generateQuestions', input, questionsResponseSchema, validateQuestionsPayload, input.options, normalizeRawQuestionsOutput),
     recommendDestinations: (input) => structured('recommendDestinations', input, recommendationsSchema, (output) => {
       const ids = new Set()
       output.recommendations.sort((a, b) => a.rank - b.rank).forEach((item, i) => {

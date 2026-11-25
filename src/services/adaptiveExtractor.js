@@ -4,21 +4,27 @@ import { travellerOrigins } from '../data/destinations.js'
  * Pemetaan kata kunci destinasi ke ID destinasi internal NusaTrip.
  */
 const DESTINATION_KEYWORDS = [
-  { keys: ['bali', 'denpasar', 'ubud', 'kuta', 'seminyak', 'canggu'], id: 'ubud-sawah', label: 'Bali (Ubud & Sekitarnya)' },
-  { keys: ['labuan bajo', 'komodo', 'flores', 'mangarai'], id: 'labuan-bajo', label: 'Labuan Bajo & Pulau Komodo' },
-  { keys: ['raja ampat', 'wayag', 'misool', 'papua barat'], id: 'wayag', label: 'Raja Ampat' },
-  { keys: ['bromo', 'gunung bromo', 'tengger', 'malang'], id: 'bromo', label: 'Gunung Bromo' },
-  { keys: ['yogyakarta', 'jogja', 'malioboro', 'prambanan', 'sleman'], id: 'prambanan', label: 'Yogyakarta' },
-  { keys: ['danau toba', 'toba', 'samosir', 'medan toba'], id: 'danau-toba', label: 'Danau Toba' },
+  { keys: ['kintamani', 'gunung batur', 'batur'], id: 'kintamani-batur', label: 'Kintamani dan Gunung Batur' },
+  { keys: ['nusa penida', 'penida', 'kelingking', 'diamond beach'], id: 'nusa-penida', label: 'Nusa Penida' },
+  { keys: ['tanah lot', 'tabanan', 'jatiluwih'], id: 'tanah-lot', label: 'Tanah Lot dan Pesisir Tabanan' },
+  { keys: ['bali', 'denpasar', 'ubud', 'tegallalang', 'kuta', 'seminyak', 'canggu'], id: 'ubud-sawah', label: 'Ubud dan Bali' },
+  { keys: ['labuan bajo', 'komodo', 'flores', 'manggarai'], id: 'labuan-bajo', label: 'Labuan Bajo dan Pulau Komodo' },
+  { keys: ['padar', 'bukit padar'], id: 'padar', label: 'Bukit Padar' },
+  { keys: ['raja ampat', 'wayag', 'misool', 'piaynemo', 'papua barat'], id: 'wayag', label: 'Wayag dan Raja Ampat' },
+  { keys: ['bromo', 'gunung bromo', 'tengger', 'probolinggo'], id: 'bromo', label: 'Bromo dan Tengger' },
   { keys: ['kawah ijen', 'ijen', 'banyuwangi'], id: 'ijen', label: 'Kawah Ijen' },
-  { keys: ['nusa penida', 'penida', 'kelingking'], id: 'nusa-penida', label: 'Nusa Penida' },
-  { keys: ['borobudur', 'magelang'], id: 'borobudur', label: 'Borobudur' },
-  { keys: ['belitung', 'tanjung tinggi'], id: 'belitung', label: 'Belitung' },
-  { keys: ['rinjani', 'lombok', 'gili'], id: 'rinjani', label: 'Lombok & Rinjani' },
+  { keys: ['borobudur', 'magelang'], id: 'borobudur', label: 'Borobudur dan Magelang' },
+  { keys: ['yogyakarta', 'jogja', 'malioboro', 'prambanan', 'sleman'], id: 'prambanan', label: 'Prambanan dan Yogyakarta' },
+  { keys: ['danau toba', 'toba', 'samosir'], id: 'danau-toba', label: 'Danau Toba dan Samosir' },
+  { keys: ['belitung', 'tanjung tinggi'], id: 'belitung', label: 'Belitung dan Tanjung Tinggi' },
+  { keys: ['rinjani', 'sembalun', 'lombok'], id: 'rinjani', label: 'Sembalun dan Gunung Rinjani' },
+  { keys: ['gili trawangan', 'gili'], id: 'gili-trawangan', label: 'Gili Trawangan' },
+  { keys: ['sumba'], id: 'sumba', label: 'Sumba Barat Daya' },
+  { keys: ['wakatobi'], id: 'wakatobi', label: 'Taman Nasional Wakatobi' },
 ]
 
 /**
- * Rule-based NLP Extractor transparan untuk Adaptive Onboarding MVP.
+ * Rule-based NLP Extractor transparan untuk Adaptive Onboarding & Prompt-First Planning.
  * Menghasilkan status Known, Inferred, atau Unknown untuk setiap parameter preferensi.
  */
 export function extractPreferences(promptText = '') {
@@ -40,9 +46,13 @@ export function extractPreferences(promptText = '') {
 
   const text = promptText.toLowerCase().trim()
 
-  // 1. DESTINASI
+  // 1. DESTINASI (hindari salah baca kota setelah kata "dari <kota>" sebagai destinasi)
+  const textWithoutOrigin = text.replace(
+    /(?:dari|berangkat dari|start from)\s+[a-z\s]+?(?=\s+(?:ke|menuju|di|selama|untuk|bersama|bareng|dengan|budget|anggaran|naik|\d)|$)/gi,
+    ' ',
+  )
   for (const item of DESTINATION_KEYWORDS) {
-    if (item.keys.some((k) => text.includes(k))) {
+    if (item.keys.some((k) => textWithoutOrigin.includes(k))) {
       result.destination = {
         status: 'known',
         value: item.id,
@@ -54,7 +64,6 @@ export function extractPreferences(promptText = '') {
   }
 
   // 2. KOTA KEBERANGKATAN (ORIGIN)
-  // Periksa apakah ada kata "dari <kota>" atau nama kota yang cocok
   const originFromMatch = text.match(/(?:dari|berangkat dari|start from)\s+([a-zA-Z\s]+)/i)
   if (originFromMatch) {
     const candidate = originFromMatch[1].trim()
@@ -67,7 +76,6 @@ export function extractPreferences(promptText = '') {
   }
   if (result.origin.status === 'unknown') {
     for (const city of travellerOrigins) {
-      // Pastikan bukan sebagai bagian dari destinasi
       if (text.includes(city.toLowerCase()) && !text.includes(`ke ${city.toLowerCase()}`)) {
         result.origin = { status: 'known', value: city }
         break
@@ -108,14 +116,12 @@ export function extractPreferences(promptText = '') {
   }
 
   if (extractedBudget) {
-    // Tentukan apakah basis per orang atau total
     let basis = 'unknown'
     if (text.includes('per orang') || text.includes('/orang') || text.includes('pax')) {
       basis = 'per_person'
     } else if (text.includes('total') || text.includes('semua') || text.includes('rombongan')) {
       basis = 'total'
     } else {
-      // Inferred default: total perjalanan jika anggaran di atas 1 juta
       basis = extractedBudget >= 2000000 ? 'total' : 'per_person'
     }
 
@@ -130,20 +136,26 @@ export function extractPreferences(promptText = '') {
   if (text.includes('sendiri') || text.includes('solo') || text.includes('sendirian')) {
     result.travelGroup = { status: 'known', value: 'sendiri' }
     result.travellers = { status: 'known', value: 1 }
-  } else if (text.includes('pasangan') || text.includes('berdua') || text.includes('suami') || text.includes('istri') || text.includes('pacar') || text.includes('honeymoon')) {
+  } else if (
+    text.includes('pasangan') ||
+    text.includes('berdua') ||
+    text.includes('suami') ||
+    text.includes('istri') ||
+    text.includes('pacar') ||
+    text.includes('honeymoon') ||
+    text.includes('bulan madu')
+  ) {
     result.travelGroup = { status: 'known', value: 'pasangan' }
     result.travellers = { status: 'known', value: 2 }
   } else if (text.includes('keluarga') || text.includes('family') || text.includes('anak')) {
     result.travelGroup = { status: 'known', value: 'keluarga' }
-    // Periksa apakah jumlah orang disebutkan secara eksplisit bersama keluarga
     const paxMatch = text.match(/(\d+)\s*(?:orang|anggota|pax)/i)
     if (paxMatch) {
       result.travellers = { status: 'known', value: parseInt(paxMatch[1], 10) }
     } else {
-      // Belum diketahui jumlah pasti orangnya! Harus ditanyakan ke pengguna!
       result.travellers = { status: 'unknown', value: null }
     }
-  } else if (text.includes('teman') || text.includes('kawan') || text.includes('sahabat')) {
+  } else if (text.includes('teman') || text.includes('kawan') || text.includes('sahabat') || text.includes('bareng')) {
     result.travelGroup = { status: 'known', value: 'teman' }
     const paxMatch = text.match(/(\d+)\s*(?:orang|teman|pax)/i)
     if (paxMatch) {
@@ -160,7 +172,6 @@ export function extractPreferences(promptText = '') {
       result.travellers = { status: 'unknown', value: null }
     }
   } else {
-    // Periksa apakah hanya ada angka pax seperti "3 orang" tanpa kategori rekan
     const paxMatch = text.match(/(\d+)\s*(?:orang|pax)/i)
     if (paxMatch) {
       const p = parseInt(paxMatch[1], 10)
@@ -170,39 +181,33 @@ export function extractPreferences(promptText = '') {
     }
   }
 
-  // 6. MINAT WISATA (INTERESTS)
+  // 6. MINAT WISATA (INTERESTS - selaras penuh dengan ID katalog NusaTrip)
   const interestList = []
-  if (text.includes('pantai') || text.includes('beach') || text.includes('snorkeling') || text.includes('laut')) {
+  if (text.includes('pantai') || text.includes('beach') || text.includes('pasir') || text.includes('sunset')) {
     interestList.push('pantai')
   }
-  if (text.includes('alam') || text.includes('satwa') || text.includes('hutan') || text.includes('danau')) {
+  if (text.includes('bahari') || text.includes('snorkeling') || text.includes('diving') || text.includes('menyelam') || text.includes('laut') || text.includes('kapal') || text.includes('karang')) {
+    interestList.push('bahari')
+  }
+  if (text.includes('alam') || text.includes('satwa') || text.includes('hutan') || text.includes('danau') || text.includes('sawah') || text.includes('healing')) {
     interestList.push('alam')
   }
-  if (text.includes('gunung') || text.includes('mendaki') || text.includes('kawah') || text.includes('trekking')) {
+  if (text.includes('gunung') || text.includes('mendaki') || text.includes('kawah') || text.includes('trekking') || text.includes('pendakian')) {
     interestList.push('gunung')
   }
-  if (text.includes('budaya') || text.includes('candi') || text.includes('sejarah') || text.includes('tradisi') || text.includes('pura')) {
+  if (text.includes('budaya') || text.includes('candi') || text.includes('sejarah') || text.includes('tradisi') || text.includes('pura') || text.includes('adat')) {
     interestList.push('budaya')
   }
-  if (text.includes('kuliner') || text.includes('makan') || text.includes('kopi') || text.includes('jajanan')) {
+  if (text.includes('kuliner') || text.includes('makan') || text.includes('kopi') || text.includes('jajanan') || text.includes('warung')) {
     interestList.push('kuliner')
-  }
-  if (text.includes('petualangan') || text.includes('adventure') || text.includes('diving')) {
-    interestList.push('petualangan')
-  }
-  if (text.includes('santai') || text.includes('relaksasi') || text.includes('spa') || text.includes('resort')) {
-    interestList.push('relaksasi')
-  }
-  if (text.includes('wisata keluarga') || text.includes('taman bermain') || text.includes('edukasi')) {
-    interestList.push('wisata_keluarga')
   }
 
   if (interestList.length > 0) {
-    result.interests = { status: 'known', value: interestList }
+    result.interests = { status: 'known', value: Array.from(new Set(interestList)) }
   }
 
   // 7. GAYA PERJALANAN (TRAVEL STYLE)
-  if (text.includes('santai') || text.includes('slow travel') || text.includes('healing')) {
+  if (text.includes('santai') || text.includes('slow travel') || text.includes('healing') || text.includes('rileks')) {
     result.travelStyle = { status: 'known', value: 'santai' }
   } else if (text.includes('padat') || text.includes('banyak tempat') || text.includes('jelajah semua')) {
     result.travelStyle = { status: 'known', value: 'padat' }
@@ -210,23 +215,21 @@ export function extractPreferences(promptText = '') {
     result.travelStyle = { status: 'known', value: 'seimbang' }
   }
 
-  // 8. TRANSPORTASI
-  if (text.includes('mobil') || text.includes('rental') || text.includes('sewa mobil')) {
+  // 8. TRANSPORTASI (selaras dengan transportModes catalog: pesawat, kereta, kapal, sewa)
+  if (text.includes('kereta') || text.includes('kai')) {
+    result.transport = { status: 'known', value: 'kereta' }
+  } else if (text.includes('kapal') || text.includes('feri') || text.includes('pinisi') || text.includes('perahu')) {
+    result.transport = { status: 'known', value: 'kapal' }
+  } else if (text.includes('mobil') || text.includes('rental') || text.includes('sewa') || text.includes('roadtrip') || text.includes('motor')) {
     result.transport = { status: 'known', value: 'sewa' }
   } else if (text.includes('pesawat') || text.includes('terbang')) {
     result.transport = { status: 'known', value: 'pesawat' }
-  } else if (text.includes('motor') || text.includes('scooter')) {
-    result.transport = { status: 'known', value: 'motor' }
-  } else if (text.includes('kereta') || text.includes('bus') || text.includes('umum')) {
-    result.transport = { status: 'known', value: 'umum' }
-  } else if (text.includes('pribadi')) {
-    result.transport = { status: 'known', value: 'pribadi' }
   }
 
   // 9. PENGINAPAN (ACCOMMODATION)
   if (result.duration.value === 1) {
-    result.accommodation = { status: 'known', value: 'tidak' } // Satu hari trip tidak butuh penginapan
-  } else if (text.includes('hotel') || text.includes('resort') || text.includes('villa') || text.includes('penginapan') || text.includes('homestay')) {
+    result.accommodation = { status: 'known', value: 'tidak' }
+  } else if (text.includes('hotel') || text.includes('resort') || text.includes('villa') || text.includes('vila') || text.includes('penginapan') || text.includes('homestay')) {
     result.accommodation = { status: 'known', value: 'ya' }
   }
 
@@ -234,7 +237,7 @@ export function extractPreferences(promptText = '') {
 }
 
 /**
- * Question Bank definition untuk Adaptive Onboarding
+ * Question Bank definition untuk fallback & pemeriksaan aturan pertanyaan aktif.
  */
 export const QUESTION_DEFINITIONS = [
   {
@@ -282,7 +285,7 @@ export const QUESTION_DEFINITIONS = [
     code: 'F',
     title: 'Apa yang paling ingin kamu nikmati?',
     subtitle: 'Pilih satu atau beberapa minat yang paling kamu sukai selama berlibur.',
-    isApplicable: (prefs) => prefs.interests?.status !== 'known' || prefs.interests?.value?.length === 0,
+    isApplicable: (prefs) => prefs.interests?.status !== 'known' || !prefs.interests?.value?.length,
     isRequired: true,
   },
   {
@@ -307,7 +310,6 @@ export const QUESTION_DEFINITIONS = [
     title: 'Apakah kamu membutuhkan penginapan?',
     subtitle: 'Pilih apakah kamu memerlukan rekomendasi hotel, villa, atau pulang pada hari yang sama.',
     isApplicable: (prefs) => {
-      // Tidak relevan jika perjalanan 1 hari (one day trip)
       if (prefs.duration?.value === 1) return false
       return prefs.accommodation?.status !== 'known'
     },

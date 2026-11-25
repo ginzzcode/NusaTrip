@@ -189,6 +189,7 @@ export default function DestinationCarousel({ ids = DEFAULT_CAROUSEL_IDS, onSele
               <div className="mt-4 flex items-center gap-2 pt-1">
                 <Link
                   to={`/rencana?destinasi=${destination.id}`}
+                  state={{ freshPlan: true }}
                   onClick={(e) => {
                     if (hasMovedRef.current) e.preventDefault()
                     else onSelect?.(destination)

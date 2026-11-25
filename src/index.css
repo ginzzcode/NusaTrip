@@ -105,9 +105,9 @@
     }
 
     /* Hormati preferensi: matikan animasi hias, sisakan transisi warna singkat. */
-    *,
-    *::before,
-    *::after {
+    *:not(progress),
+    *:not(progress)::before,
+    *:not(progress)::after {
       animation-duration: 0.001ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.001ms !important;
@@ -692,9 +692,9 @@
   box-shadow: 0 26px 55px -12px rgba(0, 0, 0, 0.85), 0 0 35px -4px rgba(233, 188, 127, 0.18);
 }
 
-html[data-motion='paused'] *,
-html[data-motion='paused'] *::before,
-html[data-motion='paused'] *::after {
+html[data-motion='paused'] *:not(progress),
+html[data-motion='paused'] *:not(progress)::before,
+html[data-motion='paused'] *:not(progress)::after {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
@@ -724,5 +724,203 @@ html[data-motion='paused'] .ambient-background * {
 
   .destination-track {
     animation-duration: 0.001ms !important;
+  }
+}
+
+/* Semantic <progress> Spinner & Progress Bar for AI Planning */
+@property --arc-start {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --arc-end {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 158deg;
+}
+
+@property --progress-dash-animation {
+  syntax: "*";
+  inherits: false;
+  initial-value: , planning-spinner-dash 2.6s ease-in-out infinite;
+}
+
+progress.planning-spinner:indeterminate::-webkit-progress-bar {
+  display: none;
+  background: none;
+}
+
+progress.planning-spinner:indeterminate::-webkit-progress-value {
+  display: none;
+  background: none;
+}
+
+progress.planning-spinner:indeterminate::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+progress.planning-spinner:indeterminate {
+  --_from: calc(90deg + var(--arc-start, 0deg));
+  --_to: calc(90deg + var(--arc-end, 158deg));
+  --size: 56px;
+  --thickness: 3.5px;
+  --spinner-color: rgb(var(--color-action));
+  --track-color: rgb(var(--color-line) / 0.75);
+  --spinner-duration: 1.4s;
+  --_used-spinner-duration: var(--spinner-duration);
+
+  display: block;
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  appearance: none;
+  background: conic-gradient(
+      from var(--_from),
+      var(--spinner-color) calc(var(--_to) - var(--_from)),
+      transparent 0
+    )
+    var(--track-color);
+  animation:
+    planning-spinner-spin var(--_used-spinner-duration) linear infinite
+    var(--progress-dash-animation, );
+}
+
+@supports (background-clip: border-area) {
+  progress.planning-spinner:indeterminate {
+    background-clip: border-area;
+    border: var(--thickness) solid transparent;
+    background-origin: border-box;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  progress.planning-spinner:indeterminate {
+    --clip-boundary: calc(100% - var(--thickness) * 2);
+    mask-image: radial-gradient(
+      farthest-side,
+      transparent var(--clip-boundary),
+      black var(--clip-boundary)
+    );
+    border: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  progress.planning-spinner:indeterminate {
+    forced-color-adjust: none;
+    --spinner-color: CanvasText;
+    --track-color: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.planning-spinner:indeterminate {
+    --_used-spinner-duration: 6s;
+    --progress-dash-animation: ;
+    --arc-end: 158deg;
+  }
+}
+
+html[data-motion='paused'] progress.planning-spinner:indeterminate {
+  --_used-spinner-duration: 6s;
+  --progress-dash-animation: ;
+  --arc-end: 158deg;
+}
+
+@keyframes planning-spinner-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes planning-spinner-dash {
+  from {
+    --arc-start: 0deg;
+    --arc-end: 12deg;
+  }
+  50% {
+    --arc-start: 100deg;
+    --arc-end: 350deg;
+  }
+  to {
+    --arc-start: 360deg;
+    --arc-end: 372deg;
+  }
+}
+
+progress.planning-progress-bar {
+  --progress-bar-radius: 1e5px;
+  --progress-bar-track: rgb(var(--color-line) / 0.8);
+  --progress-bar-fill: linear-gradient(90deg, rgb(var(--color-sky)), rgb(var(--color-action)));
+
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  container-type: inline-size;
+  border-radius: var(--progress-bar-radius);
+  background: var(--progress-bar-track);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35);
+  --progress-bar-indeterminate-size: 32%;
+  --progress-bar-indeterminate-animation-duration: 1.5s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.planning-progress-bar {
+    --progress-bar-indeterminate-animation-duration: 10s;
+  }
+}
+
+progress.planning-progress-bar::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.planning-progress-bar::-webkit-progress-value {
+  background: var(--progress-bar-fill);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.35s var(--ease-natural);
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+progress.planning-progress-bar::-moz-progress-bar {
+  background: var(--progress-bar-fill);
+  border-radius: var(--progress-bar-radius);
+  transition: inline-size 0.35s var(--ease-natural);
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+progress.planning-progress-bar:indeterminate {
+  --progress-bar-animation: planning-bar-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear;
+}
+
+@keyframes planning-bar-indeterminate {
+  from, to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+  }
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100cqi;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .planning-card-pulse {
+    animation: planning-step-pulse 2.2s ease-in-out infinite;
+  }
+}
+
+@keyframes planning-step-pulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(2px, 0, 0);
   }
 }

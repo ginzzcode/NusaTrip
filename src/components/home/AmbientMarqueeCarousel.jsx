@@ -173,7 +173,7 @@ export default function AmbientMarqueeCarousel() {
             <div key={copy} className="destination-group" aria-hidden={copy === 1 ? true : undefined}>
               {destinations.map((item, index) => (
                 <article key={item.id} className={`destination-postcard group ${index % 2 ? 'postcard-lowered' : ''}`}>
-                  <Link to={`/rencana?destinasi=${item.id}`} className="postcard-link" aria-label={`Rencanakan liburan ke ${item.name}`} tabIndex={copy === 1 ? -1 : undefined}>
+                  <Link to={`/rencana?destinasi=${item.id}`} state={{ freshPlan: true }} className="postcard-link" aria-label={`Rencanakan liburan ke ${item.name}`} tabIndex={copy === 1 ? -1 : undefined}>
                     <img
                       src={item.data.photo}
                       {...responsivePhoto(item.data.photo, '(min-width: 1430px) 286px, (min-width: 1100px) 20vw, 220px', 350 / 286)}

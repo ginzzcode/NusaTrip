@@ -43,6 +43,7 @@ export default function LandingPage() {
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             <Link
               to="/rencana"
+              state={{ freshPlan: true }}
               className="pressable inline-flex min-h-[46px] items-center gap-2 rounded-btn bg-action px-6 py-2.5 text-sm font-bold text-canvas hover:bg-action-hover transition-all duration-200 shadow-soft"
             >
               <span>Mulai Susun Rencana</span>

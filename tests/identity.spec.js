@@ -44,12 +44,19 @@ test('identity across public routes, keyboard focus, and responsive navigation',
 test('planning, review, map selection and zoom retain the identity', async ({ page }, testInfo) => {
   await page.addInitScript(() => sessionStorage.setItem('nusatrip:test-session', JSON.stringify({ user: { id: 'identity-test', email: 'identity@example.test' }, access_token: 'browser-demo-only' })))
   await page.goto('/onboarding')
-  await expect(page.getByRole('button', { name: 'Bali', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Ceritakan rencana liburanmu terlebih dahulu' })).toBeVisible()
+  await assertLayout(page)
+  await page.getByLabel(/Prompt rencana perjalanan/i).fill('Liburan 4 hari budaya dari Jakarta berdua budget 6 juta')
+  await page.getByRole('button', { name: 'Susun Pertanyaan & Rencana' }).click()
+  await expect(page.getByText('Sedang membuat rencana sesuai ceritamu...')).toBeVisible()
+  await assertLayout(page)
+  await expect(page.getByText('Adaptif')).toBeVisible({ timeout: 10000 })
   await assertLayout(page)
   await page.screenshot({ path: `${evidence}/identity-onboarding-${testInfo.project.name}.png`, fullPage: true })
-  await page.getByRole('button', { name: 'Bali', exact: true }).click()
   for (let i = 0; i < 10; i++) {
     if (await page.getByRole('button', { name: 'Temukan perjalanan saya', exact: true }).isVisible()) break
+    const openDest = page.getByRole('button', { name: /Belum menentukan, carikan rekomendasi AI/ })
+    if (await openDest.isVisible().catch(() => false)) await openDest.click()
     await page.getByRole('button', { name: /Lanjut|Lihat ringkasan/ }).click()
   }
   await expect(page.getByRole('button', { name: 'Temukan perjalanan saya', exact: true })).toBeVisible()

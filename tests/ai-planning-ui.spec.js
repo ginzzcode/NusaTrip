@@ -5,6 +5,24 @@ const unknown = { value: null, status: 'unknown' }
 const preferences = Object.fromEntries(['destination', 'origin', 'dates', 'duration', 'budget', 'budgetType', 'travellers', 'companions', 'interests', 'transport', 'travelStyle', 'accommodation'].map((key) => [key, unknown]))
 Object.assign(preferences, { origin: { value: 'Jakarta', status: 'known' }, duration: { value: 2, status: 'known' }, budget: { value: 6000000, status: 'known' }, budgetType: { value: 'total', status: 'known' }, travellers: { value: 2, status: 'known' }, interests: { value: ['budaya'], status: 'known' } })
 
+const buildQuestionsResponse = (prefsOverride = {}, questionsOverride = null) => ({
+  promptSummary: 'Rencana perjalanan budaya 2 hari yang disesuaikan dengan ceritamu.',
+  detectedHighlights: ['Durasi: 2 hari', 'Minat: Budaya'],
+  preferences: { ...preferences, ...prefsOverride },
+  questions: questionsOverride ?? [
+    {
+      id: 'q-origin',
+      targetField: 'origin',
+      title: 'Dari kota mana Anda berangkat untuk rencana budaya 2 hari?',
+      subtitle: 'Dibutuhkan untuk menghitung rute dan transportasi.',
+      contextReason: 'Menyesuaikan titik awal perjalanan budaya.',
+      inputType: 'origin',
+      required: true,
+      options: ['Jakarta', 'Bandung', 'Surabaya', 'Yogyakarta'].map((c) => ({ value: c, label: c })),
+    },
+  ],
+})
+
 async function setup(page) {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -24,16 +42,73 @@ async function setup(page) {
   return errors
 }
 
+test('MOCKED planning: mandatory initial prompt gate, loading animation, and prompt-matched AI questions', async ({ page }) => {
+  const errors = await setup(page)
+  let release
+  await page.route('**/functions/v1/ai', async (route) => {
+    const payload = route.request().postDataJSON()
+    expect(payload.feature).toBe('generateQuestions')
+    expect(payload.text).toContain('Honeymoon santai 4 hari di Ubud Bali dari Jakarta')
+    await new Promise((resolve) => { release = resolve })
+    await route.fulfill({
+      json: {
+        ok: true,
+        data: buildQuestionsResponse(
+          { destination: { value: 'Ubud, Bali', status: 'known' }, duration: { value: 4, status: 'known' }, travelStyle: { value: 'santai', status: 'known' } },
+          [
+            {
+              id: 'q-honeymoon-budget',
+              targetField: 'budget',
+              title: 'Kisaran anggaran honeymoon santai 4 hari di Ubud?',
+              subtitle: 'Membantu menyesuaikan pilihan vila privat dan kegiatan tenang berdua dari Jakarta.',
+              contextReason: 'Disesuaikan untuk rencana honeymoon Ubud 4 hari.',
+              inputType: 'budget',
+              required: true,
+              options: [
+                { value: '8000000', label: 'Rp 8 Juta', description: 'Nyaman untuk pasangan' },
+                { value: '15000000', label: 'Rp 15 Juta', description: 'Eksklusif di Ubud' },
+              ],
+            },
+          ],
+        ),
+      },
+    })
+  })
+
+  await page.goto('/rencana')
+  await expect(page.getByRole('heading', { name: 'Ceritakan rencana liburanmu terlebih dahulu' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Lihat rekomendasi' })).toHaveCount(0)
+
+  // Validasi wajib isi prompt awal sebelum melanjutkan
+  await page.getByRole('button', { name: 'Susun Pertanyaan & Rencana' }).click()
+  await expect(page.getByText('Isi prompt rencana perjalananmu terlebih dahulu')).toBeVisible()
+
+  await page.getByLabel(/Prompt rencana perjalanan/i).fill('Honeymoon santai 4 hari di Ubud Bali dari Jakarta')
+  await page.getByRole('button', { name: 'Susun Pertanyaan & Rencana' }).click()
+
+  // Animasi loading saat AI menyusun rencana
+  await expect(page.getByText('Sedang membuat rencana sesuai ceritamu...')).toBeVisible()
+  await expect(page.locator('progress.planning-spinner')).toBeVisible()
+  await expect(page.locator('progress.planning-progress-bar')).toBeVisible()
+
+  await expect.poll(() => typeof release).toBe('function')
+  release()
+
+  await expect(page.getByRole('heading', { name: 'Kisaran anggaran honeymoon santai 4 hari di Ubud?' })).toBeVisible()
+  await expect(page.getByText('Disesuaikan untuk rencana honeymoon Ubud 4 hari.')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('MOCKED planning: extraction loading, safe retry and preserve user edits', async ({ page }) => {
   const errors = await setup(page)
   let calls = 0
   let release
   await page.route('**/functions/v1/ai', async (route) => {
     calls++
-    expect(route.request().postDataJSON().feature).toBe('extractPreferences')
+    expect(route.request().postDataJSON().feature).toBe('generateQuestions')
     if (calls === 1) return route.fulfill({ status: 504, json: { ok: false, error: { code: 'TIMEOUT', message: 'SECRET' } } })
     await new Promise((resolve) => { release = resolve })
-    await route.fulfill({ json: { ok: true, data: preferences } })
+    await route.fulfill({ json: { ok: true, data: buildQuestionsResponse() } })
   })
   await page.goto('/rencana?prompt=Rencana%20budaya%20dua%20hari')
   await expect(page.getByText('Layanan AI melewati batas waktu.', { exact: false })).toBeVisible()
@@ -102,8 +177,8 @@ test('MOCKED planning: recommendation retry, selection, generation, save and rel
 test('MOCKED planning: adaptive onboarding reads real API preferences', async ({ page }) => {
   const errors = await setup(page)
   await page.route('**/functions/v1/ai', (route) => {
-    expect(route.request().postDataJSON().feature).toBe('extractPreferences')
-    return route.fulfill({ json: { ok: true, data: { ...preferences, destination: { value: 'Ubud, Bali', status: 'known' } } } })
+    expect(route.request().postDataJSON().feature).toBe('generateQuestions')
+    return route.fulfill({ json: { ok: true, data: buildQuestionsResponse({ destination: { value: 'Ubud, Bali', status: 'known' } }) } })
   })
   await page.goto('/onboarding?prompt=Jakarta%20ke%20Ubud%20dua%20hari')
   await expect(page.getByText('Preferensi dari AI siap ditinjau.', { exact: false })).toBeVisible()

@@ -226,6 +226,7 @@ export const tripService = {
     try {
       window.localStorage.removeItem(DRAFT_KEY)
       window.sessionStorage.removeItem('nusatrip:onboarding-prefs')
+      window.sessionStorage.removeItem('nusatrip:builder-session')
       window.sessionStorage.removeItem('nusatrip:initial-prompt')
     } catch {
       // Abaikan

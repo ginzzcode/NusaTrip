@@ -8,12 +8,25 @@ export default function UnifiedAiChatInput() {
   const navigate = useNavigate()
   const { user } = useAuth()
 
+  const clearSavedPlanPrompt = () => {
+    try {
+      window.sessionStorage.removeItem('nusatrip:builder-session')
+      window.sessionStorage.removeItem('nusatrip:onboarding-prefs')
+    } catch {
+      // Abaikan
+    }
+  }
+
   const handleSubmit = (e) => {
     e.preventDefault()
     const trimmed = prompt.trim()
     const targetPlanningUrl = trimmed
       ? `/rencana?prompt=${encodeURIComponent(trimmed)}`
       : '/rencana'
+
+    if (!trimmed) {
+      clearSavedPlanPrompt()
+    }
 
     // Periksa status otentikasi sesuai spesifikasi Authentication Gate
     if (!user) {
@@ -27,8 +40,8 @@ export default function UnifiedAiChatInput() {
       // Belum login: arahkan ke login page dengan target tujuan yang diminta
       navigate(`/login?returnTo=${encodeURIComponent(targetPlanningUrl)}`)
     } else {
-      // Sudah login: langsung buka Trip Builder
-      navigate(targetPlanningUrl)
+      // Sudah login: langsung buka Trip Builder (wajib prompt awal jika kosong)
+      navigate(targetPlanningUrl, trimmed ? undefined : { state: { freshPlan: true } })
     }
   }
 
@@ -79,6 +92,8 @@ export default function UnifiedAiChatInput() {
           Bisa mulai tanpa menentukan destinasi.
           <Link
             to={user ? '/rencana' : '/login?returnTo=/rencana'}
+            state={{ freshPlan: true }}
+            onClick={clearSavedPlanPrompt}
             className="sr-only focus:not-sr-only focus:inline focus:ml-2 focus:text-ocean focus:underline"
             aria-label="Susun perjalanan saya"
           >
