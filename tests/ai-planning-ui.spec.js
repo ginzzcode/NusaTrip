@@ -76,7 +76,7 @@ test('MOCKED planning: mandatory initial prompt gate, loading animation, and pro
   })
 
   await page.goto('/rencana')
-  await expect(page.getByRole('heading', { name: 'Ceritakan rencana liburanmu terlebih dahulu' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Ceritakan rencana liburanmu terlebih dahulu' })).toBeVisible({ timeout: 15000 })
   await expect(page.getByRole('button', { name: 'Lihat rekomendasi' })).toHaveCount(0)
 
   // Validasi wajib isi prompt awal sebelum melanjutkan
@@ -241,6 +241,7 @@ test('MOCKED planning: direct timeline completion with chronological schedule, m
               budgetType: { value: 'total', status: 'known' },
               travellers: { value: 2, status: 'known' },
               companions: { value: 'pasangan', status: 'known' },
+              transport: { value: 'sewa', status: 'known' },
               interests: { value: ['budaya'], status: 'known' },
             },
             [],
@@ -297,7 +298,7 @@ test('MOCKED planning: direct timeline completion with chronological schedule, m
     })
   })
 
-  await page.goto('/rencana?prompt=Liburan%20budaya%202%20hari%20di%20Ubud%20dari%20Jakarta%20berdua%20budget%206%20juta')
+  await page.goto('/rencana?prompt=Liburan%20budaya%202%20hari%20di%20Ubud%20dari%20Jakarta%20naik%20mobil%20sewa%20berdua%20budget%206%20juta')
   await expect(page.getByRole('button', { name: 'Susun timeline lengkap' })).toBeVisible({ timeout: 10000 })
   await page.getByRole('button', { name: 'Susun timeline lengkap' }).click()
 
@@ -415,6 +416,11 @@ test('MOCKED planning: inferred AI guesses are ignored and missing origin/destin
   // Injected destination question MUST appear (inferred Bali was rejected)
   await expect(page.getByRole('heading', { name: /destinasi/i })).toBeVisible()
   await page.getByLabel(/Atau tulis kota \/ destinasi keinginanmu/i).fill('Bandung')
+  await page.getByRole('button', { name: /Lanjut/ }).click()
+
+  // Injected transport question MUST appear when not provided in prompt
+  await expect(page.getByRole('heading', { name: /transportasi/i })).toBeVisible()
+  await page.getByRole('button', { name: /Kereta dan darat|Sewa kendaraan/i }).first().click()
   await page.getByRole('button', { name: 'Susun timeline lengkap' }).click()
 
   await expect(page).toHaveURL(/\/itinerary\/[0-9a-f-]{36}$/, { timeout: 15000 })

@@ -118,7 +118,7 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
         </div>
 
         <form
-          className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end"
+          className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end xl:flex-col xl:items-stretch"
           onSubmit={(event) => {
             event.preventDefault()
             assistant.ask(instruction)
@@ -134,14 +134,14 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
               value={instruction}
               onChange={(event) => setInstruction(event.target.value)}
               placeholder="Contoh: buat dua hari terakhir lebih santai dan tambah satu sesi kuliner"
-              className="field min-h-[60px] resize-y py-1.5 text-[0.82rem]"
+              className="field min-h-[54px] resize-y py-1.5 text-[0.8rem]"
             />
           </div>
           <Button
             type="submit"
             variant="primary"
             size="sm"
-            className="shrink-0 sm:min-h-[42px]"
+            className="shrink-0 sm:min-h-[40px] xl:w-full"
             disabled={assistant.busy}
           >
             {assistant.busy ? 'Menghitung usulan...' : 'Usulkan perubahan'}
@@ -198,8 +198,8 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
         </div>
       </section>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <section className="rounded-panel border border-line bg-paper p-3.5 shadow-soft">
+      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-1">
+        <section className="rounded-panel border border-line bg-paper p-3 shadow-soft">
           <h2 className="font-sans text-[0.88rem] font-bold text-navy">Tambah destinasi ke rute</h2>
           <p className="mt-1 text-[0.76rem] leading-snug text-muted">
             Waktu tempuh dihitung dari destinasi terakhir di rute.
@@ -269,12 +269,12 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
           </form>
         </section>
 
-        <section className="rounded-panel border border-line bg-paper p-3.5 shadow-soft">
-          <h2 className="font-sans text-[0.88rem] font-bold text-navy">Sunting urutan</h2>
-          <p className="mt-1 text-[0.76rem] leading-snug text-muted">
+        <section className="rounded-panel border border-line bg-paper p-3 shadow-soft">
+          <h2 className="font-sans text-[0.86rem] font-bold text-navy">Sunting urutan</h2>
+          <p className="mt-0.5 text-[0.74rem] leading-snug text-muted">
             Geser posisi destinasi; waktu &amp; biaya dihitung otomatis.
           </p>
-          <ol className="mt-2.5 max-h-[195px] space-y-1.5 overflow-y-auto pr-1">
+          <ol className="mt-2 max-h-[155px] space-y-1.5 overflow-y-auto pr-1">
             {itinerary.stops.map((stop, index) => (
               <li
                 key={stop.id}

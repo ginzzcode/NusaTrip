@@ -277,4 +277,12 @@ test('user-alignment: missing origin/destination must always be asked, plain bud
   assert.ok(fields.includes('destination'), 'Destination question MUST be present')
   assert.ok(fields.includes('origin'), 'Origin question MUST be present')
   assert.ok(fields.includes('budget'), 'Budget question MUST be present')
+  assert.ok(fields.includes('transport'), 'Transport question MUST be present when unknown')
+
+  // 3. Transport explicitly mentioned in prompt ("naik kereta") skips transport question
+  const withTransportBundle = buildPromptAlignedQuestions({
+    promptText: 'Liburan budaya 3 hari ke Yogyakarta dari Jakarta naik kereta berdua budget 4 juta',
+    prefs: extractPreferences('Liburan budaya 3 hari ke Yogyakarta dari Jakarta naik kereta berdua budget 4 juta'),
+  })
+  assert.ok(!withTransportBundle.questions.some((q) => q.targetField === 'transport'))
 })

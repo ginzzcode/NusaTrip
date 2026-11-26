@@ -457,7 +457,7 @@ export const QUESTION_DEFINITIONS = [
     title: 'Akan menggunakan transportasi apa?',
     subtitle: 'Moda transportasi yang kamu pilih menentukan rute dan fleksibilitas itinerary.',
     isApplicable: (prefs) => prefs.transport?.status !== 'known',
-    isRequired: false,
+    isRequired: true,
   },
   {
     id: 'accommodation',

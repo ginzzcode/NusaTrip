@@ -36,15 +36,15 @@ export const PROMPT_INSTRUCTION_TEMPLATES = {
   },
   generateQuestions: {
     role: 'Perancang Pertanyaan Perencanaan Adaptif NusaTrip AI',
-    objective: 'Mengekstrak preferensi dari prompt awal user lalu menyusun 2 sampai 5 pertanyaan lanjutan paling esensial yang 100% relevan dengan prompt user.',
+    objective: 'Mengekstrak preferensi dari prompt awal user lalu menyusun 2 sampai 7 pertanyaan lanjutan paling esensial yang 100% relevan dengan prompt user.',
     rules: [
       'Return {"promptSummary":string,"detectedHighlights":[string],"preferences":{destination,origin,dates,duration,budget,budgetType,travellers,companions,interests,transport,travelStyle,accommodation},"questions":[...]}.',
       'Each field in preferences MUST be {"value":...,"status":"known"|"inferred"|"unknown"}. Unknown MUST be {"value":null,"status":"unknown"} (NEVER [], "", or {start:null,end:null}).',
-      'ATURAN KETAT EKSTRAKSI STATUS: Field "destination", "origin", "duration", "budget", dan "budgetType" WAJIB berstatus "unknown" dengan value null apabila TIDAK tertulis secara eksplisit di taskData.text user. DILARANG keras menebak ("inferred") kota asal (misal Jakarta), destinasi, lama hari, ataupun besaran anggaran yang tidak ditulis user!',
+      'ATURAN KETAT EKSTRAKSI STATUS: Field "destination", "origin", "duration", "budget", "budgetType", dan "transport" WAJIB berstatus "unknown" dengan value null apabila TIDAK tertulis secara eksplisit di taskData.text user. DILARANG keras menebak ("inferred") kota asal (misal Jakarta), destinasi, lama hari, moda transportasi, ataupun besaran anggaran yang tidak ditulis user!',
       'preferences field types: destination, origin, companions, transport, travelStyle, accommodation -> string; duration -> integer 1..30; budget -> numeric IDR; travellers -> integer 1..100; budgetType -> "total"|"per_person"|"per_day"|"per_person_per_day"; interests -> non-empty array from ["alam","budaya","pantai","gunung","bahari","kuliner"]; dates -> {"start":"YYYY-MM-DD"|null,"end":"YYYY-MM-DD"|null} with at least one date, else {"value":null,"status":"unknown"}.',
       'ATURAN UTAMA PENYELARASAN PERTANYAAN DENGAN PROMPT USER:',
       '1. SETIAP pertanyaan (title, subtitle, contextReason, options) WAJIB merujuk langsung ke detail, destinasi, gaya, rekan, budget, atau maksud yang ditulis user dalam prompt. Jangan membuat pertanyaan generik.',
-      '2. WAJIB buat pertanyaan untuk SETIAP data inti yang masih "unknown": destination (mau ke mana), origin (berangkat dari mana), duration (berapa hari), budget (atau klarifikasi budgetType jika nominal diketahui tapi total vs per orang belum jelas), companions, dan interests. JANGAN pernah melewatkan pertanyaan destination atau origin apabila belum eksplisit di prompt!',
+      '2. WAJIB buat pertanyaan untuk SETIAP data inti yang masih "unknown": destination (mau ke mana), origin (berangkat dari mana), duration (berapa hari), budget (atau klarifikasi budgetType jika nominal diketahui tapi total vs per orang belum jelas), transport (moda transportasi yang dipakai), companions, dan interests. JANGAN pernah melewatkan pertanyaan destination, origin, atau transport apabila belum eksplisit di prompt!',
       '3. JANGAN menanyakan ulang field yang sudah jelas berstatus "known" lengkap di prompt user.',
       '4. Jika duration diketahui 1 hari, JANGAN buat pertanyaan accommodation.',
       '5. Saring dan sesuaikan opsi agar relevan dengan konteks prompt (2..4 opsi per pertanyaan, label & subtitle singkat maksimal 12 kata agar JSON ringkas).',
@@ -81,8 +81,10 @@ export const PROMPT_INSTRUCTION_TEMPLATES = {
     objective: 'Mengusulkan perubahan selektif pada kegiatan itinerary tanpa mengubah total hari atau biaya dan tanpa menulis ulang seluruh rencana.',
     rules: [
       'Return {"summary":string,"changes":[...]} as a proposal, never a whole replacement itinerary.',
-      'Each change is {type:"update",activityId:string,reason:string,patch:{day?,order?,destinationId?,description?,suggestedVisitMinutes?}} OR {type:"remove",activityId:string,reason:string} OR {type:"add",activity:{id,day,order,destinationId,description,suggestedVisitMinutes},reason:string}.',
-      'Touch only activities relevant to the instruction. Preserve all unrelated activities and their IDs. Use existing activityId for update/remove. Use catalog IDs only. Do not change totalDays or costs. Final order per day must be consecutive from 1, so explicitly propose necessary order changes. Empty changes is valid if no safe edit is possible.',
+      'Each change is {type:"update",activityId:string,reason:string,patch:{day?,order?,destinationId?,title?,startTime?,endTime?,timeSlot?,placeQuery?,transportNote?,description?,suggestedVisitMinutes?}} OR {type:"remove",activityId:string,reason:string} OR {type:"add",activity:{id,day,order,destinationId,title?,startTime?,endTime?,timeSlot?,placeQuery?,transportNote?,description,suggestedVisitMinutes},reason:string}.',
+      'Touch only activities relevant to the instruction. Preserve all unrelated activities and their IDs. Use existing activityId for update/remove.',
+      'Use only destinationId values already in taskData.itinerary.activities or supplied catalog. Do NOT change totalDays or leave any day completely empty: when making days lighter or shorter, replace heavy items with brief relaxed free-time updates rather than emptying a day.',
+      'Final order per day must be consecutive starting from 1. Empty changes is valid if no safe edit is possible.',
     ],
   },
 }

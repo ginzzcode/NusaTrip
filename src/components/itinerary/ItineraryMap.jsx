@@ -394,15 +394,15 @@ export default function ItineraryMap({
 
   return (
     <section
-      className="rounded-panel border border-line bg-paper p-4 shadow-soft sm:p-5"
+      className="rounded-panel border border-line bg-paper/90 p-3.5 shadow-soft"
       aria-labelledby="judul-peta"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id="judul-peta" className="font-sans text-[0.95rem] font-bold text-navy">
+          <h2 id="judul-peta" className="font-sans text-[0.9rem] font-bold text-navy">
             Peta rute
           </h2>
-          <p className="mt-0.5 text-[0.74rem] text-muted">
+          <p className="mt-0.5 text-[0.7rem] text-muted">
             {useGoogleEngine
               ? 'Google Maps API & Petunjuk Jalan Interaktif'
               : 'Peta Jalan Interaktif & Integrasi Google Maps'}
@@ -411,17 +411,17 @@ export default function ItineraryMap({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {routeLoading ? (
-            <span className="rounded-pill border border-line bg-canvas px-2.5 py-1 text-[0.7rem] text-muted">
+            <span className="rounded-pill border border-line bg-canvas px-2 py-0.5 text-[0.68rem] text-muted">
               Menghitung rute...
             </span>
           ) : routePlan?.totalDistanceMeters ? (
-            <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-canvas px-2.5 py-1 text-[0.7rem] text-navy">
+            <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-canvas px-2 py-0.5 text-[0.68rem] text-navy">
               <Route aria-hidden="true" className="h-3 w-3 text-ocean" />
               <strong className="text-ocean">{formatDistanceLabel(routePlan.totalDistanceMeters)}</strong>
               <span>· {formatDurationLabel(routePlan.totalDurationSeconds)}</span>
             </span>
           ) : null}
-          <span className="inline-flex items-center gap-1 rounded-pill border border-ocean/35 bg-ice px-2.5 py-1 text-[0.7rem] font-medium text-ocean">
+          <span className="inline-flex items-center gap-1 rounded-pill border border-ocean/35 bg-ice px-2 py-0.5 text-[0.68rem] font-medium text-ocean">
             <Navigation aria-hidden="true" className="h-3 w-3" strokeWidth={2} />
             {useGoogleEngine ? 'Google Maps API' : 'OSRM + Google Maps'}
           </span>
@@ -429,8 +429,8 @@ export default function ItineraryMap({
       </div>
 
       {/* Mode Perjalanan & Akses Google Maps Lengkap */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Mode rute navigasi">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Mode rute navigasi">
           {[
             { id: 'DRIVING', label: 'Mobil / Darat', icon: Car },
             { id: 'WALKING', label: 'Jalan kaki', icon: Footprints },
@@ -443,13 +443,13 @@ export default function ItineraryMap({
                 type="button"
                 onClick={() => setTravelMode(id)}
                 aria-pressed={active}
-                className={`pressable inline-flex min-h-[34px] items-center gap-1.5 rounded-control border px-2.5 py-1 text-[0.72rem] font-medium transition-colors ${
+                className={`pressable inline-flex min-h-[30px] items-center gap-1 rounded-control border px-2 py-0.5 text-[0.7rem] font-medium transition-colors ${
                   active
                     ? 'border-ocean bg-ice text-ocean'
                     : 'border-line bg-canvas text-body hover:border-ocean/50 hover:text-navy'
                 }`}
               >
-                <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+                <Icon aria-hidden="true" className="h-3 w-3" />
                 <span>{label}</span>
               </button>
             )
@@ -461,7 +461,7 @@ export default function ItineraryMap({
             href={routePlan.fullGoogleMapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="pressable inline-flex min-h-[34px] items-center gap-1.5 rounded-btn border border-ocean/45 bg-ice px-2.5 py-1 text-[0.72rem] font-semibold text-ocean hover:border-ocean"
+            className="pressable inline-flex min-h-[30px] items-center gap-1 rounded-btn border border-ocean/45 bg-ice px-2.5 py-0.5 text-[0.7rem] font-semibold text-ocean hover:border-ocean"
           >
             <span>Buka rute lengkap di Google Maps</span>
             <ExternalLink aria-hidden="true" className="h-3 w-3" />
@@ -470,7 +470,7 @@ export default function ItineraryMap({
       </div>
 
       {/* Viewport Peta + Overlay Ringkas */}
-      <div className="relative mt-2.5 h-[240px] w-full overflow-hidden rounded-card border border-line bg-canvas sm:h-[265px]">
+      <div className="relative mt-2.5 h-[215px] w-full overflow-hidden rounded-card border border-line bg-canvas sm:h-[235px]">
         <div
           ref={mapContainerRef}
           className="h-full w-full"

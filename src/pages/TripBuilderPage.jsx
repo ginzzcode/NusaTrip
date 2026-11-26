@@ -139,6 +139,10 @@ export default function TripBuilderPage() {
       setStepError('Pilih minimal satu minat agar rekomendasi bisa disusun.')
       return false
     }
+    if (field === 'transport' && (prefs.transport?.status !== 'known' || !prefs.transport?.value)) {
+      setStepError('Pilih moda transportasi yang ingin digunakan.')
+      return false
+    }
     if (field === 'custom') {
       const answer = customAnswers[currentQuestion.id]
       const empty = Array.isArray(answer) ? answer.length === 0 : !String(answer || '').trim()

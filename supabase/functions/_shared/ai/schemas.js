@@ -79,6 +79,9 @@ export const modificationsSchema = z.object({
   changes: z.array(z.discriminatedUnion('type', [
     z.object({ type: z.literal('update'), activityId: short, reason: text, patch: z.object({
       day: day.optional(), order: z.number().int().min(1).max(20).optional(), destinationId: short.optional(),
+      title: optionalShort, startTime: optionalShort, endTime: optionalShort,
+      timeSlot: z.enum(['pagi', 'siang', 'sore', 'malam']).optional(),
+      placeQuery: optionalShort, transportNote: optionalShort,
       description: text.optional(), suggestedVisitMinutes: z.number().int().min(5).max(720).optional(),
     }).strict().refine((v) => Object.keys(v).length > 0) }).strict(),
     z.object({ type: z.literal('remove'), activityId: short, reason: text }).strict(),

@@ -274,3 +274,53 @@ test('generateItinerary supports chronological time slots and normalizes timeSlo
   assert.equal(output.activities[0].startTime, '08:00')
   assert.equal(output.activities[1].placeQuery, undefined)
 })
+
+test('modifyItinerary normalizes removals, empty-day collapses, extra schedule fields, and custom destinations safely', async () => {
+  const messyProposal = {
+    changes: [
+      // Removal of order 1 without renumbering order 2, AND removing all items from day 2!
+      { type: 'remove', activityId: 'trip-0:activity:0', reason: 'Kurangi agenda berat di pagi hari' },
+      { type: 'remove', activityId: 'trip-0:activity:2', reason: 'Padatkan jadwal hari kedua' },
+      {
+        type: 'update',
+        activityId: 'trip-0:activity:1',
+        reason: 'Tambahkan waktu dan lokasi lebih santai',
+        patch: { title: 'Santai Sore Tegallalang', startTime: '15:30', timeSlot: 'afternoon', description: 'Menikmati teh sore santai' },
+      },
+    ],
+  }
+  const customTrip = {
+    id: 'trip-custom',
+    updated_at: 'v1',
+    total_days: 2,
+    stops: [
+      {
+        id: 'trip-0',
+        startDay: 1,
+        destinationId: 'custom-bandung',
+        activities: [
+          { day: 1, title: 'Hiking berat', detail: 'Tebing', suggestedVisitMinutes: 180 },
+          { day: 1, title: 'Jalan sore', detail: 'Santai', suggestedVisitMinutes: 90 },
+          { day: 2, title: 'Tur penuh', detail: 'Seharian', suggestedVisitMinutes: 240 },
+        ],
+      },
+    ],
+  }
+
+  const res = await mockServices([messyProposal]).modifyItinerary(
+    { instruction: 'Kurangi kegiatan berat dan buat lebih santai' },
+    customTrip,
+  )
+  assert.equal(res.requiresConfirmation, true)
+  assert.ok(res.summary.length > 0)
+  // Day 1 remaining activity renumbered cleanly to order 1 & Day 2 kept non-empty via restorative update
+  const day1 = res.proposed.activities.filter((a) => a.day === 1)
+  const day2 = res.proposed.activities.filter((a) => a.day === 2)
+  assert.equal(day1.length, 1)
+  assert.equal(day1[0].order, 1)
+  assert.equal(day1[0].timeSlot, 'sore')
+  assert.equal(day1[0].title, 'Santai Sore Tegallalang')
+  assert.equal(day2.length, 1)
+  assert.equal(day2[0].order, 1)
+  assert.equal(day2[0].destinationId, 'custom-bandung')
+})

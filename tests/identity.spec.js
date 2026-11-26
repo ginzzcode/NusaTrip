@@ -58,6 +58,8 @@ test('planning, review, map selection and zoom retain the identity', async ({ pa
     if (await page.getByRole('button', { name: 'Susun timeline lengkap', exact: true }).isVisible()) break
     const openDest = page.getByRole('button', { name: /Belum menentukan, carikan rekomendasi AI/ })
     if (await openDest.isVisible().catch(() => false)) await openDest.click()
+    const transportBtn = page.getByRole('button', { name: /Sewa kendaraan|Pesawat/i }).first()
+    if (await transportBtn.isVisible().catch(() => false)) await transportBtn.click()
     await page.getByRole('button', { name: /Lanjut|Lihat ringkasan/ }).click()
   }
   await expect(page.getByRole('button', { name: 'Susun timeline lengkap', exact: true })).toBeVisible()

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Compass, Download, SlidersHorizontal, Users, Wallet } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Compass, Download, Navigation, SlidersHorizontal, Users, Wallet } from 'lucide-react'
 import Button from '../components/ui/Button'
 import Notice from '../components/ui/Notice'
 import { EmptyState, ErrorState } from '../components/ui/States'
@@ -118,80 +118,91 @@ export default function ItineraryPage() {
       : stopsWithDestination.filter((stop) => stop.id === effectiveFilter)
 
   return (
-    <div className="amber-glow-container min-h-[calc(100dvh-65px)] py-5 lg:py-6">
+    <div className="amber-glow-container min-h-[calc(100dvh-65px)] py-3 lg:py-4">
       {/* Ambient Radial Glow Layers */}
       <div className="amber-radial-1 opacity-60" aria-hidden="true" />
       <div className="amber-radial-2 opacity-50" aria-hidden="true" />
 
-      <div className="shell relative z-10">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Link
-            to="/perjalanan"
-            className="link-subtle inline-flex min-h-[36px] items-center gap-2 text-[0.82rem] font-semibold text-body hover:text-ocean"
-          >
-            <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-            Semua perjalanan
-          </Link>
-          {savedAt ? (
-            <p className="text-[0.76rem] text-muted">
-              Tersimpan {savedAt.toLocaleTimeString('id-ID')}
-            </p>
-          ) : null}
-        </div>
-
-        <header className="mt-2 grid gap-4 border-b border-line pb-4 lg:grid-cols-[1.4fr_1fr] lg:items-end">
-          <div>
-            <p className="eyebrow">Dashboard Rencana Lengkap</p>
-            <h1 className="mt-1.5 font-display text-[1.6rem] leading-[1.08] tracking-[-0.025em] text-navy sm:text-[2.15rem]">
-              {itinerary.title}
-            </h1>
-            <p className="mt-1.5 max-w-2xl text-[0.85rem] leading-snug text-body">
-              {formatDate(itinerary.startDate)} sampai {formatDate(itinerary.endDate)} ·{' '}
-              {formatDays(itinerary.totalDays)} · berangkat dari {itinerary.prefs.origin || 'titik awal'}
-            </p>
-            {itinerary.prefs?.promptText ? (
-              <p className="mt-2 max-w-2xl rounded-input border border-line bg-ice px-3 py-1.5 text-xs italic text-navy">
-                Disusun sesuai rencanamu: &ldquo;{itinerary.prefs.promptText}&rdquo;
+      <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7">
+        <header className="rounded-panel border border-line bg-paper/90 px-4 py-3 shadow-soft backdrop-blur">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-2 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to="/perjalanan"
+                className="link-subtle inline-flex min-h-[32px] items-center gap-1.5 font-semibold text-body hover:text-ocean"
+              >
+                <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+                Semua perjalanan
+              </Link>
+              <span className="rounded-pill border border-ocean/35 bg-ice px-2.5 py-0.5 text-[0.66rem] font-bold uppercase tracking-wider text-ocean">
+                Dashboard Perjalanan
+              </span>
+            </div>
+            {savedAt ? (
+              <p className="text-[0.74rem] text-muted">
+                Tersimpan {savedAt.toLocaleTimeString('id-ID')}
               </p>
             ) : null}
           </div>
 
-          <div className="flex flex-wrap gap-2 lg:justify-end">
-            <Button
-              variant="accent"
-              size="sm"
-              onClick={async () => {
-                await persist(itinerary, 'Itinerary disimpan.')
-              }}
-            >
-              Simpan perubahan
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setPlanDraft({
-                  title: itinerary.title || '',
-                  origin: itinerary.prefs?.origin || '',
-                  startDate: itinerary.startDate || new Date().toISOString().slice(0, 10),
-                  travellers: Number(itinerary.prefs?.travellers) || 1,
-                  budget: Number(itinerary.prefs?.budget) || 0,
-                  transport: itinerary.prefs?.transport || 'pesawat',
-                })
-                setEditingPlan((prev) => !prev)
-              }}
-            >
-              <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-              Sunting detail rencana
-            </Button>
-            <Button variant="outline" size="sm" to="/rekomendasi">
-              <Compass aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-              Ganti destinasi
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => window.print()}>
-              <Download aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-              Cetak atau simpan PDF
-            </Button>
+          <div className="mt-2.5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display text-[1.35rem] leading-tight tracking-[-0.02em] text-navy sm:text-[1.65rem]">
+                {itinerary.title}
+              </h1>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.8rem] text-body">
+                <span>
+                  {formatDate(itinerary.startDate)} – {formatDate(itinerary.endDate)}
+                </span>
+                <span aria-hidden="true" className="text-muted">·</span>
+                <span>{formatDays(itinerary.totalDays)}</span>
+                <span aria-hidden="true" className="text-muted">·</span>
+                <span>berangkat dari {itinerary.prefs.origin || 'titik awal'}</span>
+              </p>
+              {itinerary.prefs?.promptText ? (
+                <p className="mt-1.5 inline-block max-w-full truncate rounded-control border border-line bg-ice px-2.5 py-0.5 text-[0.72rem] italic text-navy" title={itinerary.prefs.promptText}>
+                  &ldquo;{itinerary.prefs.promptText}&rdquo;
+                </p>
+              ) : null}
+            </div>
+
+            <div className="flex shrink-0 flex-wrap gap-2 lg:justify-end">
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={async () => {
+                  await persist(itinerary, 'Itinerary disimpan.')
+                }}
+              >
+                Simpan perubahan
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setPlanDraft({
+                    title: itinerary.title || '',
+                    origin: itinerary.prefs?.origin || '',
+                    startDate: itinerary.startDate || new Date().toISOString().slice(0, 10),
+                    travellers: Number(itinerary.prefs?.travellers) || 1,
+                    budget: Number(itinerary.prefs?.budget) || 0,
+                    transport: itinerary.prefs?.transport || 'pesawat',
+                  })
+                  setEditingPlan((prev) => !prev)
+                }}
+              >
+                <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+                Sunting detail rencana
+              </Button>
+              <Button variant="outline" size="sm" to="/rekomendasi">
+                <Compass aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+                Ganti destinasi
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => window.print()}>
+                <Download aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+                Cetak atau simpan PDF
+              </Button>
+            </div>
           </div>
         </header>
 
@@ -338,7 +349,7 @@ export default function ItineraryPage() {
 
         <section
           aria-label="Ringkasan anggaran dan perjalanan"
-          className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-line bg-line lg:grid-cols-4"
+          className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
         >
           <SummaryCell
             icon={Wallet}
@@ -347,10 +358,16 @@ export default function ItineraryPage() {
             note={`${formatRupiah(itinerary.costs.perPerson)} / orang`}
           />
           <SummaryCell
+            icon={Navigation}
+            label="Transportasi"
+            value={formatRupiah(itinerary.costs.transport)}
+            note={`Moda: ${transportModes.find((m) => m.id === itinerary.prefs?.transport)?.label || itinerary.prefs?.transport || 'Pesawat'}`}
+          />
+          <SummaryCell
             icon={Compass}
-            label="Rincian biaya"
-            value={`Transport ${formatRupiah(itinerary.costs.transport)}`}
-            note={`Inap & kegiatan ${formatRupiah(itinerary.costs.stayAndActivities)}`}
+            label="Inap & kegiatan"
+            value={formatRupiah(itinerary.costs.stayAndActivities)}
+            note={`${itinerary.stops.length} area persinggahan`}
           />
           <SummaryCell
             icon={Users}
@@ -366,20 +383,21 @@ export default function ItineraryPage() {
             icon={CalendarDays}
             label="Durasi rute"
             value={`${itinerary.totalDays} hari`}
-            note={`${itinerary.stops.length} destinasi · ${itinerary.prefs.origin || 'Titik awal'}`}
+            note={`Dari ${itinerary.prefs.origin || 'titik awal'}`}
           />
         </section>
 
-        <div className="mt-4 grid gap-5 lg:grid-cols-[1.08fr_1fr] lg:items-start">
-          <div className="rounded-panel border border-line bg-subtle/40 p-3.5 shadow-soft sm:p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-              <h2 className="font-sans text-[0.98rem] font-bold text-navy">Linimasa hari</h2>
+        <div className="mt-3 grid gap-3 lg:grid-cols-[1.06fr_1fr] xl:h-[calc(100dvh-205px)] xl:min-h-[600px] xl:max-h-[760px] xl:grid-cols-[1.06fr_1.12fr_0.92fr] xl:items-stretch">
+          {/* PANEL 1: Linimasa Hari */}
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-panel border border-line bg-paper/90 shadow-soft">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle/75 px-3.5 py-2.5">
+              <h2 className="font-sans text-[0.94rem] font-bold text-navy">Linimasa hari</h2>
               {stopsWithDestination.length > 1 ? (
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter destinasi linimasa">
+                <div className="flex flex-wrap gap-1" role="group" aria-label="Filter destinasi linimasa">
                   <button
                     type="button"
                     onClick={() => setActiveStopFilter('all')}
-                    className={`rounded-pill border px-2.5 py-0.5 text-[0.72rem] font-semibold transition-colors ${
+                    className={`rounded-pill border px-2.5 py-0.5 text-[0.7rem] font-semibold transition-colors ${
                       effectiveFilter === 'all'
                         ? 'border-ocean bg-ice text-ocean'
                         : 'border-line bg-paper text-muted hover:border-ocean hover:text-navy'
@@ -395,7 +413,7 @@ export default function ItineraryPage() {
                         setActiveStopFilter(stop.id)
                         setSelectedStopId(stop.id)
                       }}
-                      className={`rounded-pill border px-2.5 py-0.5 text-[0.72rem] font-semibold transition-colors ${
+                      className={`rounded-pill border px-2.5 py-0.5 text-[0.7rem] font-semibold transition-colors ${
                         effectiveFilter === stop.id
                           ? 'border-ocean bg-ice text-ocean'
                           : 'border-line bg-paper text-muted hover:border-ocean hover:text-navy'
@@ -408,7 +426,7 @@ export default function ItineraryPage() {
               ) : null}
             </div>
 
-            <div className="mt-3 lg:max-h-[650px] lg:overflow-y-auto lg:pr-1.5">
+            <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3 lg:max-h-[600px] xl:max-h-none">
               <ol>
                 {visibleStops.map((stop) => {
                   const stopIndex = stopsWithDestination.findIndex((item) => item.id === stop.id)
@@ -467,7 +485,7 @@ export default function ItineraryPage() {
               </ol>
             </div>
 
-            <details className="mt-2.5 border-t border-line pt-2.5 text-[0.78rem]">
+            <details className="shrink-0 border-t border-line bg-subtle/40 px-3.5 py-2 text-[0.74rem]">
               <summary className="cursor-pointer select-none font-semibold text-ocean hover:underline">
                 Catatan perencanaan &amp; target anggaran ({Number(itinerary.prefs?.budget) > 0 ? formatRupiah(itinerary.prefs.budget) : 'fleksibel'})
               </summary>
@@ -481,7 +499,8 @@ export default function ItineraryPage() {
             </details>
           </div>
 
-          <div className="space-y-4">
+          {/* PANEL 2: Peta Rute & Petunjuk Jalan */}
+          <div className="min-h-0 xl:overflow-y-auto xl:pr-0.5">
             <ItineraryMap
               stops={stopsWithDestination}
               origin={itinerary.prefs?.origin || ''}
@@ -489,50 +508,62 @@ export default function ItineraryPage() {
               selectedStopId={selectedStopId}
               onSelectStop={setSelectedStopId}
             />
+          </div>
 
-            {assistant.error && !itinerary ? null : (
-              <AssistantPanel
-                itinerary={itinerary}
-                assistant={assistant}
-                onChange={(next) => {
-                  const updated = setItinerary(next)
-                  persist(updated, 'Itinerary diperbarui.')
-                }}
-                onNotice={(message) => push(message)}
-              />
-            )}
+          {/* PANEL 3: Asisten AI & Kontrol Rute */}
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-panel border border-line bg-paper/90 shadow-soft lg:col-span-2 xl:col-span-1">
+            <div className="flex shrink-0 items-center justify-between border-b border-line bg-subtle/75 px-3.5 py-2.5">
+              <span className="font-sans text-[0.94rem] font-bold text-navy">Asisten AI &amp; Kontrol Rute</span>
+              <span className="rounded-pill border border-ocean/30 bg-ice px-2 py-0.5 text-[0.66rem] font-semibold text-ocean">
+                Editor Langsung
+              </span>
+            </div>
 
-            <details className="rounded-panel border border-line bg-paper px-3.5 py-2.5 shadow-soft">
-              <summary className="cursor-pointer select-none font-sans text-[0.86rem] font-bold text-navy">
-                Riwayat perubahan ({itinerary.revisions?.length || 0})
-              </summary>
-              {itinerary.revisions?.length ? (
-                <ol className="mt-2.5 max-h-[160px] space-y-2 overflow-y-auto pr-1 text-[0.8rem]">
-                  {[...itinerary.revisions].reverse().map((revision) => (
-                    <li
-                      key={revision.id}
-                      className="rounded-input bg-subtle p-2.5"
-                    >
-                      <p className="font-semibold text-navy">{revision.instruction}</p>
-                      <p className="text-muted">
-                        {new Date(revision.at).toLocaleString('id-ID', {
-                          day: 'numeric',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                        {' · '}
-                        {revision.changes.length} penyesuaian
-                      </p>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="mt-2 text-[0.8rem] leading-relaxed text-muted">
-                  Belum ada perubahan. Setiap permintaan yang Anda terapkan akan tercatat di sini.
-                </p>
+            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+              {assistant.error && !itinerary ? null : (
+                <AssistantPanel
+                  itinerary={itinerary}
+                  assistant={assistant}
+                  onChange={(next) => {
+                    const updated = setItinerary(next)
+                    persist(updated, 'Itinerary diperbarui.')
+                  }}
+                  onNotice={(message) => push(message)}
+                />
               )}
-            </details>
+
+              <details className="rounded-panel border border-line bg-paper px-3 py-2 shadow-hair">
+                <summary className="cursor-pointer select-none font-sans text-[0.82rem] font-bold text-navy">
+                  Riwayat perubahan ({itinerary.revisions?.length || 0})
+                </summary>
+                {itinerary.revisions?.length ? (
+                  <ol className="mt-2 max-h-[140px] space-y-1.5 overflow-y-auto pr-1 text-[0.76rem]">
+                    {[...itinerary.revisions].reverse().map((revision) => (
+                      <li
+                        key={revision.id}
+                        className="rounded-input bg-subtle p-2"
+                      >
+                        <p className="font-semibold text-navy">{revision.instruction}</p>
+                        <p className="text-muted">
+                          {new Date(revision.at).toLocaleString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                          {' · '}
+                          {revision.changes.length} penyesuaian
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="mt-1.5 text-[0.76rem] leading-relaxed text-muted">
+                    Belum ada perubahan. Setiap permintaan yang Anda terapkan akan tercatat di sini.
+                  </p>
+                )}
+              </details>
+            </div>
           </div>
         </div>
       </div>
@@ -579,15 +610,15 @@ function withDestinations(trip) {
 
 function SummaryCell({ icon: Icon, label, value, note }) {
   return (
-    <div className="bg-ice px-3.5 py-2.5 sm:px-4 sm:py-3">
-      <p className="flex items-center gap-1.5 text-[0.7rem] font-bold uppercase tracking-[0.08em] text-body">
+    <div className="rounded-card border border-line bg-paper/90 px-3 py-2.5 shadow-hair">
+      <p className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-[0.08em] text-muted">
         <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ocean" strokeWidth={2} />
         <span className="truncate">{label}</span>
       </p>
-      <p className="mt-1 truncate font-display text-[1.08rem] leading-tight text-navy sm:text-[1.18rem]" title={value}>
+      <p className="mt-1 truncate font-display text-[1.06rem] leading-tight text-navy sm:text-[1.16rem]" title={value}>
         {value}
       </p>
-      <p className="mt-0.5 truncate text-[0.74rem] text-body" title={note}>
+      <p className="mt-0.5 truncate text-[0.72rem] text-body" title={note}>
         {note}
       </p>
     </div>

@@ -184,8 +184,8 @@ function normalizeTimeSlot(rawSlot) {
   const str = clampString(rawSlot, 20).toLowerCase()
   if (['pagi', 'siang', 'sore', 'malam'].includes(str)) return str
   if (str.includes('morning') || str.includes('fajar') || str.includes('subuh')) return 'pagi'
-  if (str.includes('noon') || str.includes('midday')) return 'siang'
   if (str.includes('afternoon')) return 'sore'
+  if (str.includes('noon') || str.includes('midday')) return 'siang'
   if (str.includes('evening') || str.includes('night')) return 'malam'
   return undefined
 }
@@ -279,10 +279,243 @@ export function validateItinerary(value, allowed = catalogIds) {
   return plan
 }
 
-export function applyProposal(base, proposal) {
+function collectTripAllowedIds(trip) {
+  const allowed = new Set(catalogIds)
+  for (const stop of trip?.stops || []) {
+    if (typeof stop?.destinationId === 'string' && stop.destinationId.trim().startsWith('custom-')) {
+      allowed.add(stop.destinationId.trim())
+    }
+  }
+  for (const act of trip?.ai_plan?.activities || []) {
+    if (typeof act?.destinationId === 'string' && act.destinationId.trim().startsWith('custom-')) {
+      allowed.add(act.destinationId.trim())
+    }
+  }
+  return allowed
+}
+
+function clampInt(value, min, max, fallback) {
+  const num = typeof value === 'number' ? value : Number(String(value ?? '').match(/\d+/)?.[0])
+  if (!Number.isFinite(num)) return fallback
+  return Math.max(min, Math.min(max, Math.round(num)))
+}
+
+export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
+  if (!base || !Array.isArray(base.activities)) return raw
+
+  const totalDays = clampInt(base.totalDays, 1, 30, 1)
+  const summary = clampString(raw.summary ?? raw.message ?? raw.ringkasan, 2000) || 'Usulan penyesuaian itinerary.'
+  const rawChanges = Array.isArray(raw.changes) ? raw.changes : []
+
+  const baseById = new Map()
+  const dayDestMap = new Map()
+  base.activities.forEach((act) => {
+    baseById.set(act.id, act)
+    if (!dayDestMap.has(act.day)) dayDestMap.set(act.day, act.destinationId)
+  })
+  const fallbackDestId = base.activities[0]?.destinationId || 'ubud-sawah'
+
+  const opById = new Map()
+  const adds = []
+  const addSeenIds = new Set()
+
+  const normalizeOptionalActFields = (source) => {
+    const out = {}
+    for (const key of ['title', 'startTime', 'endTime', 'placeQuery', 'transportNote']) {
+      const cleaned = clampString(source?.[key], 200)
+      if (cleaned) out[key] = cleaned
+    }
+    if (source && 'timeSlot' in source) {
+      const slot = normalizeTimeSlot(source.timeSlot)
+      if (slot) out.timeSlot = slot
+    }
+    return out
+  }
+
+  for (const item of rawChanges) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    let rawType = clampString(item.type ?? item.action, 24).toLowerCase()
+    if (rawType === 'edit' || rawType === 'modify') rawType = 'update'
+    else if (rawType === 'delete' || rawType === 'hapus') rawType = 'remove'
+    else if (rawType === 'insert' || rawType === 'create' || rawType === 'tambah') rawType = 'add'
+
+    const reasonFallback = clampString(item.reason ?? item.explanation ?? item.text ?? summary, 2000) || 'Penyesuaian itinerary sesuai permintaan.'
+
+    if (rawType === 'remove') {
+      const id = clampString(item.activityId ?? item.id ?? item.activity?.id, 200)
+      if (!id || !baseById.has(id)) continue
+      opById.set(id, { type: 'remove', activityId: id, reason: reasonFallback })
+      continue
+    }
+
+    if (rawType === 'update') {
+      const id = clampString(item.activityId ?? item.id ?? item.activity?.id, 200)
+      if (!id || !baseById.has(id)) continue
+      const existingBase = baseById.get(id)
+      const patchSource = item.patch && typeof item.patch === 'object' && !Array.isArray(item.patch)
+        ? item.patch
+        : item.activity && typeof item.activity === 'object' && !Array.isArray(item.activity)
+          ? item.activity
+          : item
+      const cleanPatch = normalizeOptionalActFields(patchSource)
+      if (patchSource.day !== undefined && patchSource.day !== null) {
+        const nextDay = clampInt(patchSource.day, 1, totalDays, existingBase.day)
+        cleanPatch.day = nextDay
+        if (dayDestMap.has(nextDay) && dayDestMap.get(nextDay) !== existingBase.destinationId) {
+          cleanPatch.destinationId = dayDestMap.get(nextDay)
+        }
+      }
+      if (patchSource.order !== undefined && patchSource.order !== null) {
+        cleanPatch.order = clampInt(patchSource.order, 1, 20, existingBase.order)
+      }
+      if (patchSource.destinationId !== undefined && patchSource.destinationId !== null) {
+        const candidateDest = clampString(patchSource.destinationId, 200)
+        const targetDay = cleanPatch.day || existingBase.day
+        const blockDest = dayDestMap.get(targetDay)
+        if (blockDest && allowed.has(blockDest)) cleanPatch.destinationId = blockDest
+        else if (allowed.has(candidateDest)) cleanPatch.destinationId = candidateDest
+      }
+      const desc = clampString(patchSource.description ?? patchSource.detail, 2000)
+      if (desc && desc !== existingBase.description) cleanPatch.description = desc
+      if (patchSource.suggestedVisitMinutes !== undefined && patchSource.suggestedVisitMinutes !== null) {
+        cleanPatch.suggestedVisitMinutes = clampInt(patchSource.suggestedVisitMinutes, 5, 720, existingBase.suggestedVisitMinutes || 60)
+      }
+      for (const key of Object.keys(cleanPatch)) {
+        if (cleanPatch[key] === existingBase[key]) delete cleanPatch[key]
+      }
+      if (!Object.keys(cleanPatch).length) continue
+      const prev = opById.get(id)
+      if (prev && prev.type === 'update') {
+        opById.set(id, {
+          type: 'update',
+          activityId: id,
+          reason: prev.reason === reasonFallback ? prev.reason : clampString(`${prev.reason}; ${reasonFallback}`, 2000),
+          patch: { ...prev.patch, ...cleanPatch },
+        })
+      } else {
+        opById.set(id, { type: 'update', activityId: id, reason: reasonFallback, patch: cleanPatch })
+      }
+      continue
+    }
+
+    if (rawType === 'add') {
+      const actRaw = item.activity && typeof item.activity === 'object' && !Array.isArray(item.activity) ? item.activity : item
+      const day = clampInt(actRaw.day, 1, totalDays, 1)
+      const order = clampInt(actRaw.order, 1, 20, 20)
+      const optFields = normalizeOptionalActFields(actRaw)
+      const desc = clampString(actRaw.description ?? actRaw.detail ?? optFields.title, 2000) || 'Kegiatan tambahan yang diusulkan.'
+      const candidateDest = clampString(actRaw.destinationId, 200)
+      const destinationId = dayDestMap.has(day) && allowed.has(dayDestMap.get(day))
+        ? dayDestMap.get(day)
+        : allowed.has(candidateDest)
+          ? candidateDest
+          : fallbackDestId
+      const minutes = clampInt(actRaw.suggestedVisitMinutes ?? actRaw.durationMinutes, 5, 720, 90)
+      const baseIdCandidate = clampString(actRaw.id, 180) || `ai-add-${day}-${adds.length + 1}`
+      let uniqueId = baseIdCandidate
+      let suffix = 2
+      while (baseById.has(uniqueId) || addSeenIds.has(uniqueId)) {
+        uniqueId = `${baseIdCandidate.slice(0, 170)}-${suffix}`
+        suffix += 1
+      }
+      addSeenIds.add(uniqueId)
+      adds.push({
+        type: 'add',
+        activity: {
+          id: uniqueId,
+          day,
+          order,
+          destinationId,
+          ...optFields,
+          description: desc,
+          suggestedVisitMinutes: minutes,
+        },
+        reason: reasonFallback,
+      })
+    }
+  }
+
+  // Simulate post-edit state so days never become empty and order per day stays strictly 1..N
+  const sim = new Map(base.activities.map((act, idx) => [act.id, { ...act, _seq: idx, _wasAdded: false }]))
+  for (const op of opById.values()) {
+    if (op.type === 'remove') sim.delete(op.activityId)
+    else if (sim.has(op.activityId)) sim.set(op.activityId, { ...sim.get(op.activityId), ...op.patch })
+  }
+  adds.forEach((addItem, idx) => {
+    sim.set(addItem.activity.id, { ...addItem.activity, _seq: 1000 + idx, _wasAdded: true })
+  })
+
+  for (let d = 1; d <= totalDays; d += 1) {
+    const dayItems = [...sim.values()].filter((act) => act.day === d)
+    if (dayItems.length === 0) {
+      const removedFromDay = [...opById.values()].find((op) => op.type === 'remove' && baseById.get(op.activityId)?.day === d)
+      if (removedFromDay) {
+        const orig = baseById.get(removedFromDay.activityId)
+        const restorative = {
+          title: 'Waktu santai & istirahat',
+          description: 'Sesi santai dan pemulihan energi agar jadwal lebih ringan sesuai permintaan.',
+          suggestedVisitMinutes: 90,
+          order: 1,
+        }
+        opById.set(orig.id, { type: 'update', activityId: orig.id, reason: removedFromDay.reason, patch: restorative })
+        sim.set(orig.id, { ...orig, ...restorative, _seq: orig.order || 1, _wasAdded: false })
+      } else {
+        const movedFromDay = [...opById.values()].find((op) => op.type === 'update' && baseById.get(op.activityId)?.day === d && op.patch?.day && op.patch.day !== d)
+        if (movedFromDay) {
+          const orig = baseById.get(movedFromDay.activityId)
+          const fixedPatch = { ...movedFromDay.patch }
+          delete fixedPatch.day
+          delete fixedPatch.destinationId
+          if (Object.keys(fixedPatch).length === 0) opById.delete(orig.id)
+          else opById.set(orig.id, { ...movedFromDay, patch: fixedPatch })
+          sim.set(orig.id, { ...orig, ...fixedPatch, day: d, destinationId: orig.destinationId, _seq: orig.order || 1, _wasAdded: false })
+        }
+      }
+    }
+  }
+
+  for (let d = 1; d <= totalDays; d += 1) {
+    const dayItems = [...sim.values()]
+      .filter((act) => act.day === d)
+      .sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || Number(a._wasAdded) - Number(b._wasAdded) || a._seq - b._seq)
+    dayItems.forEach((act, idx) => {
+      const expectedOrder = Math.min(20, idx + 1)
+      if (act._wasAdded) {
+        const targetAdd = adds.find((a) => a.activity.id === act.id)
+        if (targetAdd) targetAdd.activity.order = expectedOrder
+        return
+      }
+      const orig = baseById.get(act.id)
+      const existingOp = opById.get(act.id)
+      if (act.order !== expectedOrder) {
+        if (existingOp && existingOp.type === 'update') {
+          const nextPatch = { ...existingOp.patch, order: expectedOrder }
+          if (orig && nextPatch.order === orig.order) delete nextPatch.order
+          if (Object.keys(nextPatch).length === 0) opById.delete(act.id)
+          else opById.set(act.id, { ...existingOp, patch: nextPatch })
+        } else if (!existingOp && orig && orig.order !== expectedOrder) {
+          opById.set(act.id, {
+            type: 'update',
+            activityId: act.id,
+            reason: 'Menyesuaikan urutan kegiatan pada hari tersebut.',
+            patch: { order: expectedOrder },
+          })
+        }
+      }
+    })
+  }
+
+  return {
+    summary,
+    changes: [...opById.values(), ...adds].slice(0, 40),
+  }
+}
+
+export function applyProposal(base, proposal, allowed = catalogIds) {
   const parsed = modificationsSchema.safeParse(proposal)
   if (!parsed.success) throw new AIError('INVALID_OUTPUT')
-  const original = validateItinerary(base)
+  const original = validateItinerary(base, allowed)
   const activities = new Map(original.activities.map((a) => [a.id, { ...a }]))
   const touched = new Set()
   for (const change of parsed.data.changes) {
@@ -298,12 +531,13 @@ export function applyProposal(base, proposal) {
       else activities.set(id, { ...activities.get(id), ...change.patch })
     }
   }
-  return validateItinerary({ totalDays: original.totalDays, activities: [...activities.values()] })
+  return validateItinerary({ totalDays: original.totalDays, activities: [...activities.values()] }, allowed)
 }
 
 export function tripActivities(trip) {
+  const allowed = collectTripAllowedIds(trip)
   if (trip.ai_plan) {
-    const result = validateItinerary(trip.ai_plan)
+    const result = validateItinerary(trip.ai_plan, allowed)
     if (JSON.stringify(result).length > 40000) throw new AIError('INVALID_INPUT')
     return result
   }
@@ -319,9 +553,18 @@ export function tripActivities(trip) {
         suggestedVisitMinutes: item.suggestedVisitMinutes || 60 })
     }
   }
-  const result = validateItinerary({ totalDays: trip.total_days, activities })
+  const result = validateItinerary({ totalDays: trip.total_days, activities }, allowed)
   if (JSON.stringify(result).length > 40000) throw new AIError('INVALID_INPUT')
   return result
+}
+
+const FEATURE_REPAIR_HINTS = {
+  extractPreferences: 'The previous JSON failed validation. Every preference field must be {"value":...,"status":"known"|"inferred"|"unknown"}. Unknown fields must be {"value":null,"status":"unknown"}.',
+  generateQuestions: 'The previous JSON failed validation. Return {"promptSummary":string,"detectedHighlights":[string],"preferences":{...},"questions":[...]}. Unknown preference fields must be {"value":null,"status":"unknown"}.',
+  modifyItinerary: 'The previous JSON failed validation. Return {"summary":string,"changes":[{"type":"update"|"remove"|"add",...}]}. Preserve existing activityId values, keep sequential per-day order from 1, and never leave any day empty.',
+  recommendDestinations: 'The previous JSON failed validation. Return {"recommendations":[{"destinationId":string,"rank":integer,"explanation":string}]} using catalog IDs only.',
+  generateItinerary: 'The previous JSON failed validation. Return {"totalDays":integer,"activities":[...]} covering every day 1..totalDays using only selected destination IDs.',
+  chat: 'The previous JSON failed validation. Return {"reply":string,"actions":[...]}.',
 }
 
 export function createAIServices(client) {
@@ -352,7 +595,7 @@ export function createAIServices(client) {
         if (attempt === 1) throw new AIError('INVALID_OUTPUT')
         // One repair, without forwarding validation internals or provider errors.
         messages.push({ role: 'assistant', content: raw.slice(0, 24000) },
-          { role: 'user', content: 'The previous JSON failed validation. Return a corrected JSON object matching the original contract and catalog. Every preference field is an object with value and status. Unknown fields must be {"value":null,"status":"unknown"}, not an object containing null members or an empty array. Do not add facts or fields.' })
+          { role: 'user', content: FEATURE_REPAIR_HINTS[feature] || 'The previous JSON failed validation. Return a corrected JSON object matching the original contract and catalog. Do not add facts or fields.' })
       }
     }
   }
@@ -388,11 +631,23 @@ export function createAIServices(client) {
       }, input.options, normalizeRawItineraryOutput)
     },
     modifyItinerary: (input, trip) => {
+      const allowed = collectTripAllowedIds(trip)
       const base = tripActivities(trip)
-      return structured('modifyItinerary', { instruction: input.instruction, itinerary: base }, modificationsSchema, (proposal) => ({
-        ...proposal, tripId: trip.id, baseUpdatedAt: trip.updated_at, base,
-        proposed: applyProposal(base, proposal), requiresConfirmation: true,
-      }), input.options)
+      return structured(
+        'modifyItinerary',
+        { instruction: input.instruction, itinerary: base },
+        modificationsSchema,
+        (proposal) => ({
+          ...proposal,
+          tripId: trip.id,
+          baseUpdatedAt: trip.updated_at,
+          base,
+          proposed: applyProposal(base, proposal, allowed),
+          requiresConfirmation: true,
+        }),
+        input.options,
+        (raw) => normalizeRawModificationsOutput(raw, base, allowed),
+      )
     },
   }
 }

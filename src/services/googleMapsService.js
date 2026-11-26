@@ -1,5 +1,10 @@
 const GOOGLE_SCRIPT_ID = 'nusatrip-google-maps-sdk'
 let sdkPromise = null
+let googleRoutesBlockedUntil = 0
+
+export function resetGoogleRoutesCooldown() {
+  googleRoutesBlockedUntil = 0
+}
 
 export function getGoogleMapsApiKey() {
   try {
@@ -170,6 +175,7 @@ export function decodeGooglePolyline(encoded) {
 export async function fetchGoogleDirectionsLeg(fromPoint, toPoint, travelMode = 'DRIVING') {
   if (!fromPoint || !toPoint || !isGoogleMapsConfigured() || typeof fetch === 'undefined') return null
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return null
+  if (Date.now() < googleRoutesBlockedUntil) return null
 
   const apiKey = getGoogleMapsApiKey()
   const modeKey = ['DRIVING', 'WALKING', 'TRANSIT'].includes(travelMode) ? travelMode : 'DRIVING'
@@ -197,7 +203,12 @@ export async function fetchGoogleDirectionsLeg(fromPoint, toPoint, travelMode = 
       }),
     })
 
-    if (!response.ok) return null
+    if (!response.ok) {
+      if (response.status === 429 || response.status === 403) {
+        googleRoutesBlockedUntil = Date.now() + 10 * 60 * 1000
+      }
+      return null
+    }
     const data = await response.json()
     const route = data?.routes?.[0]
     const leg = route?.legs?.[0]

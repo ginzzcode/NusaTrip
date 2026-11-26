@@ -341,7 +341,7 @@ function buildFallbackContextQuestions(promptText, prefs) {
       subtitle: 'Hanya menampilkan moda yang paling masuk akal untuk rute dan tujuan ceritamu.',
       contextReason: 'Menyesuaikan estimasi perpindahan dan biaya transportasi.',
       inputType: 'single',
-      required: false,
+      required: true,
       options: filteredTransport.map((mode) => ({
         value: mode.id,
         label: mode.label,
@@ -372,7 +372,7 @@ function buildFallbackContextQuestions(promptText, prefs) {
   return questions
 }
 
-const MANDATORY_TARGET_FIELDS = ['destination', 'origin', 'duration', 'budget', 'companions', 'interests']
+const MANDATORY_TARGET_FIELDS = ['destination', 'origin', 'duration', 'budget', 'transport', 'companions', 'interests']
 
 /**
  * Menggabungkan hasil AI `generateQuestions` (jika tersedia) atau fallback lokal

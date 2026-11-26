@@ -5,7 +5,7 @@ import { adaptivePreferences } from '../services/aiPlanningAdapter'
 import { buildPlanningPromptPayload, buildPromptAlignedQuestions } from '../lib/aiPromptTemplates'
 import { destinationById } from '../data/destinations'
 
-const NEVER_INFER_FIELDS = new Set(['destination', 'origin', 'duration', 'budget', 'budgetType', 'dates'])
+const NEVER_INFER_FIELDS = new Set(['destination', 'origin', 'duration', 'budget', 'budgetType', 'dates', 'transport'])
 
 function makeEmptyPrefs(promptText = '', destinationId = '') {
   const base = extractPreferences(promptText)

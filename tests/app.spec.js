@@ -3,7 +3,12 @@ import { expect, test } from '@playwright/test'
 const collectErrors = (page) => {
   const errors = []
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text())
+    if (message.type() !== 'error') return
+    const locUrl = message.location()?.url || ''
+    const isExternalQuota =
+      (locUrl.includes('routes.googleapis.com') || locUrl.includes('router.project-osrm.org')) &&
+      /429/.test(message.text())
+    if (!isExternalQuota) errors.push(message.text())
   })
   page.on('pageerror', (error) => errors.push(error.message))
   return errors
@@ -51,6 +56,7 @@ test('landing page lengkap dan tanpa galat konsol', async ({ page }) => {
 })
 
 test('alur utama tanpa destinasi: rencana, rekomendasi, itinerary, simpan', async ({ page }) => {
+  test.setTimeout(90000)
   const errors = collectErrors(page)
   await injectAuthSession(page)
   await page.goto('/rencana')
@@ -83,6 +89,8 @@ test('alur utama tanpa destinasi: rencana, rekomendasi, itinerary, simpan', asyn
       await bahariBtn.click()
       await page.getByRole('button', { name: /^Gunung/ }).click()
     }
+    const transportBtn = page.getByRole('button', { name: /Sewa kendaraan|Pesawat/i }).first()
+    if (await transportBtn.isVisible().catch(() => false)) await transportBtn.click()
     await nextBtn.click()
     if (btnText.includes('Susun timeline lengkap')) break
   }
@@ -124,6 +132,8 @@ test('itinerary bisa disunting: urutan diubah dan destinasi dihapus', async ({ p
     const btnText = await nextBtn.innerText()
     const openDest = page.getByRole('button', { name: /Belum menentukan, carikan rekomendasi AI/ })
     if (await openDest.isVisible().catch(() => false)) await openDest.click()
+    const transportBtn = page.getByRole('button', { name: /Sewa kendaraan|Pesawat/i }).first()
+    if (await transportBtn.isVisible().catch(() => false)) await transportBtn.click()
     await nextBtn.click()
     if (btnText.includes('Susun timeline lengkap')) break
   }
@@ -150,6 +160,7 @@ test('itinerary bisa disunting: urutan diubah dan destinasi dihapus', async ({ p
 })
 
 test('input berbeda menghasilkan rekomendasi berbeda', async ({ page }) => {
+  test.setTimeout(90000)
   const run = async (promptText) => {
     await injectAuthSession(page)
     await page.goto('/')
@@ -162,6 +173,8 @@ test('input berbeda menghasilkan rekomendasi berbeda', async ({ page }) => {
       const btnText = await nextBtn.innerText()
       const openDest = page.getByRole('button', { name: /Belum menentukan, carikan rekomendasi AI/ })
       if (await openDest.isVisible().catch(() => false)) await openDest.click()
+      const transportBtn = page.getByRole('button', { name: /Sewa kendaraan|Pesawat|Kapal dan feri|Kereta dan darat/i }).first()
+      if (await transportBtn.isVisible().catch(() => false)) await transportBtn.click()
       if (btnText.includes('Susun timeline lengkap')) {
         await page.getByRole('button', { name: /Atau pilih destinasi manual dulu/ }).click()
         break
@@ -470,6 +483,8 @@ test('adaptive onboarding: bisa memilih jawaban, lanjut hingga review, dan terus
   for (let i = 0; i < 10; i++) {
     const submitCta = page.getByRole('button', { name: 'Susun timeline lengkap' })
     if (await submitCta.isVisible().catch(() => false)) break
+    const transportBtn = page.getByRole('button', { name: /Sewa kendaraan|Pesawat/i }).first()
+    if (await transportBtn.isVisible().catch(() => false)) await transportBtn.click()
     const nextBtn = page.getByRole('button', { name: /Lanjut|Lihat ringkasan/ })
     if (await nextBtn.isVisible().catch(() => false)) {
       await nextBtn.click()
@@ -863,10 +878,16 @@ test('user-alignment: prompt tanpa tujuan/asal menanyakan keduanya, custom kota 
   await page.getByRole('button', { name: 'Total Perjalanan', exact: true }).click()
 
   // Lanjut / selesaikan pertanyaan tersisa hingga Susun timeline lengkap
+  let sawTransportQuestion = false
   for (let i = 0; i < 8; i++) {
     const partnerBtn = page.getByRole('button', { name: /Pasangan/i })
     if (await partnerBtn.isVisible().catch(() => false)) {
       await partnerBtn.click()
+    }
+    const transportBtn = page.getByRole('button', { name: /Kereta dan darat|Sewa kendaraan|Pesawat/i }).first()
+    if (await transportBtn.isVisible().catch(() => false)) {
+      sawTransportQuestion = true
+      await transportBtn.click()
     }
     const finishBtn = page.getByRole('button', { name: 'Susun timeline lengkap' })
     if (await finishBtn.isVisible().catch(() => false)) {
@@ -880,6 +901,7 @@ test('user-alignment: prompt tanpa tujuan/asal menanyakan keduanya, custom kota 
       await page.getByRole('button', { name: 'Lanjut' }).click()
     }
   }
+  expect(sawTransportQuestion).toBe(true)
 
   await expect(page).toHaveURL(/\/itinerary\//, { timeout: 15000 })
   await expect(page.getByRole('heading', { level: 1, name: /Perjalanan ke Bandung/i })).toBeVisible()

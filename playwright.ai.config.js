@@ -5,6 +5,7 @@ export default defineConfig({
   ...config,
   testMatch: ['ai-ui.spec.js', 'ai-planning-ui.spec.js'],
   testIgnore: [],
+  workers: 1,
   use: { ...config.use, baseURL: 'http://localhost:5181' },
   webServer: {
     ...config.webServer,

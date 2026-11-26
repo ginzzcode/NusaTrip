@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  Car,
   Compass,
   Edit2,
   Heart,
@@ -20,7 +21,7 @@ import { InlineError } from '../components/ui/States'
 import { useAdaptivePlanning } from '../hooks/useAdaptivePlanning'
 import { buildAndSaveCompletePlan } from '../services/directPlanService'
 import { tripService } from '../services/tripService'
-import { destinationById, interestOptions } from '../data/destinations'
+import { destinationById, interestOptions, transportModes } from '../data/destinations'
 import { formatRupiah } from '../lib/format'
 
 const STORAGE_ONBOARDING_KEY = 'nusatrip:onboarding-prefs'
@@ -103,6 +104,16 @@ const FALLBACK_REVIEW_QUESTIONS = {
     inputType: 'multi',
     required: true,
     options: interestOptions.map((item) => ({ value: item.id, label: item.label })),
+  },
+  transport: {
+    id: 'review-edit-transport',
+    targetField: 'transport',
+    title: 'Ubah moda transportasi',
+    subtitle: 'Moda transportasi menentukan estimasi rute dan mobilitas antartitik.',
+    contextReason: 'Menyunting transportasi dari ringkasan akhir',
+    inputType: 'single',
+    required: true,
+    options: transportModes.map((mode) => ({ value: mode.id, label: mode.label, description: mode.note })),
   },
 }
 
@@ -197,6 +208,10 @@ export default function AdaptiveOnboardingPage() {
     }
     if (field === 'interests' && !prefs.interests?.value?.length) {
       setStepError('Pilih minimal satu minat wisata yang paling kamu sukai.')
+      return false
+    }
+    if (field === 'transport' && (prefs.transport?.status !== 'known' || !prefs.transport?.value)) {
+      setStepError('Pilih moda transportasi yang ingin digunakan terlebih dahulu.')
       return false
     }
     if (field === 'custom') {
@@ -504,6 +519,16 @@ export default function AdaptiveOnboardingPage() {
                     value={`${prefs.travellers?.value || 1} orang${prefs.travelGroup?.value ? ` (${prefs.travelGroup.value})` : ''}`}
                     onEdit={() => handleEditFromReview('companions')}
                     editLabel="Ubah peserta"
+                  />
+                  <ReviewRow
+                    icon={Car}
+                    label="Moda Transportasi"
+                    value={
+                      transportModes.find((mode) => mode.id === prefs.transport?.value)?.label ||
+                      'Belum dipilih'
+                    }
+                    onEdit={() => handleEditFromReview('transport')}
+                    editLabel="Ubah transportasi"
                   />
 
                   <div className="flex items-center justify-between">

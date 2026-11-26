@@ -68,17 +68,17 @@ export default function DirectionsPanel({
   return (
     <section
       aria-labelledby="judul-petunjuk-jalan"
-      className="mt-4 border-t border-line pt-4"
+      className="mt-3 border-t border-line pt-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="judul-petunjuk-jalan" className="font-sans text-[0.86rem] font-bold text-navy">
+        <h3 id="judul-petunjuk-jalan" className="font-sans text-[0.84rem] font-bold text-navy">
           Petunjuk jalan &amp; segmen rute ({legs.length})
         </h3>
         <button
           type="button"
           onClick={() => setStepsExpanded((prev) => !prev)}
           aria-expanded={stepsExpanded}
-          className="inline-flex min-h-[32px] items-center gap-1 rounded-control border border-line bg-canvas px-2.5 py-1 text-[0.72rem] font-medium text-ocean hover:border-ocean"
+          className="inline-flex min-h-[30px] items-center gap-1 rounded-control border border-line bg-canvas px-2 py-0.5 text-[0.7rem] font-medium text-ocean hover:border-ocean"
         >
           <span>{stepsExpanded ? 'Ringkas' : 'Lihat langkah'}</span>
           {stepsExpanded ? (
@@ -91,7 +91,7 @@ export default function DirectionsPanel({
 
       {/* Tab Segmen Horizontal (tidak menumpuk ke bawah) */}
       {legs.length > 1 ? (
-        <div className="mt-2.5 flex flex-wrap gap-1.5" role="tablist" aria-label="Pilih segmen perjalanan">
+        <div className="mt-2 flex flex-wrap gap-1" role="tablist" aria-label="Pilih segmen perjalanan">
           {legs.map((item, idx) => {
             const active = idx === safeIndex
             return (
@@ -101,16 +101,16 @@ export default function DirectionsPanel({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectLeg?.(idx, true)}
-                className={`pressable inline-flex min-h-[34px] items-center gap-1.5 rounded-control border px-2.5 py-1 text-[0.72rem] transition-colors ${
+                className={`pressable inline-flex min-h-[30px] items-center gap-1 rounded-control border px-2 py-0.5 text-[0.7rem] transition-colors ${
                   active
                     ? 'border-ocean bg-ice font-semibold text-navy'
                     : 'border-line bg-canvas text-body hover:border-ocean/50 hover:text-navy'
                 }`}
               >
-                <span className="inline-flex h-4 w-4 items-center justify-center rounded-pill bg-paper text-[0.65rem] font-bold text-ocean">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded-pill bg-paper text-[0.64rem] font-bold text-ocean">
                   {idx + 1}
                 </span>
-                <span className="max-w-[11rem] truncate">
+                <span className="max-w-[9.5rem] truncate">
                   {item.from.type === 'origin' ? item.from.label : item.from.area || item.from.label} → {item.to.area || item.to.label}
                 </span>
               </button>
@@ -120,7 +120,7 @@ export default function DirectionsPanel({
       ) : null}
 
       {/* Kartu Ringkas Segmen Aktif */}
-      <div className="mt-2.5 rounded-card border border-ocean/45 bg-subtle/45 p-3 text-xs">
+      <div className="mt-2 rounded-card border border-ocean/45 bg-subtle/45 p-2.5 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold text-navy">
@@ -163,7 +163,7 @@ export default function DirectionsPanel({
         {/* Daftar Langkah Gulir Rapi & Terbatas Tingginya */}
         {stepsExpanded ? (
           <ol
-            className="mt-2 max-h-[160px] space-y-1 overflow-y-auto border-t border-line/70 pt-2 pr-1"
+            className="mt-2 max-h-[140px] space-y-1 overflow-y-auto border-t border-line/70 pt-2 pr-1"
             aria-label={`Langkah petunjuk jalan segmen ${safeIndex + 1}`}
           >
             {leg.steps.map((step, sIdx) => {
