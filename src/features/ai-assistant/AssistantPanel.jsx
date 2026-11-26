@@ -3,7 +3,7 @@ import { CornerDownRight, Sparkles } from 'lucide-react'
 import Button from '../../components/ui/Button'
 import Notice from '../../components/ui/Notice'
 import { InlineError } from '../../components/ui/States'
-import { appendStop, quickInstructions, removeStop } from '../../services/aiMock'
+import { appendCustomStop, appendStop, quickInstructions, removeStop } from '../../services/aiMock'
 import { ai } from '../../services/ai'
 import { tripService } from '../../services/tripService'
 import { reviewAIProposal } from '../../services/aiItineraryAdapter'
@@ -83,23 +83,24 @@ export function useAssistant(itinerary, setItinerary, onSaved) {
 export default function AssistantPanel({ itinerary, onChange, assistant, onNotice }) {
   const [instruction, setInstruction] = useState('')
   const [addId, setAddId] = useState('')
+  const [customCity, setCustomCity] = useState('')
 
   const available = destinationList.filter(
     (destination) => !itinerary.stops.some((stop) => stop.destinationId === destination.id),
   )
 
   return (
-    <div className="space-y-5">
-      <section className="rounded-panel border border-line bg-paper p-5 shadow-soft">
-        <h2 className="flex items-center gap-2 font-sans text-[0.95rem] font-bold text-navy">
-          <Sparkles aria-hidden="true" className="h-4 w-4 text-ocean" strokeWidth={2} />
-          Ubah dengan bahasa sehari-hari
-        </h2>
-        <p className="mt-2 text-[0.84rem] leading-relaxed text-muted">
-          Tulis permintaan seperti kepada perencana perjalanan. Perubahan selalu ditinjau dulu.
-        </p>
+    <div className="space-y-3">
+      <section className="rounded-panel border border-line bg-paper p-3.5 shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 font-sans text-[0.9rem] font-bold text-navy">
+            <Sparkles aria-hidden="true" className="h-4 w-4 text-ocean" strokeWidth={2} />
+            Ubah dengan bahasa sehari-hari
+          </h2>
+          <span className="text-[0.72rem] text-muted">Ditinjau dulu sebelum diterapkan</span>
+        </div>
 
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
           {quickInstructions.map((item) => (
             <button
               key={item.id}
@@ -109,7 +110,7 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
                 assistant.ask(item.prompt)
               }}
               disabled={assistant.busy}
-              className="pressable min-h-[44px] rounded-btn border border-line bg-paper px-3 text-left text-[0.8rem] font-semibold text-body hover:border-ocean hover:bg-ice hover:text-navy disabled:opacity-60"
+              className="pressable min-h-[36px] rounded-btn border border-line bg-paper px-2.5 py-1 text-left text-[0.76rem] font-semibold text-body hover:border-ocean hover:bg-ice hover:text-navy disabled:opacity-60"
             >
               {item.label}
             </button>
@@ -117,50 +118,62 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
         </div>
 
         <form
-          className="mt-4"
+          className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end"
           onSubmit={(event) => {
             event.preventDefault()
             assistant.ask(instruction)
           }}
         >
-          <label htmlFor="instruksi" className="sr-only">
-            Permintaan perubahan
-          </label>
-          <textarea
-            id="instruksi"
-            rows={3}
-            value={instruction}
-            onChange={(event) => setInstruction(event.target.value)}
-            placeholder="Contoh: buat dua hari terakhir lebih santai dan tambah satu sesi kuliner"
-            className="field resize-y"
-          />
-          <Button type="submit" variant="amber" className="mt-3 w-full" disabled={assistant.busy}>
+          <div className="flex-1">
+            <label htmlFor="instruksi" className="sr-only">
+              Permintaan perubahan
+            </label>
+            <textarea
+              id="instruksi"
+              rows={2}
+              value={instruction}
+              onChange={(event) => setInstruction(event.target.value)}
+              placeholder="Contoh: buat dua hari terakhir lebih santai dan tambah satu sesi kuliner"
+              className="field min-h-[60px] resize-y py-1.5 text-[0.82rem]"
+            />
+          </div>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            className="shrink-0 sm:min-h-[42px]"
+            disabled={assistant.busy}
+          >
             {assistant.busy ? 'Menghitung usulan...' : 'Usulkan perubahan'}
           </Button>
         </form>
 
         {assistant.error ? (
-          <div className="mt-3">
+          <div className="mt-2.5">
             <InlineError>{assistant.error}</InlineError>
           </div>
         ) : null}
 
-        {assistant.empty ? <p role="status" className="mt-3 text-sm text-body">Tidak ada perubahan aman yang diusulkan. Perjelas kegiatan yang ingin diubah lalu kirim lagi.</p> : null}
+        {assistant.empty ? (
+          <p role="status" className="mt-2.5 text-xs text-body">
+            Tidak ada perubahan aman yang diusulkan. Perjelas kegiatan yang ingin diubah lalu kirim lagi.
+          </p>
+        ) : null}
 
         {assistant.pending ? (
           <div
-            className="mt-5 animate-menu-in rounded-card border border-sky bg-ice p-4"
+            className="mt-3 animate-menu-in rounded-card border border-sky bg-ice p-3"
             role="status"
           >
-            <p className="text-[0.82rem] font-bold uppercase tracking-[0.08em] text-ocean">
+            <p className="text-[0.76rem] font-bold uppercase tracking-[0.08em] text-ocean">
               Usulan perubahan
             </p>
-            <ul className="mt-3 space-y-2 text-[0.86rem] text-navy">
+            <ul className="mt-2 space-y-1.5 text-[0.82rem] text-navy">
               {assistant.pending.changes.map((change, index) => (
                 <li key={index} className="flex gap-2">
                   <CornerDownRight
                     aria-hidden="true"
-                    className="mt-1 h-3.5 w-3.5 shrink-0 text-ocean"
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ocean"
                     strokeWidth={2}
                   />
                   <span>
@@ -169,8 +182,8 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
                 </li>
               ))}
             </ul>
-            <div className="mt-4 flex gap-3">
-              <Button variant="amber" size="sm" onClick={assistant.apply} disabled={assistant.busy} className="flex-1">
+            <div className="mt-3 flex gap-2">
+              <Button variant="primary" size="sm" onClick={assistant.apply} disabled={assistant.busy} className="flex-1">
                 Terapkan
               </Button>
               <Button variant="outline" size="sm" onClick={assistant.discard} disabled={assistant.busy} className="flex-1">
@@ -180,104 +193,134 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
           </div>
         ) : null}
 
-        <div className="mt-5 border-t border-line pt-4">
-          <Notice>Usulan AI memerlukan sesi Supabase yang aktif. Tinjau setiap perubahan sebelum menerapkan. Estimasi biaya dan waktu tempuh tetap bersifat perencanaan hingga pemesanan dilakukan.</Notice>
+        <div className="mt-3 border-t border-line pt-2.5">
+          <Notice>Usulan AI memerlukan sesi Supabase yang aktif. Tinjau sebelum menerapkan. Estimasi biaya dan waktu tempuh tetap bersifat perencanaan hingga pemesanan.</Notice>
         </div>
       </section>
 
-      <section className="rounded-panel border border-line bg-paper p-5 shadow-soft">
-        <h2 className="font-sans text-[0.95rem] font-bold text-navy">Tambah destinasi ke rute</h2>
-        <p className="mt-2 text-[0.84rem] leading-relaxed text-muted">
-          Waktu tempuh dihitung dari destinasi terakhir di rute Anda.
-        </p>
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-          <label htmlFor="tambah-destinasi" className="sr-only">
-            Pilih destinasi
-          </label>
-          <select
-            id="tambah-destinasi"
-            value={addId}
-            onChange={(event) => setAddId(event.target.value)}
-            className="field flex-1"
-          >
-            <option value="">Pilih destinasi</option>
-            {available.map((destination) => (
-              <option key={destination.id} value={destination.id}>
-                {destination.name}, {destination.province}
-              </option>
-            ))}
-          </select>
-          <Button
-            variant="outline"
-            disabled={!addId}
-            onClick={() => {
-              const next = appendStop(itinerary, addId)
-              onChange(next)
-              setAddId('')
-              onNotice?.('Destinasi ditambahkan ke rute.')
-            }}
-          >
-            Tambahkan
-          </Button>
-        </div>
-        {!available.length ? (
-          <p className="mt-3 text-[0.82rem] text-muted">
-            Semua destinasi di katalog sudah masuk ke rute ini.
+      <div className="grid gap-3 sm:grid-cols-2">
+        <section className="rounded-panel border border-line bg-paper p-3.5 shadow-soft">
+          <h2 className="font-sans text-[0.88rem] font-bold text-navy">Tambah destinasi ke rute</h2>
+          <p className="mt-1 text-[0.76rem] leading-snug text-muted">
+            Waktu tempuh dihitung dari destinasi terakhir di rute.
           </p>
-        ) : null}
-      </section>
-
-      <section className="rounded-panel border border-line bg-paper p-5 shadow-soft">
-        <h2 className="font-sans text-[0.95rem] font-bold text-navy">Sunting urutan</h2>
-        <p className="mt-2 text-[0.84rem] leading-relaxed text-muted">
-          Geser satu destinasi ke atas atau ke bawah. Waktu tempuh dan biaya dihitung ulang otomatis.
-        </p>
-        <ol className="mt-4 space-y-2">
-          {itinerary.stops.map((stop, index) => (
-            <li
-              key={stop.id}
-              className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2 text-[0.86rem]"
+          <div className="mt-2.5 flex flex-col gap-2">
+            <label htmlFor="tambah-destinasi" className="sr-only">
+              Pilih destinasi
+            </label>
+            <select
+              id="tambah-destinasi"
+              value={addId}
+              onChange={(event) => setAddId(event.target.value)}
+              className="field min-h-[38px] w-full py-1 text-xs"
             >
-              <span className="text-navy">
-                <span className="font-display text-ocean">{index + 1}. </span>
-                {stop.name}
-              </span>
-              <span className="flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => onChange(move(itinerary, index, -1))}
-                  disabled={index === 0}
-                  className="pressable inline-flex h-11 w-11 items-center justify-center rounded-control border border-line bg-paper text-[0.8rem] text-body hover:border-ocean hover:text-ocean disabled:opacity-30"
-                  aria-label={`Naikkan ${stop.name}`}
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChange(move(itinerary, index, 1))}
-                  disabled={index === itinerary.stops.length - 1}
-                  className="pressable inline-flex h-11 w-11 items-center justify-center rounded-control border border-line bg-paper text-[0.8rem] text-body hover:border-ocean hover:text-ocean disabled:opacity-30"
-                  aria-label={`Turunkan ${stop.name}`}
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange(removeStop(itinerary, stop.id))
-                    onNotice?.('Destinasi dihapus dari rute.')
-                  }}
-                  disabled={itinerary.stops.length <= 1}
-                  className="pressable inline-flex h-11 items-center rounded-control border border-line bg-paper px-2 text-[0.76rem] font-semibold text-body hover:border-ocean hover:bg-ice disabled:opacity-30"
-                  aria-label={`Hapus ${stop.name}`}
-                >
-                  Hapus
-                </button>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
+              <option value="">Pilih destinasi</option>
+              {available.map((destination) => (
+                <option key={destination.id} value={destination.id}>
+                  {destination.name}, {destination.province}
+                </option>
+              ))}
+            </select>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!addId}
+              onClick={() => {
+                const next = appendStop(itinerary, addId)
+                onChange(next)
+                setAddId('')
+                onNotice?.('Destinasi ditambahkan ke rute.')
+              }}
+            >
+              Tambahkan
+            </Button>
+          </div>
+          {!available.length ? (
+            <p className="mt-2 text-[0.74rem] text-muted">
+              Semua destinasi katalog sudah masuk ke rute ini.
+            </p>
+          ) : null}
+
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!customCity.trim()) return
+              const next = appendCustomStop(itinerary, customCity)
+              onChange(next)
+              setCustomCity('')
+              onNotice?.(`Destinasi ${customCity.trim()} ditambahkan ke rute.`)
+            }}
+            className="mt-2.5 flex flex-col gap-1.5 border-t border-line/70 pt-2.5"
+          >
+            <label htmlFor="tambah-kota-custom" className="sr-only">
+              Tulis kota tujuan lainnya
+            </label>
+            <input
+              id="tambah-kota-custom"
+              type="text"
+              value={customCity}
+              onChange={(event) => setCustomCity(event.target.value)}
+              placeholder="Kota tujuan lain (mis: Bandung)"
+              className="field min-h-[36px] py-1 text-xs"
+            />
+            <Button type="submit" size="sm" variant="outline" disabled={!customCity.trim()}>
+              Tambah kota
+            </Button>
+          </form>
+        </section>
+
+        <section className="rounded-panel border border-line bg-paper p-3.5 shadow-soft">
+          <h2 className="font-sans text-[0.88rem] font-bold text-navy">Sunting urutan</h2>
+          <p className="mt-1 text-[0.76rem] leading-snug text-muted">
+            Geser posisi destinasi; waktu &amp; biaya dihitung otomatis.
+          </p>
+          <ol className="mt-2.5 max-h-[195px] space-y-1.5 overflow-y-auto pr-1">
+            {itinerary.stops.map((stop, index) => (
+              <li
+                key={stop.id}
+                className="flex items-center justify-between gap-2 border-b border-line/80 pb-1.5 text-[0.8rem]"
+              >
+                <span className="min-w-0 truncate text-navy" title={stop.name}>
+                  <span className="font-display text-ocean">{index + 1}. </span>
+                  {stop.name}
+                </span>
+                <span className="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onChange(move(itinerary, index, -1))}
+                    disabled={index === 0}
+                    className="pressable inline-flex h-9 w-9 items-center justify-center rounded-control border border-line bg-paper text-[0.76rem] text-body hover:border-ocean hover:text-ocean disabled:opacity-30"
+                    aria-label={`Naikkan ${stop.name}`}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChange(move(itinerary, index, 1))}
+                    disabled={index === itinerary.stops.length - 1}
+                    className="pressable inline-flex h-9 w-9 items-center justify-center rounded-control border border-line bg-paper text-[0.76rem] text-body hover:border-ocean hover:text-ocean disabled:opacity-30"
+                    aria-label={`Turunkan ${stop.name}`}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange(removeStop(itinerary, stop.id))
+                      onNotice?.('Destinasi dihapus dari rute.')
+                    }}
+                    disabled={itinerary.stops.length <= 1}
+                    className="pressable inline-flex h-9 items-center rounded-control border border-line bg-paper px-2 text-[0.72rem] font-semibold text-body hover:border-ocean hover:bg-ice disabled:opacity-30"
+                    aria-label={`Hapus ${stop.name}`}
+                  >
+                    Hapus
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
     </div>
   )
 }

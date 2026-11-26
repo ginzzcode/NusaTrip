@@ -1,7 +1,9 @@
 import { assignTimelineSchedule, recalcCosts } from './itineraryMock.js'
 import { estimateLeg } from '../data/routes.js'
 import { destinationById } from '../data/destinations.js'
+import { resolveOriginLocation } from '../data/originCoordinates.js'
 import { addDays, makeId } from '../lib/format.js'
+import { destinationForText, resolveNearestCatalogDestination } from './aiPlanningAdapter.js'
 
 /**
  * Asisten sunting itinerary.
@@ -166,6 +168,77 @@ export function appendStop(itinerary, destinationId) {
     activities: dayActivities,
     lodging: `Penginapan nyaman di sekitar ${destination.area}`,
     cost: Math.round((destination.budgetFrom / 3) * stopDays * 0.86),
+    transportCost: Math.round((leg.hours || 2) * 85000 * travellers),
+  })
+  next.totalDays = next.stops.reduce((sum, stop) => sum + (stop.endDay - stop.startDay + 1), 0)
+  next.endDate = addDays(next.startDate, next.totalDays - 1)
+  next.costs = recalcCosts(next)
+  next.updatedAt = new Date().toISOString()
+  return next
+}
+
+/** Tambah destinasi bebas (di luar daftar katalog) ke rute itinerary. */
+export function appendCustomStop(itinerary, cityName) {
+  const cleanName = String(cityName || '').trim()
+  if (!cleanName) return itinerary
+  const matchedCatalog = destinationForText(cleanName)
+  if (matchedCatalog && cleanName.toLowerCase() === matchedCatalog.name.toLowerCase()) {
+    return appendStop(itinerary, matchedCatalog.id)
+  }
+
+  const anchor = matchedCatalog || resolveNearestCatalogDestination(cleanName)
+  const resolved = resolveOriginLocation(cleanName)
+  const previous = itinerary.stops[itinerary.stops.length - 1]
+  const leg = previous ? estimateLeg(previous.destinationId, anchor.id) : { hours: 2.5, mode: 'Darat' }
+  const next = structuredClone(itinerary)
+  const startDay = (previous?.endDay ?? 0) + 1
+  const travellers = Math.max(1, Number(itinerary.prefs?.travellers) || 1)
+  const stopDays = 2
+
+  const activities = []
+  for (let d = 1; d <= stopDays; d += 1) {
+    activities.push(
+      assignTimelineSchedule(
+        {
+          day: d,
+          title: d === 1 ? `Tiba & jelajah pusat kota ${cleanName}` : `Eksplorasi ikon & kawasan populer ${cleanName}`,
+          placeQuery: cleanName,
+          detail: d === 1 ? `Kedatangan di ${cleanName}, orientasi rute penginapan dan eksplorasi awal.` : `Menyusuri sudut kota dan destinasi populer di sekitar ${cleanName}.`,
+        },
+        0,
+        { ...anchor, name: cleanName, area: cleanName, province: resolved?.province || 'Indonesia' },
+      ),
+      assignTimelineSchedule(
+        {
+          day: d,
+          title: `Kuliner lokal & santai sore di ${cleanName}`,
+          placeQuery: cleanName,
+          detail: `Menikmati cita rasa hidangan khas setempat dan suasana sore di ${cleanName}.`,
+        },
+        1,
+        { ...anchor, name: cleanName, area: cleanName, province: resolved?.province || 'Indonesia' },
+      ),
+    )
+  }
+
+  next.stops.push({
+    id: `custom-${next.stops.length}-${Date.now().toString(36)}`,
+    destinationId: anchor.id,
+    name: cleanName,
+    province: resolved?.province || 'Indonesia',
+    area: cleanName,
+    photo: anchor.photo,
+    alt: cleanName,
+    isCustomDestination: true,
+    customCoordinates: resolved ? { lat: resolved.lat, lng: resolved.lng } : null,
+    landmass: resolved?.landmass,
+    startDay,
+    endDay: startDay + stopDays - 1,
+    date: addDays(itinerary.startDate, startDay - 1),
+    travelIn: leg,
+    activities,
+    lodging: `Penginapan pilihan di sekitar ${cleanName}`,
+    cost: Math.round((anchor.budgetFrom / 3) * stopDays * 0.86),
     transportCost: Math.round((leg.hours || 2) * 85000 * travellers),
   })
   next.totalDays = next.stops.reduce((sum, stop) => sum + (stop.endDay - stop.startDay + 1), 0)

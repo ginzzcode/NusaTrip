@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { destinationById } from '../../supabase/functions/_shared/catalog.js'
 import { buildItinerary, recalcCosts } from '../../src/services/itineraryMock.js'
 import { applyCustomDestinationToItinerary, generatedItinerary, resolveNearestCatalogDestination } from '../../src/services/aiPlanningAdapter.js'
-import { removeStop } from '../../src/services/aiMock.js'
+import { appendCustomStop, removeStop } from '../../src/services/aiMock.js'
 import { buildGoogleMapsDirectionsUrl, buildGoogleMapsPlaceUrl, stripHtmlToText } from '../../src/services/googleMapsService.js'
 import { buildFallbackMultimodalLeg, computeTripRoutePlan, formatDistanceLabel, formatDurationLabel, translateOsrmStep } from '../../src/services/routingService.js'
 import { getLandmassForDestination, resolveOriginLocation } from '../../src/data/originCoordinates.js'
@@ -121,6 +121,13 @@ test('budget alignment and custom destination routing match exact user wishes', 
   const afterRemove = removeStop(twoStops, twoStops.stops[0].id)
   assert.ok(afterRemove.costs.total < 4000000, 'Hapus destinasi harus menurunkan total biaya sesuai sisa pemberhentian')
   assert.deepEqual(recalcCosts(customPlan).total, 1500000)
+
+  const withAddedCustom = appendCustomStop(customPlan, 'Malang')
+  assert.equal(withAddedCustom.stops.length, 2)
+  assert.equal(withAddedCustom.stops[1].name, 'Malang')
+  assert.equal(withAddedCustom.stops[1].isCustomDestination, true)
+  assert.ok(withAddedCustom.stops[1].customCoordinates?.lat)
+  assert.ok(withAddedCustom.stops[1].activities.length >= 4)
 
   const originalFetch = globalThis.fetch
   globalThis.fetch = async () => ({ ok: false, status: 503 })

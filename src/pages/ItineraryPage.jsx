@@ -1,29 +1,33 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Compass, Download, Users, Wallet } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Compass, Download, SlidersHorizontal, Users, Wallet } from 'lucide-react'
 import Button from '../components/ui/Button'
 import Notice from '../components/ui/Notice'
-import Photo from '../components/ui/Photo'
 import { EmptyState, ErrorState } from '../components/ui/States'
 import { Spinner } from '../components/ui/Skeleton'
 import { useToast } from '../components/ui/Toast'
 import TimelineStop from '../components/itinerary/TimelineStop'
 import ItineraryMap from '../components/itinerary/ItineraryMap'
 import AssistantPanel, { useAssistant } from '../features/ai-assistant/AssistantPanel'
-import { assignTimelineSchedule, recalcCosts } from '../services/itineraryMock'
+import { assignTimelineSchedule, calibrateCostsToUserBudget, recalcCosts } from '../services/itineraryMock'
 import { removeStop } from '../services/aiMock'
 import { tripService } from '../services/tripService'
-import { destinationById } from '../data/destinations'
+import { destinationById, transportModes } from '../data/destinations'
+import { estimateLeg } from '../data/routes'
 import { NOTICE } from '../lib/config'
-import { formatDate, formatDays, formatRupiah } from '../lib/format'
+import { addDays, formatDate, formatDays, formatRupiah } from '../lib/format'
 
 export default function ItineraryPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { push } = useToast()
+  const editFormId = useId()
   const [state, setState] = useState({ status: 'loading', itinerary: null, error: '' })
   const [savedAt, setSavedAt] = useState(null)
   const [selectedStopId, setSelectedStopId] = useState('')
+  const [activeStopFilter, setActiveStopFilter] = useState('all')
+  const [editingPlan, setEditingPlan] = useState(false)
+  const [planDraft, setPlanDraft] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -105,143 +109,379 @@ export default function ItineraryPage() {
     destination: resolveStopDestination(stop),
   }))
 
+  const hasFilterMatch =
+    activeStopFilter !== 'all' && stopsWithDestination.some((stop) => stop.id === activeStopFilter)
+  const effectiveFilter = hasFilterMatch ? activeStopFilter : 'all'
+  const visibleStops =
+    effectiveFilter === 'all'
+      ? stopsWithDestination
+      : stopsWithDestination.filter((stop) => stop.id === effectiveFilter)
+
   return (
-    <div className="amber-glow-container min-h-[calc(100dvh-65px)] py-10 lg:py-14">
+    <div className="amber-glow-container min-h-[calc(100dvh-65px)] py-5 lg:py-6">
       {/* Ambient Radial Glow Layers */}
       <div className="amber-radial-1 opacity-60" aria-hidden="true" />
       <div className="amber-radial-2 opacity-50" aria-hidden="true" />
 
       <div className="shell relative z-10">
-        <Link
-          to="/perjalanan"
-          className="link-subtle inline-flex min-h-[44px] items-center gap-2 text-[0.84rem] font-semibold text-body hover:text-ocean"
-        >
-          <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-          Semua perjalanan
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link
+            to="/perjalanan"
+            className="link-subtle inline-flex min-h-[36px] items-center gap-2 text-[0.82rem] font-semibold text-body hover:text-ocean"
+          >
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+            Semua perjalanan
+          </Link>
+          {savedAt ? (
+            <p className="text-[0.76rem] text-muted">
+              Tersimpan {savedAt.toLocaleTimeString('id-ID')}
+            </p>
+          ) : null}
+        </div>
 
-        <header className="mt-4 grid gap-8 border-b border-line pb-8 lg:grid-cols-[1.5fr_1fr] lg:items-end">
+        <header className="mt-2 grid gap-4 border-b border-line pb-4 lg:grid-cols-[1.4fr_1fr] lg:items-end">
           <div>
-            <p className="eyebrow">Timeline Rencana Lengkap</p>
-            <h1 className="mt-3 font-display text-[2rem] leading-[1.08] tracking-[-0.025em] text-navy sm:text-[2.7rem]">
+            <p className="eyebrow">Dashboard Rencana Lengkap</p>
+            <h1 className="mt-1.5 font-display text-[1.6rem] leading-[1.08] tracking-[-0.025em] text-navy sm:text-[2.15rem]">
               {itinerary.title}
             </h1>
-            <p className="mt-3 max-w-2xl text-[0.95rem] leading-relaxed text-body">
+            <p className="mt-1.5 max-w-2xl text-[0.85rem] leading-snug text-body">
               {formatDate(itinerary.startDate)} sampai {formatDate(itinerary.endDate)} ·{' '}
               {formatDays(itinerary.totalDays)} · berangkat dari {itinerary.prefs.origin || 'titik awal'}
             </p>
             {itinerary.prefs?.promptText ? (
-              <p className="mt-3 max-w-2xl rounded-input border border-line bg-ice px-3.5 py-2 text-xs italic text-navy">
+              <p className="mt-2 max-w-2xl rounded-input border border-line bg-ice px-3 py-1.5 text-xs italic text-navy">
                 Disusun sesuai rencanamu: &ldquo;{itinerary.prefs.promptText}&rdquo;
               </p>
             ) : null}
           </div>
 
-          <div className="flex flex-wrap gap-3 lg:justify-end">
+          <div className="flex flex-wrap gap-2 lg:justify-end">
             <Button
               variant="accent"
+              size="sm"
               onClick={async () => {
                 await persist(itinerary, 'Itinerary disimpan.')
               }}
             >
               Simpan perubahan
             </Button>
-            <Button variant="outline" to="/rekomendasi">
-              <Compass aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPlanDraft({
+                  title: itinerary.title || '',
+                  origin: itinerary.prefs?.origin || '',
+                  startDate: itinerary.startDate || new Date().toISOString().slice(0, 10),
+                  travellers: Number(itinerary.prefs?.travellers) || 1,
+                  budget: Number(itinerary.prefs?.budget) || 0,
+                  transport: itinerary.prefs?.transport || 'pesawat',
+                })
+                setEditingPlan((prev) => !prev)
+              }}
+            >
+              <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+              Sunting detail rencana
+            </Button>
+            <Button variant="outline" size="sm" to="/rekomendasi">
+              <Compass aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
               Ganti destinasi
             </Button>
-            <Button variant="outline" onClick={() => window.print()}>
-              <Download aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+            <Button variant="outline" size="sm" onClick={() => window.print()}>
+              <Download aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
               Cetak atau simpan PDF
             </Button>
           </div>
         </header>
 
-        {savedAt ? (
-          <p className="mt-3 text-[0.8rem] text-muted">
-            Terakhir disimpan {savedAt.toLocaleTimeString('id-ID')} di peramban ini.
-          </p>
+        {editingPlan && planDraft ? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              const nextTravellers = Math.max(1, Math.min(50, Number(planDraft.travellers) || 1))
+              const nextBudget = Math.max(0, Number(String(planDraft.budget).replace(/\D/g, '')) || 0)
+              const nextStart = planDraft.startDate || itinerary.startDate
+              const nextOrigin = planDraft.origin.trim()
+              const nextTransport = planDraft.transport || 'pesawat'
+              const next = structuredClone(itinerary)
+              next.title = planDraft.title.trim() || itinerary.title
+              next.startDate = nextStart
+              next.endDate = addDays(nextStart, Math.max(1, next.totalDays) - 1)
+              next.prefs = {
+                ...next.prefs,
+                origin: nextOrigin,
+                travellers: nextTravellers,
+                budget: nextBudget,
+                transport: nextTransport,
+              }
+              next.stops = next.stops.map((stop, idx) => ({
+                ...stop,
+                date: addDays(nextStart, (stop.startDay || 1) - 1),
+                travelIn:
+                  idx === 0
+                    ? { ...stop.travelIn, mode: `Dari ${nextOrigin || 'titik awal'}, ${nextTransport}` }
+                    : stop.travelIn,
+              }))
+              const calibrated = nextBudget > 0 ? calibrateCostsToUserBudget(next) : next
+              const updated = setItinerary(calibrated)
+              setEditingPlan(false)
+              persist(updated, 'Detail rencana perjalanan diperbarui.')
+            }}
+            className="mt-6 rounded-panel border border-ocean/45 bg-paper p-5 shadow-soft sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-sans text-[0.95rem] font-bold text-navy">Ubah parameter perjalanan</h2>
+              <button
+                type="button"
+                onClick={() => setEditingPlan(false)}
+                className="text-xs text-muted hover:text-navy"
+              >
+                Tutup
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="sm:col-span-2 lg:col-span-2">
+                <label htmlFor={`${editFormId}-title`} className="mb-1 block text-xs text-muted">
+                  Judul rencana
+                </label>
+                <input
+                  id={`${editFormId}-title`}
+                  type="text"
+                  required
+                  value={planDraft.title}
+                  onChange={(e) => setPlanDraft((d) => ({ ...d, title: e.target.value }))}
+                  className="field min-h-[40px] py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor={`${editFormId}-origin`} className="mb-1 block text-xs text-muted">
+                  Kota keberangkatan
+                </label>
+                <input
+                  id={`${editFormId}-origin`}
+                  type="text"
+                  value={planDraft.origin}
+                  onChange={(e) => setPlanDraft((d) => ({ ...d, origin: e.target.value }))}
+                  placeholder="Contoh: Surabaya"
+                  className="field min-h-[40px] py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor={`${editFormId}-start`} className="mb-1 block text-xs text-muted">
+                  Tanggal berangkat
+                </label>
+                <input
+                  id={`${editFormId}-start`}
+                  type="date"
+                  value={planDraft.startDate}
+                  onChange={(e) => setPlanDraft((d) => ({ ...d, startDate: e.target.value }))}
+                  className="field min-h-[40px] py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor={`${editFormId}-travellers`} className="mb-1 block text-xs text-muted">
+                  Jumlah peserta
+                </label>
+                <input
+                  id={`${editFormId}-travellers`}
+                  type="number"
+                  min="1"
+                  max="50"
+                  value={planDraft.travellers}
+                  onChange={(e) => setPlanDraft((d) => ({ ...d, travellers: e.target.value }))}
+                  className="field min-h-[40px] py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor={`${editFormId}-budget`} className="mb-1 block text-xs text-muted">
+                  Target anggaran total (Rp)
+                </label>
+                <input
+                  id={`${editFormId}-budget`}
+                  type="text"
+                  inputMode="numeric"
+                  value={planDraft.budget || ''}
+                  onChange={(e) => setPlanDraft((d) => ({ ...d, budget: e.target.value.replace(/\D/g, '') }))}
+                  placeholder="Contoh: 3000000"
+                  className="field min-h-[40px] py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor={`${editFormId}-transport`} className="mb-1 block text-xs text-muted">
+                  Transportasi utama
+                </label>
+                <select
+                  id={`${editFormId}-transport`}
+                  value={planDraft.transport}
+                  onChange={(e) => setPlanDraft((d) => ({ ...d, transport: e.target.value }))}
+                  className="field min-h-[40px] py-1.5 text-sm"
+                >
+                  {transportModes.map((mode) => (
+                    <option key={mode.id} value={mode.id}>
+                      {mode.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button type="submit" variant="outline">
+                Terapkan detail rencana
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setEditingPlan(false)}>
+                Batal
+              </Button>
+            </div>
+          </form>
         ) : null}
 
-        <div className="mt-8 grid gap-10 lg:grid-cols-[1.55fr_1fr] lg:gap-14">
-          <div>
-            <section className="grid gap-px overflow-hidden rounded-panel border border-line bg-line sm:grid-cols-3">
-              <SummaryCell
-                icon={Wallet}
-                label="Total perkiraan"
-                value={formatRupiah(itinerary.costs.total)}
-                note={`${formatRupiah(itinerary.costs.perPerson)} per orang`}
-              />
-              <SummaryCell
-                icon={Users}
-                label="Peserta"
-                value={`${itinerary.prefs.travellers} orang`}
-                note={
-                  Number(itinerary.prefs?.budget) > 0
-                    ? `Target anggaran ${formatRupiah(itinerary.prefs.budget)}`
-                    : 'Anggaran fleksibel'
-                }
-              />
-              <SummaryCell
-                icon={CalendarDays}
-                label="Durasi"
-                value={`${itinerary.totalDays} hari`}
-                note={`${itinerary.stops.length} destinasi`}
-              />
-            </section>
+        <section
+          aria-label="Ringkasan anggaran dan perjalanan"
+          className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-line bg-line lg:grid-cols-4"
+        >
+          <SummaryCell
+            icon={Wallet}
+            label="Total perkiraan"
+            value={formatRupiah(itinerary.costs.total)}
+            note={`${formatRupiah(itinerary.costs.perPerson)} / orang`}
+          />
+          <SummaryCell
+            icon={Compass}
+            label="Rincian biaya"
+            value={`Transport ${formatRupiah(itinerary.costs.transport)}`}
+            note={`Inap & kegiatan ${formatRupiah(itinerary.costs.stayAndActivities)}`}
+          />
+          <SummaryCell
+            icon={Users}
+            label="Peserta & target"
+            value={`${itinerary.prefs.travellers} orang`}
+            note={
+              Number(itinerary.prefs?.budget) > 0
+                ? `Target ${formatRupiah(itinerary.prefs.budget)}`
+                : 'Anggaran fleksibel'
+            }
+          />
+          <SummaryCell
+            icon={CalendarDays}
+            label="Durasi rute"
+            value={`${itinerary.totalDays} hari`}
+            note={`${itinerary.stops.length} destinasi · ${itinerary.prefs.origin || 'Titik awal'}`}
+          />
+        </section>
 
-            <h2 className="mt-10 font-sans text-[1.05rem] font-bold text-navy">Linimasa hari</h2>
-            <ol className="mt-5">
-              {stopsWithDestination.map((stop, index) => (
-                <TimelineStop
-                  key={stop.id}
-                  stop={stop}
-                  index={index}
-                  total={itinerary.stops.length}
-                  isLast={index === itinerary.stops.length - 1}
-                  editable
-                  isSelected={selectedStopId === stop.id}
-                  onSelectOnMap={(stopId) => {
-                    setSelectedStopId(stopId)
-                    document.getElementById('judul-peta')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }}
-                  onRemove={(stopId) => {
-                    const next = setItinerary(removeStop(itinerary, stopId))
-                    persist(next, 'Destinasi dihapus dari rute.')
-                  }}
-                  onToggle={(stopId) => {
-                    const target = itinerary.stops.findIndex((item) => item.id === stopId)
-                    const nextIndex = (target + 1) % itinerary.stops.length
-                    const next = structuredClone(itinerary)
-                    const [item] = next.stops.splice(target, 1)
-                    next.stops.splice(nextIndex, 0, item)
-                    setItinerary(next)
-                    persist(next, 'Urutan destinasi diperbarui.')
-                  }}
-                />
-              ))}
-            </ol>
-
-            <h2 className="mt-6 font-sans text-[1.05rem] font-bold text-navy">Rincian biaya</h2>
-            <dl className="mt-4 divide-y divide-line overflow-hidden rounded-panel border border-line bg-paper">
-              <CostRow label="Transportasi dan perpindahan antartitik" value={itinerary.costs.transport} />
-              <CostRow label="Penginapan dan kegiatan" value={itinerary.costs.stayAndActivities} />
-              <CostRow label="Total untuk seluruh peserta" value={itinerary.costs.total} strong />
-              <CostRow label="Rata-rata per orang" value={itinerary.costs.perPerson} />
-              {Number(itinerary.prefs?.budget) > 0 ? (
-                <CostRow label="Target anggaran yang Anda tentukan" value={itinerary.prefs.budget} />
+        <div className="mt-4 grid gap-5 lg:grid-cols-[1.08fr_1fr] lg:items-start">
+          <div className="rounded-panel border border-line bg-subtle/40 p-3.5 shadow-soft sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+              <h2 className="font-sans text-[0.98rem] font-bold text-navy">Linimasa hari</h2>
+              {stopsWithDestination.length > 1 ? (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter destinasi linimasa">
+                  <button
+                    type="button"
+                    onClick={() => setActiveStopFilter('all')}
+                    className={`rounded-pill border px-2.5 py-0.5 text-[0.72rem] font-semibold transition-colors ${
+                      effectiveFilter === 'all'
+                        ? 'border-ocean bg-ice text-ocean'
+                        : 'border-line bg-paper text-muted hover:border-ocean hover:text-navy'
+                    }`}
+                  >
+                    Semua ({stopsWithDestination.length})
+                  </button>
+                  {stopsWithDestination.map((stop, idx) => (
+                    <button
+                      key={stop.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveStopFilter(stop.id)
+                        setSelectedStopId(stop.id)
+                      }}
+                      className={`rounded-pill border px-2.5 py-0.5 text-[0.72rem] font-semibold transition-colors ${
+                        effectiveFilter === stop.id
+                          ? 'border-ocean bg-ice text-ocean'
+                          : 'border-line bg-paper text-muted hover:border-ocean hover:text-navy'
+                      }`}
+                    >
+                      {idx + 1}. {stop.name}
+                    </button>
+                  ))}
+                </div>
               ) : null}
-            </dl>
-            <div className="mt-4">
-              <Notice>
-                {Number(itinerary.prefs?.budget) > 0
-                  ? `Alokasi rencana diselaraskan dengan target anggaran ${formatRupiah(itinerary.prefs.budget)}. ${NOTICE.budget}`
-                  : `${NOTICE.budget} Rincian ini belum termasuk tiket antarpulau yang dipesan terpisah.`}
-              </Notice>
             </div>
+
+            <div className="mt-3 lg:max-h-[650px] lg:overflow-y-auto lg:pr-1.5">
+              <ol>
+                {visibleStops.map((stop) => {
+                  const stopIndex = stopsWithDestination.findIndex((item) => item.id === stop.id)
+                  return (
+                    <TimelineStop
+                      key={stop.id}
+                      stop={stop}
+                      index={stopIndex}
+                      total={itinerary.stops.length}
+                      isLast={stopIndex === stopsWithDestination.length - 1}
+                      editable
+                      isSelected={selectedStopId === stop.id}
+                      onSelectOnMap={(stopId) => {
+                        setSelectedStopId(stopId)
+                        document.getElementById('judul-peta')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+                      }}
+                      onUpdateStop={(stopId, patch, toastMessage) => {
+                        const next = structuredClone(itinerary)
+                        next.stops = next.stops.map((s) => (s.id === stopId ? { ...s, ...patch } : s))
+                        const updated = setItinerary(next)
+                        persist(updated, toastMessage || 'Rencana harian diperbarui.')
+                      }}
+                      onRemove={(stopId) => {
+                        const next = setItinerary(removeStop(itinerary, stopId))
+                        persist(next, 'Destinasi dihapus dari rute.')
+                      }}
+                      onToggle={(stopId) => {
+                        const target = itinerary.stops.findIndex((item) => item.id === stopId)
+                        const nextIndex = (target + 1) % itinerary.stops.length
+                        const next = structuredClone(itinerary)
+                        const [moved] = next.stops.splice(target, 1)
+                        next.stops.splice(nextIndex, 0, moved)
+                        let cursor = 0
+                        next.stops = next.stops.map((s, idx) => {
+                          const len = Math.max(1, (s.endDay || 1) - (s.startDay || 1) + 1)
+                          const startDay = cursor + 1
+                          cursor += len
+                          const prev = idx > 0 ? next.stops[idx - 1] : null
+                          const travelIn = prev
+                            ? estimateLeg(prev.destinationId, s.destinationId)
+                            : { hours: 2.5, mode: `Dari ${next.prefs?.origin || 'titik awal'}, ${next.prefs?.transport || 'pesawat'}` }
+                          return {
+                            ...s,
+                            startDay,
+                            endDay: cursor,
+                            date: next.startDate ? addDays(next.startDate, startDay - 1) : s.date,
+                            travelIn,
+                          }
+                        })
+                        const updated = setItinerary(next)
+                        persist(updated, 'Urutan destinasi diperbarui.')
+                      }}
+                    />
+                  )
+                })}
+              </ol>
+            </div>
+
+            <details className="mt-2.5 border-t border-line pt-2.5 text-[0.78rem]">
+              <summary className="cursor-pointer select-none font-semibold text-ocean hover:underline">
+                Catatan perencanaan &amp; target anggaran ({Number(itinerary.prefs?.budget) > 0 ? formatRupiah(itinerary.prefs.budget) : 'fleksibel'})
+              </summary>
+              <div className="mt-2">
+                <Notice>
+                  {Number(itinerary.prefs?.budget) > 0
+                    ? `Alokasi rencana diselaraskan dengan target anggaran ${formatRupiah(itinerary.prefs.budget)}. ${NOTICE.budget}`
+                    : `${NOTICE.budget} Rincian ini belum termasuk tiket antarpulau yang dipesan terpisah.`}
+                </Notice>
+              </div>
+            </details>
           </div>
 
-          <div className="space-y-6">
+          <div className="space-y-4">
             <ItineraryMap
               stops={stopsWithDestination}
               origin={itinerary.prefs?.origin || ''}
@@ -262,14 +502,16 @@ export default function ItineraryPage() {
               />
             )}
 
-            <section className="rounded-panel border border-line bg-paper p-5 shadow-soft">
-              <h2 className="font-sans text-[0.95rem] font-bold text-navy">Riwayat perubahan</h2>
+            <details className="rounded-panel border border-line bg-paper px-3.5 py-2.5 shadow-soft">
+              <summary className="cursor-pointer select-none font-sans text-[0.86rem] font-bold text-navy">
+                Riwayat perubahan ({itinerary.revisions?.length || 0})
+              </summary>
               {itinerary.revisions?.length ? (
-                <ol className="mt-3 space-y-3 text-[0.84rem]">
+                <ol className="mt-2.5 max-h-[160px] space-y-2 overflow-y-auto pr-1 text-[0.8rem]">
                   {[...itinerary.revisions].reverse().map((revision) => (
                     <li
                       key={revision.id}
-                      className="rounded-input bg-subtle p-3"
+                      className="rounded-input bg-subtle p-2.5"
                     >
                       <p className="font-semibold text-navy">{revision.instruction}</p>
                       <p className="text-muted">
@@ -286,20 +528,11 @@ export default function ItineraryPage() {
                   ))}
                 </ol>
               ) : (
-                <p className="mt-2 text-[0.84rem] leading-relaxed text-muted">
+                <p className="mt-2 text-[0.8rem] leading-relaxed text-muted">
                   Belum ada perubahan. Setiap permintaan yang Anda terapkan akan tercatat di sini.
                 </p>
               )}
-            </section>
-
-            <Photo
-              src={itinerary.stops[0] ? destinationById[itinerary.stops[0].destinationId]?.photo : ''}
-              alt={itinerary.stops[0]?.name || destinationById[itinerary.stops[0]?.destinationId]?.alt || 'Destinasi'}
-              ratio="aspect-[4/3]"
-              sizes="(min-width: 1024px) 360px, 92vw"
-              radius="panel"
-              caption={`Suasana kawasan menuju ${itinerary.stops[0]?.name || 'destinasi utama'}.`}
-            />
+            </details>
           </div>
         </div>
       </div>
@@ -346,24 +579,17 @@ function withDestinations(trip) {
 
 function SummaryCell({ icon: Icon, label, value, note }) {
   return (
-    <div className="bg-ice p-5">
-      <p className="flex items-center gap-2 text-[0.74rem] font-bold uppercase tracking-[0.08em] text-body">
-        <Icon aria-hidden="true" className="h-3.5 w-3.5 text-ocean" strokeWidth={2} />
-        {label}
+    <div className="bg-ice px-3.5 py-2.5 sm:px-4 sm:py-3">
+      <p className="flex items-center gap-1.5 text-[0.7rem] font-bold uppercase tracking-[0.08em] text-body">
+        <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ocean" strokeWidth={2} />
+        <span className="truncate">{label}</span>
       </p>
-      <p className="mt-2 font-display text-[1.35rem] leading-tight text-navy">{value}</p>
-      <p className="mt-0.5 text-[0.8rem] text-body">{note}</p>
-    </div>
-  )
-}
-
-function CostRow({ label, value, strong = false }) {
-  return (
-    <div className={`flex items-baseline justify-between gap-4 px-5 py-3.5 ${strong ? 'bg-ice' : ''}`}>
-      <dt className={`text-[0.88rem] ${strong ? 'font-bold text-navy' : 'text-body'}`}>{label}</dt>
-      <dd className={`text-[0.92rem] ${strong ? 'font-display text-[1.1rem] text-ocean' : 'font-semibold text-navy'}`}>
-        {formatRupiah(value)}
-      </dd>
+      <p className="mt-1 truncate font-display text-[1.08rem] leading-tight text-navy sm:text-[1.18rem]" title={value}>
+        {value}
+      </p>
+      <p className="mt-0.5 truncate text-[0.74rem] text-body" title={note}>
+        {note}
+      </p>
     </div>
   )
 }

@@ -115,48 +115,134 @@ export async function geocodeCityWithGoogle(cityName) {
   }
 }
 
-export async function fetchGoogleDirectionsLeg(fromPoint, toPoint, travelMode = 'DRIVING') {
-  if (!fromPoint || !toPoint || !isGoogleMapsConfigured()) return null
-  try {
-    const maps = await loadGoogleMapsApi()
-    const service = new maps.DirectionsService()
-    const modeKey = ['DRIVING', 'WALKING', 'TRANSIT'].includes(travelMode) ? travelMode : 'DRIVING'
+function parseDurationSeconds(durationStr) {
+  if (typeof durationStr === 'number') return Math.round(durationStr)
+  const match = /^(\d+(?:\.\d+)?)s$/i.exec(String(durationStr || '').trim())
+  return match ? Math.round(Number(match[1])) : 0
+}
 
-    const result = await service.route({
-      origin: { lat: fromPoint.lat, lng: fromPoint.lng },
-      destination: { lat: toPoint.lat, lng: toPoint.lng },
-      travelMode: maps.TravelMode[modeKey],
-      region: 'ID',
+function formatCompactDistance(meters) {
+  if (!Number.isFinite(meters) || meters <= 0) return ''
+  if (meters < 1000) return `${Math.round(meters)} m`
+  const km = meters / 1000
+  return km < 10 ? `${km.toFixed(1).replace('.', ',')} km` : `${Math.round(km).toLocaleString('id-ID')} km`
+}
+
+function formatCompactDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return ''
+  const mins = Math.max(1, Math.round(seconds / 60))
+  const hours = Math.floor(mins / 60)
+  const rem = mins % 60
+  if (hours === 0) return `${rem} mnt`
+  if (rem === 0) return `${hours} jam`
+  return `${hours} jam ${rem} mnt`
+}
+
+export function decodeGooglePolyline(encoded) {
+  if (!encoded || typeof encoded !== 'string') return []
+  const points = []
+  let index = 0
+  let lat = 0
+  let lng = 0
+  while (index < encoded.length) {
+    let shift = 0
+    let result = 0
+    let byte
+    do {
+      byte = encoded.charCodeAt(index++) - 63
+      result |= (byte & 0x1f) << shift
+      shift += 5
+    } while (byte >= 0x20 && index < encoded.length)
+    lat += result & 1 ? ~(result >> 1) : result >> 1
+    shift = 0
+    result = 0
+    do {
+      byte = encoded.charCodeAt(index++) - 63
+      result |= (byte & 0x1f) << shift
+      shift += 5
+    } while (byte >= 0x20 && index < encoded.length)
+    lng += result & 1 ? ~(result >> 1) : result >> 1
+    points.push({ lat: lat / 1e5, lng: lng / 1e5 })
+  }
+  return points
+}
+
+export async function fetchGoogleDirectionsLeg(fromPoint, toPoint, travelMode = 'DRIVING') {
+  if (!fromPoint || !toPoint || !isGoogleMapsConfigured() || typeof fetch === 'undefined') return null
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null
+
+  const apiKey = getGoogleMapsApiKey()
+  const modeKey = ['DRIVING', 'WALKING', 'TRANSIT'].includes(travelMode) ? travelMode : 'DRIVING'
+  const routesTravelMode = modeKey === 'WALKING' ? 'WALK' : modeKey === 'TRANSIT' ? 'TRANSIT' : 'DRIVE'
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 3800)
+
+  try {
+    const response = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask':
+          'routes.description,routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.steps.navigationInstruction,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,routes.legs.steps.startLocation',
+      },
+      body: JSON.stringify({
+        origin: { location: { latLng: { latitude: fromPoint.lat, longitude: fromPoint.lng } } },
+        destination: { location: { latLng: { latitude: toPoint.lat, longitude: toPoint.lng } } },
+        travelMode: routesTravelMode,
+        languageCode: 'id',
+        regionCode: 'ID',
+      }),
     })
 
-    const route = result?.routes?.[0]
+    if (!response.ok) return null
+    const data = await response.json()
+    const route = data?.routes?.[0]
     const leg = route?.legs?.[0]
     if (!route || !leg) return null
 
-    const path = (route.overview_path || []).map((pt) => ({ lat: pt.lat(), lng: pt.lng() }))
-    const steps = (leg.steps || []).map((step, index) => ({
-      id: `gm-step-${index}`,
-      instruction: stripHtmlToText(step.instructions) || `Lanjutkan perjalanan sejauh ${step.distance?.text || ''}`,
-      roadName: '',
-      distanceMeters: step.distance?.value || 0,
-      distanceText: step.distance?.text || '',
-      durationSeconds: step.duration?.value || 0,
-      durationText: step.duration?.text || '',
-      maneuver: step.maneuver || (modeKey === 'WALKING' ? 'walk' : modeKey === 'TRANSIT' ? 'transit' : 'straight'),
-      location: step.start_location ? { lat: step.start_location.lat(), lng: step.start_location.lng() } : null,
-    }))
+    const path = decodeGooglePolyline(route.polyline?.encodedPolyline)
+    const totalSeconds = parseDurationSeconds(route.duration)
+    const steps = (leg.steps || []).map((step, index) => {
+      const dist = Number(step.distanceMeters) || 0
+      const secs = parseDurationSeconds(step.staticDuration)
+      const nav = step.navigationInstruction || {}
+      const startLatLng = step.startLocation?.latLng
+      return {
+        id: `gm-step-${index}`,
+        instruction:
+          stripHtmlToText(nav.instructions) ||
+          `Lanjutkan perjalanan sejauh ${formatCompactDistance(dist) || 'beberapa meter'}`,
+        roadName: '',
+        distanceMeters: dist,
+        distanceText: formatCompactDistance(dist),
+        durationSeconds: secs,
+        durationText: formatCompactDuration(secs),
+        maneuver:
+          nav.maneuver ||
+          (modeKey === 'WALKING' ? 'walk' : modeKey === 'TRANSIT' ? 'transit' : 'straight'),
+        location:
+          startLatLng && Number.isFinite(startLatLng.latitude) && Number.isFinite(startLatLng.longitude)
+            ? { lat: startLatLng.latitude, lng: startLatLng.longitude }
+            : null,
+      }
+    })
 
     return {
       source: 'google-maps',
       travelMode: modeKey,
-      summary: route.summary || 'Rute Google Maps',
-      distanceMeters: leg.distance?.value || 0,
-      durationSeconds: leg.duration?.value || 0,
+      summary: route.description ? `Melalui ${route.description}` : 'Rute Google Maps',
+      distanceMeters: Number(route.distanceMeters) || 0,
+      durationSeconds: totalSeconds,
       path: path.length >= 2 ? path : [fromPoint, toPoint],
       steps,
     }
   } catch {
     return null
+  } finally {
+    clearTimeout(timer)
   }
 }
 

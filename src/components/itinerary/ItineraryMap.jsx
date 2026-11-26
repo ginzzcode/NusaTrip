@@ -394,59 +394,83 @@ export default function ItineraryMap({
 
   return (
     <section
-      className="rounded-panel border border-line bg-paper p-5 shadow-soft sm:p-6"
+      className="rounded-panel border border-line bg-paper p-4 shadow-soft sm:p-5"
       aria-labelledby="judul-peta"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="judul-peta" className="font-sans text-[0.95rem] font-bold text-navy">
             Peta rute
           </h2>
-          <p className="mt-0.5 text-[0.76rem] text-muted">
+          <p className="mt-0.5 text-[0.74rem] text-muted">
             {useGoogleEngine
               ? 'Google Maps API & Petunjuk Jalan Interaktif'
               : 'Peta Jalan Interaktif & Integrasi Google Maps'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-pill border border-ocean/35 bg-ice px-2.5 py-1 text-[0.72rem] font-medium text-ocean">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {routeLoading ? (
+            <span className="rounded-pill border border-line bg-canvas px-2.5 py-1 text-[0.7rem] text-muted">
+              Menghitung rute...
+            </span>
+          ) : routePlan?.totalDistanceMeters ? (
+            <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-canvas px-2.5 py-1 text-[0.7rem] text-navy">
+              <Route aria-hidden="true" className="h-3 w-3 text-ocean" />
+              <strong className="text-ocean">{formatDistanceLabel(routePlan.totalDistanceMeters)}</strong>
+              <span>· {formatDurationLabel(routePlan.totalDurationSeconds)}</span>
+            </span>
+          ) : null}
+          <span className="inline-flex items-center gap-1 rounded-pill border border-ocean/35 bg-ice px-2.5 py-1 text-[0.7rem] font-medium text-ocean">
             <Navigation aria-hidden="true" className="h-3 w-3" strokeWidth={2} />
             {useGoogleEngine ? 'Google Maps API' : 'OSRM + Google Maps'}
           </span>
         </div>
       </div>
 
-      {/* Mode Perjalanan Selector */}
-      <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Mode rute navigasi">
-        {[
-          { id: 'DRIVING', label: 'Mobil / Darat', icon: Car },
-          { id: 'WALKING', label: 'Jalan kaki', icon: Footprints },
-          { id: 'TRANSIT', label: 'Transit / Umum', icon: TrainFront },
-        ].map(({ id, label, icon: Icon }) => {
-          const active = travelMode === id
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTravelMode(id)}
-              aria-pressed={active}
-              className={`pressable inline-flex min-h-[36px] items-center gap-1.5 rounded-control border px-2.5 py-1 text-[0.74rem] font-medium transition-colors ${
-                active
-                  ? 'border-ocean bg-ice text-ocean'
-                  : 'border-line bg-canvas text-body hover:border-ocean/50 hover:text-navy'
-              }`}
-            >
-              <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>{label}</span>
-            </button>
-          )
-        })}
+      {/* Mode Perjalanan & Akses Google Maps Lengkap */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Mode rute navigasi">
+          {[
+            { id: 'DRIVING', label: 'Mobil / Darat', icon: Car },
+            { id: 'WALKING', label: 'Jalan kaki', icon: Footprints },
+            { id: 'TRANSIT', label: 'Transit / Umum', icon: TrainFront },
+          ].map(({ id, label, icon: Icon }) => {
+            const active = travelMode === id
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTravelMode(id)}
+                aria-pressed={active}
+                className={`pressable inline-flex min-h-[34px] items-center gap-1.5 rounded-control border px-2.5 py-1 text-[0.72rem] font-medium transition-colors ${
+                  active
+                    ? 'border-ocean bg-ice text-ocean'
+                    : 'border-line bg-canvas text-body hover:border-ocean/50 hover:text-navy'
+                }`}
+              >
+                <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>{label}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        {routePlan?.fullGoogleMapsUrl ? (
+          <a
+            href={routePlan.fullGoogleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pressable inline-flex min-h-[34px] items-center gap-1.5 rounded-btn border border-ocean/45 bg-ice px-2.5 py-1 text-[0.72rem] font-semibold text-ocean hover:border-ocean"
+          >
+            <span>Buka rute lengkap di Google Maps</span>
+            <ExternalLink aria-hidden="true" className="h-3 w-3" />
+          </a>
+        ) : null}
       </div>
 
-      {/* Viewport Peta + Overlay HUD */}
-      <div className="relative mt-3 h-[340px] w-full overflow-hidden rounded-card border border-line bg-canvas sm:h-[390px]">
-        {/* Lapisan Peta Interaktif */}
+      {/* Viewport Peta + Overlay Ringkas */}
+      <div className="relative mt-2.5 h-[240px] w-full overflow-hidden rounded-card border border-line bg-canvas sm:h-[265px]">
         <div
           ref={mapContainerRef}
           className="h-full w-full"
@@ -454,33 +478,15 @@ export default function ItineraryMap({
           aria-label={`Peta interaktif rute melewati ${stops.map((s) => s.destination?.name || s.name).join(', ')}`}
         />
 
-        {/* Overlay Atas Kiri: Ringkasan Total Rute */}
-        <div className="pointer-events-none absolute left-3 top-3 z-[400] flex max-w-[calc(100%-6.5rem)] flex-col gap-1.5">
-          <div className="pointer-events-auto inline-flex flex-wrap items-center gap-2 rounded-btn border border-line/90 bg-paper/92 px-3 py-1.5 text-[0.73rem] text-navy shadow-soft backdrop-blur-md">
-            <Route aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
-            {routeLoading ? (
-              <span>Menghitung rute...</span>
-            ) : routePlan?.totalDistanceMeters ? (
-              <span>
-                <strong className="text-ocean">{formatDistanceLabel(routePlan.totalDistanceMeters)}</strong>
-                {' · '}
-                {formatDurationLabel(routePlan.totalDurationSeconds)} total rute
-              </span>
-            ) : (
-              <span>{stops.length} titik rencana</span>
-            )}
-          </div>
-        </div>
-
         {/* Overlay Atas Kanan: Kontrol Gaya & Fokus Peta */}
-        <div className="pointer-events-none absolute right-3 top-3 z-[400] flex flex-col gap-1.5">
+        <div className="pointer-events-none absolute right-2.5 top-2.5 z-[400] flex flex-col gap-1.5">
           <div className="pointer-events-auto flex flex-col gap-1.5">
             <button
               type="button"
               onClick={() => setMapStyle((prev) => (prev === 'dark' ? 'street' : 'dark'))}
               aria-label="Ubah tampilan peta"
               title={useGoogleEngine ? 'Beralih Peta / Satelit' : 'Beralih Tema Gelap / Jalan'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-control border border-line bg-paper/92 text-ocean shadow-soft backdrop-blur-md hover:bg-ice"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-line bg-paper/92 text-ocean shadow-soft backdrop-blur-md hover:bg-ice"
             >
               <Layers aria-hidden="true" className="h-4 w-4" />
             </button>
@@ -489,29 +495,29 @@ export default function ItineraryMap({
               onClick={fitRouteBounds}
               aria-label="Pusatkan seluruh rute"
               title="Pusatkan seluruh rute"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-control border border-line bg-paper/92 text-ocean shadow-soft backdrop-blur-md hover:bg-ice"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-line bg-paper/92 text-ocean shadow-soft backdrop-blur-md hover:bg-ice"
             >
               <LocateFixed aria-hidden="true" className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* Overlay Bawah: Kartu Detail Titik & Navigasi Langsung */}
+        {/* Overlay Bawah Ringkas: Detail Titik Terpilih */}
         {activeStop ? (
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-[400]">
+          <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-[400]">
             <article
               aria-label="Overlay detail titik terpilih"
-              className="pointer-events-auto rounded-card border border-ocean/45 bg-canvas/92 p-3.5 shadow-panel backdrop-blur-md"
+              className="pointer-events-auto rounded-card border border-ocean/45 bg-canvas/90 px-3 py-2.5 shadow-panel backdrop-blur-md"
             >
-              <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-wider text-ocean">
+                  <p className="flex items-center gap-1 truncate text-[0.68rem] font-bold uppercase tracking-wider text-ocean">
                     <MapPin aria-hidden="true" className="h-3 w-3 shrink-0" />
                     <span>
                       Titik {activeStopIndex >= 0 ? activeStopIndex + 1 : 1} · {activeStop.area}, {activeStop.province}
                     </span>
                   </p>
-                  <p className="mt-0.5 truncate font-display text-[1.02rem] leading-snug text-ivory">
+                  <p className="truncate font-display text-[0.98rem] leading-snug text-ivory">
                     {activeStop.destination?.name || activeStop.name}
                   </p>
                 </div>
@@ -521,46 +527,28 @@ export default function ItineraryMap({
                     href={activeStopMapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="pressable inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-control border border-ocean/50 bg-paper px-2.5 py-1 text-[0.72rem] font-semibold text-ocean hover:bg-ice"
+                    className="pressable inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-control border border-ocean/50 bg-paper px-2 py-1 text-[0.68rem] font-semibold text-ocean hover:bg-ice"
                   >
-                    <span>Google Maps</span>
-                    <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                    <span>Maps</span>
+                    <ExternalLink aria-hidden="true" className="h-2.5 w-2.5" />
                   </a>
                 ) : null}
               </div>
 
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.72rem] text-body">
-                {activeLeg ? (
-                  <span className="inline-flex items-center gap-1">
-                    <Navigation aria-hidden="true" className="h-3 w-3 text-ocean" />
-                    Dari {activeLeg.from.type === 'origin' ? activeLeg.from.label : activeLeg.from.area}:{' '}
-                    <strong className="text-navy">{formatDistanceLabel(activeLeg.distanceMeters)}</strong> (
-                    {formatDurationLabel(activeLeg.durationSeconds)})
-                  </span>
-                ) : null}
-                {firstActivity ? (
-                  <span className="inline-flex items-center gap-1 text-muted">
-                    <Clock aria-hidden="true" className="h-3 w-3 text-ocean" />
-                    {firstActivity.startTime || '08:00'} · {firstActivity.title}
-                  </span>
-                ) : null}
-              </div>
-
-              {activeLeg ? (
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveLegIndex(activeLeg.index)
-                      directionsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-                    }}
-                    className="pressable inline-flex min-h-[32px] items-center gap-1 rounded-control border border-line bg-paper px-2.5 py-1 text-[0.71rem] font-medium text-navy hover:border-ocean hover:text-ocean"
-                  >
-                    <span>Lihat petunjuk jalan ↓</span>
-                  </button>
-                  {activeStop.destination?.coordinates ? (
-                    <span className="text-[0.68rem] text-muted">
-                      {activeStop.destination.coordinates.lat.toFixed(4)}, {activeStop.destination.coordinates.lng.toFixed(4)}
+              {(activeLeg || firstActivity) ? (
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.68rem] text-body">
+                  {activeLeg ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Navigation aria-hidden="true" className="h-3 w-3 text-ocean" />
+                      Dari {activeLeg.from.type === 'origin' ? activeLeg.from.label : activeLeg.from.area}:{' '}
+                      <strong className="text-navy">{formatDistanceLabel(activeLeg.distanceMeters)}</strong> (
+                      {formatDurationLabel(activeLeg.durationSeconds)})
+                    </span>
+                  ) : null}
+                  {firstActivity ? (
+                    <span className="inline-flex items-center gap-1 truncate text-muted">
+                      <Clock aria-hidden="true" className="h-3 w-3 text-ocean" />
+                      {firstActivity.startTime || '08:00'} · {firstActivity.title}
                     </span>
                   ) : null}
                 </div>
@@ -570,59 +558,52 @@ export default function ItineraryMap({
         ) : null}
       </div>
 
-      {/* Pemilih Titik Bernomor (Terhubung dengan Timeline & Overlay Peta) */}
-      <ol className="mt-4 flex flex-wrap gap-2 text-[0.8rem] text-body">
-        {stops.map((stop, index) => {
-          const isSelected = selectedStopId === stop.id
-          const label = stop.destination?.name ?? stop.name
-          const legIndex = legs.findIndex((leg) => leg.to?.id === stop.id)
-          return (
-            <li key={stop.id}>
-              <button
-                type="button"
-                aria-label={`Pilih ${index + 1}. ${label}`}
-                aria-pressed={isSelected}
-                onClick={() => {
-                  selectStop(stop.id, legIndex >= 0 ? legIndex : null)
-                  if (stop.destination?.coordinates) {
-                    focusCoordinates(stop.destination.coordinates.lat, stop.destination.coordinates.lng, 11)
-                  }
-                }}
-                className={`inline-flex min-h-11 items-center gap-2 rounded-control border px-2.5 py-1 text-left transition-colors ${
-                  isSelected
-                    ? 'border-ocean bg-ice font-bold text-ocean'
-                    : 'border-line bg-paper hover:border-ocean/50 hover:text-ocean'
-                }`}
-              >
-                <span
-                  className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-[0.7rem] font-bold transition-colors ${
-                    isSelected ? 'bg-action text-canvas' : 'bg-ice text-ocean'
+      {/* Pemilih Titik + Kontrol Zoom dalam satu bar terstruktur */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
+        <ol className="flex flex-wrap gap-1.5 text-[0.76rem] text-body">
+          {stops.map((stop, index) => {
+            const isSelected = selectedStopId === stop.id
+            const label = stop.destination?.name ?? stop.name
+            const legIndex = legs.findIndex((leg) => leg.to?.id === stop.id)
+            return (
+              <li key={stop.id}>
+                <button
+                  type="button"
+                  aria-label={`Pilih ${index + 1}. ${label}`}
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    selectStop(stop.id, legIndex >= 0 ? legIndex : null)
+                    if (stop.destination?.coordinates) {
+                      focusCoordinates(stop.destination.coordinates.lat, stop.destination.coordinates.lng, 11)
+                    }
+                  }}
+                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-control border px-2.5 py-1 text-left transition-colors ${
+                    isSelected
+                      ? 'border-ocean bg-ice font-bold text-ocean'
+                      : 'border-line bg-paper hover:border-ocean/50 hover:text-ocean'
                   }`}
                 >
-                  {index + 1}
-                </span>
-                <span className="max-w-[11rem] truncate">{label}</span>
-              </button>
-            </li>
-          )
-        })}
-      </ol>
+                  <span
+                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-pill text-[0.68rem] font-bold transition-colors ${
+                      isSelected ? 'bg-action text-canvas' : 'bg-ice text-ocean'
+                    }`}
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="max-w-[9.5rem] truncate">{label}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
 
-      <p role="status" className="mt-2.5 text-xs text-body">
-        {activeStop
-          ? `Dipilih: ${activeStopIndex >= 0 ? activeStopIndex + 1 : 1}. ${activeStop.destination?.name || activeStop.name}`
-          : 'Pilih nomor untuk menyorot destinasi.'}
-      </p>
-
-      {/* Kontrol Zoom & Tautan Rute Lengkap Google Maps */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-[0.76rem] text-body">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-1.5 text-[0.74rem] text-body">
           <button
             type="button"
             aria-label="Perbesar peta"
             disabled={zoomPercent >= 200}
             onClick={handleZoomIn}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control border border-line bg-paper text-ocean hover:bg-ice disabled:opacity-40"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-line bg-paper text-ocean hover:bg-ice disabled:opacity-40"
           >
             <Plus aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
           </button>
@@ -631,27 +612,21 @@ export default function ItineraryMap({
             aria-label="Perkecil peta"
             disabled={zoomPercent <= 100}
             onClick={handleZoomOut}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control border border-line bg-paper text-ocean hover:bg-ice disabled:opacity-40"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-line bg-paper text-ocean hover:bg-ice disabled:opacity-40"
           >
             <Minus aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
           </button>
-          <span>Zoom {zoomPercent}%</span>
+          <span className="ml-1 whitespace-nowrap">Zoom {zoomPercent}%</span>
         </div>
-
-        {routePlan?.fullGoogleMapsUrl ? (
-          <a
-            href={routePlan.fullGoogleMapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-btn border border-ocean/45 bg-ice px-3 py-1.5 text-xs font-semibold text-ocean hover:border-ocean"
-          >
-            <span>Buka rute lengkap di Google Maps</span>
-            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-          </a>
-        ) : null}
       </div>
 
-      {/* Petunjuk Jalan Lengkap di Web */}
+      <p role="status" className="mt-2 text-xs text-muted">
+        {activeStop
+          ? `Dipilih: ${activeStopIndex >= 0 ? activeStopIndex + 1 : 1}. ${activeStop.destination?.name || activeStop.name}`
+          : 'Pilih nomor untuk menyorot destinasi.'}
+      </p>
+
+      {/* Petunjuk Jalan Rapi dengan Tab Segmen & Scroll Area Terbatas */}
       <div ref={directionsAnchorRef}>
         <DirectionsPanel
           legs={legs}
@@ -686,10 +661,10 @@ export default function ItineraryMap({
       </div>
 
       {!useGoogleEngine ? (
-        <p className="mt-4 rounded-control border border-line/80 bg-subtle/50 px-3 py-2 text-[0.72rem] leading-relaxed text-muted">
-          Peta aktif memakai rute jalan OpenStreetMap/OSRM dan tautan langsung Google Maps. Isi{' '}
+        <p className="mt-3 rounded-control border border-line/80 bg-subtle/50 px-3 py-2 text-[0.7rem] leading-relaxed text-muted">
+          Peta aktif memakai rute jalan OpenStreetMap/OSRM dan tautan Google Maps langsung. Isi{' '}
           <code className="text-ocean">VITE_GOOGLE_MAPS_API_KEY</code> di <code className="text-ocean">.env</code>{' '}
-          untuk mengaktifkan Google Maps JavaScript &amp; Directions API penuh di dalam web.
+          untuk peta interaktif Google Maps JavaScript &amp; Directions API penuh.
         </p>
       ) : null}
     </section>

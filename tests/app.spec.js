@@ -885,6 +885,32 @@ test('user-alignment: prompt tanpa tujuan/asal menanyakan keduanya, custom kota 
   await expect(page.getByRole('heading', { level: 1, name: /Perjalanan ke Bandung/i })).toBeVisible()
   await expect(page.getByText(/berangkat dari Surabaya/i)).toBeVisible()
   await expect(page.getByText('Rp 1.500.000').first()).toBeVisible()
-  await expect(page.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible({ timeout: 10000 })
+
+  // User tetap bisa mengedit aktivitas langsung & tambah aktivitas di jadwal hari
+  await page.locator('ol > li').first().getByRole('button', { name: /^Sunting / }).first().click()
+  await page.getByLabel('Nama aktivitas').fill('Sarapan Kopi Aroma Bandung')
+  await page.getByRole('button', { name: 'Simpan aktivitas' }).click()
+  await expect(page.getByText('Sarapan Kopi Aroma Bandung').first()).toBeVisible()
+
+  await page.getByRole('button', { name: /Tambah aktivitas/i }).first().click()
+  await page.getByLabel(/Nama kegiatan/i).fill('Santai Malam Jalan Braga')
+  await page.getByRole('button', { name: 'Tambahkan ke jadwal' }).click()
+  await expect(page.getByText('Santai Malam Jalan Braga')).toBeVisible()
+
+  // User tetap bisa mengedit detail rencana (asal & budget)
+  await page.getByRole('button', { name: /Sunting detail rencana/i }).click()
+  await page.getByLabel('Kota keberangkatan').fill('Jakarta')
+  await page.getByLabel(/Target anggaran total/i).fill('2000000')
+  await page.getByRole('button', { name: 'Terapkan detail rencana' }).click()
+  await expect(page.getByText(/berangkat dari Jakarta/i)).toBeVisible()
+  await expect(page.getByText('Rp 2.000.000').first()).toBeVisible()
+
+  // Petunjuk jalan memiliki toggle Ringkas / Lihat langkah agar tetap rapi dan tidak kepanjangan ke bawah
+  const toggleSteps = page.getByRole('button', { name: /Ringkas|Lihat langkah/i })
+  await expect(toggleSteps).toBeVisible()
+  await toggleSteps.click()
+  await expect(page.getByRole('button', { name: /Lihat langkah/i })).toBeVisible()
+
   expect(errors).toEqual([])
 })
