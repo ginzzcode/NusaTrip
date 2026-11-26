@@ -178,10 +178,11 @@ function buildFallbackContextQuestions(promptText, prefs) {
       id: 'q-destination',
       targetField: 'destination',
       title: `Sudah ada bayangan destinasi untuk ${topicFragment}?`,
-      subtitle: `Berdasarkan cerita "${promptText.slice(0, 90)}${promptText.length > 90 ? '...' : ''}", pilih destinasi yang cocok atau biar AI pilihkan.`,
+      subtitle: `Berdasarkan cerita "${promptText.slice(0, 90)}${promptText.length > 90 ? '...' : ''}", pilih destinasi, tulis kota tujuanmu, atau biar AI pilihkan.`,
       contextReason: 'Destinasi tujuan belum disebutkan pada prompt awal.',
       inputType: 'single',
       required: true,
+      placeholder: 'Contoh: Bandung, Malang, Dieng, Karimunjawa',
       options: [
         {
           value: 'open',
@@ -371,13 +372,39 @@ function buildFallbackContextQuestions(promptText, prefs) {
   return questions
 }
 
+const MANDATORY_TARGET_FIELDS = ['destination', 'origin', 'duration', 'budget', 'companions', 'interests']
+
 /**
  * Menggabungkan hasil AI `generateQuestions` (jika tersedia) atau fallback lokal
- * menjadi daftar pertanyaan yang 100% selaras dengan prompt user.
+ * menjadi daftar pertanyaan yang 100% selaras dengan prompt user serta memastikan
+ * pertanyaan inti (tujuan, kota asal, durasi, anggaran) tidak pernah terlewat.
  */
 export function buildPromptAlignedQuestions({ promptText = '', prefs = {}, aiResult = null } = {}) {
+  const fallbackQuestions = buildFallbackContextQuestions(promptText, prefs)
   const hasRemoteQuestions = aiResult && Array.isArray(aiResult.questions)
-  const questions = hasRemoteQuestions ? aiResult.questions : buildFallbackContextQuestions(promptText, prefs)
+
+  let questions
+  if (hasRemoteQuestions) {
+    questions = [...aiResult.questions]
+    const coveredFields = new Set(questions.map((q) => q.targetField))
+    const usedIds = new Set(questions.map((q) => q.id))
+    for (const fallbackQ of fallbackQuestions) {
+      if (MANDATORY_TARGET_FIELDS.includes(fallbackQ.targetField) && !coveredFields.has(fallbackQ.targetField)) {
+        let nextId = fallbackQ.id
+        let idx = 2
+        while (usedIds.has(nextId)) {
+          nextId = `${fallbackQ.id}-${idx}`
+          idx += 1
+        }
+        usedIds.add(nextId)
+        coveredFields.add(fallbackQ.targetField)
+        questions.push({ ...fallbackQ, id: nextId })
+      }
+    }
+  } else {
+    questions = fallbackQuestions
+  }
+
   const detectedHighlights =
     aiResult?.detectedHighlights?.length ? aiResult.detectedHighlights : buildHighlights(prefs, promptText)
   const promptSummary = aiResult?.promptSummary || buildPromptSummary(promptText, prefs)

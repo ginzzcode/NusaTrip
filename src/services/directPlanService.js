@@ -1,31 +1,33 @@
 import { ai } from './ai'
 import { destinationById } from '../data/destinations'
+import { resolveOriginLocation } from '../data/originCoordinates'
+import { formatRupiah } from '../lib/format'
 import { scoreDestinations } from './recommendMock'
 import { buildItinerary } from './itineraryMock'
-import { generatedItinerary, planningExtraContext, planningPreferences } from './aiPlanningAdapter'
+import {
+  applyCustomDestinationToItinerary,
+  generatedItinerary,
+  planningExtraContext,
+  planningPreferences,
+  resolveNearestCatalogDestination,
+} from './aiPlanningAdapter'
+import { geocodeCityWithGoogle, isGoogleMapsConfigured } from './googleMapsService'
 import { tripService } from './tripService'
 
 function pickSelectedDestinationIds(prefs, recommendations) {
   const days = Math.max(1, Number(prefs.days) || 3)
   const maxStops = Math.min(3, days)
   const explicit = prefs.destinationId && destinationById[prefs.destinationId] ? prefs.destinationId : ''
-  const rankedIds = recommendations.map((item) => item.destinationId).filter((id) => destinationById[id])
-
   if (explicit) {
-    const primary = destinationById[explicit]
-    const list = [explicit]
-    if (days >= (primary.daysIdeal || 2) + 2) {
-      for (const candidateId of rankedIds) {
-        if (list.length >= maxStops) break
-        const candidate = destinationById[candidateId]
-        if (!list.includes(candidateId) && candidate?.province === primary.province) {
-          list.push(candidateId)
-        }
-      }
-    }
-    return list
+    return [explicit]
   }
 
+  if (prefs.destinationText && prefs.destinationText.trim()) {
+    const anchor = resolveNearestCatalogDestination(prefs.destinationText)
+    if (anchor?.id) return [anchor.id]
+  }
+
+  const rankedIds = recommendations.map((item) => item.destinationId).filter((id) => destinationById[id])
   const unique = []
   for (const id of rankedIds) {
     if (!unique.includes(id)) unique.push(id)
@@ -38,35 +40,72 @@ function pickSelectedDestinationIds(prefs, recommendations) {
     .map((item) => item.destination.id)
 }
 
+function buildDirectPromptContext(prefs) {
+  const base = planningExtraContext(prefs)
+  const destLabel = destinationById[prefs.destinationId]?.name || prefs.destinationText || ''
+  const constraints = [
+    destLabel ? `Tujuan pilihan user: ${destLabel}` : '',
+    prefs.origin ? `Berangkat dari: ${prefs.origin}` : '',
+    prefs.budget > 0 ? `Target anggaran total: ${formatRupiah(prefs.budget)}` : '',
+    prefs.travellers ? `Jumlah peserta: ${prefs.travellers} orang` : '',
+  ].filter(Boolean)
+
+  const directive = constraints.length ? `[KEINGINAN USER] ${constraints.join(' · ')}.` : ''
+  const mergedContext = [directive, base.promptContext].filter(Boolean).join('\n')
+  return {
+    ...base,
+    ...(mergedContext ? { promptContext: mergedContext.slice(0, 2000) } : {}),
+  }
+}
+
 /**
  * Menyusun rencana perjalanan utuh (rekomendasi -> timeline harian berjadwal -> simpan)
  * secara langsung setelah user menyelesaikan pertanyaan perencanaan.
  */
 export async function buildAndSaveCompletePlan(prefs, { signal, onStageChange } = {}) {
+  const parsedBudget = Number(prefs?.budget)
   const safePrefs = {
     ...prefs,
+    origin: String(prefs?.origin || '').trim(),
+    destinationText: String(prefs?.destinationText || '').trim(),
     days: Math.max(1, Number(prefs?.days) || 3),
     travellers: Math.max(1, Number(prefs?.travellers) || 1),
-    budget: Math.max(0, Number(prefs?.budget) || 3000000),
+    budget: Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : 3000000,
     interests: Array.isArray(prefs?.interests) && prefs.interests.length ? prefs.interests : ['alam', 'budaya'],
     transport: prefs?.transport || 'pesawat',
   }
 
+  const hasChosenDestination = Boolean(
+    (safePrefs.destinationId && destinationById[safePrefs.destinationId]) || safePrefs.destinationText,
+  )
+
+  let customLocation = null
+  if (!safePrefs.destinationId && safePrefs.destinationText) {
+    customLocation = resolveOriginLocation(safePrefs.destinationText)
+    if (!customLocation && isGoogleMapsConfigured()) {
+      const geocoded = await geocodeCityWithGoogle(safePrefs.destinationText)
+      if (geocoded) customLocation = { ...geocoded, landmass: 'unknown' }
+    }
+  }
+
   onStageChange?.('recommending')
+  const extraContext = buildDirectPromptContext(safePrefs)
   let recommendations = []
-  try {
-    const aiRecs = await ai.recommendDestinations(
-      { preferences: planningPreferences(safePrefs), ...planningExtraContext(safePrefs) },
-      { signal },
-    )
-    recommendations = Array.isArray(aiRecs?.recommendations) ? aiRecs.recommendations : []
-  } catch (aiErr) {
-    if (aiErr?.code !== 'UNAUTHORIZED') throw aiErr
-    recommendations = scoreDestinations(safePrefs).map((item, idx) => ({
-      destinationId: item.destination.id,
-      rank: idx + 1,
-      explanation: item.reasons?.[0] || 'Sesuai minat perjalanan Anda.',
-    }))
+  if (!hasChosenDestination) {
+    try {
+      const aiRecs = await ai.recommendDestinations(
+        { preferences: planningPreferences(safePrefs), ...extraContext },
+        { signal },
+      )
+      recommendations = Array.isArray(aiRecs?.recommendations) ? aiRecs.recommendations : []
+    } catch (aiErr) {
+      if (aiErr?.code !== 'UNAUTHORIZED') throw aiErr
+      recommendations = scoreDestinations(safePrefs).map((item, idx) => ({
+        destinationId: item.destination.id,
+        rank: idx + 1,
+        explanation: item.reasons?.[0] || 'Sesuai minat perjalanan Anda.',
+      }))
+    }
   }
 
   if (signal?.aborted) throw new Error('Penyusunan timeline dibatalkan.')
@@ -84,7 +123,7 @@ export async function buildAndSaveCompletePlan(prefs, { signal, onStageChange } 
         totalDays: safePrefs.days,
         destinationIds: selectedIds,
         preferences: planningPreferences(safePrefs),
-        ...planningExtraContext(safePrefs),
+        ...extraContext,
       },
       { signal },
     )
@@ -94,9 +133,10 @@ export async function buildAndSaveCompletePlan(prefs, { signal, onStageChange } 
 
   if (signal?.aborted) throw new Error('Penyusunan timeline dibatalkan.')
 
-  const itinerary = plan
+  const rawItinerary = plan
     ? generatedItinerary(plan, safePrefs, selectedIds)
     : buildItinerary({ prefs: safePrefs, selectIds: selectedIds })
+  const itinerary = applyCustomDestinationToItinerary(rawItinerary, safePrefs, customLocation)
 
   onStageChange?.('saving')
   const saved = await tripService.save(itinerary)

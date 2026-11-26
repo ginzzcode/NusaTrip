@@ -8,6 +8,7 @@ import { ai } from '../../services/ai'
 import { tripService } from '../../services/tripService'
 import { reviewAIProposal } from '../../services/aiItineraryAdapter'
 import { recalcCosts } from '../../services/itineraryMock'
+import { addDays } from '../../lib/format'
 import { estimateLeg } from '../../data/routes'
 import { destinationList } from '../../data/destinations'
 
@@ -180,7 +181,7 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
         ) : null}
 
         <div className="mt-5 border-t border-line pt-4">
-          <Notice>Usulan AI memerlukan sesi Supabase dan koneksi penyedia. Tinjau sebelum menerapkan. Harga dan waktu tempuh pada rencana lama tetap estimasi prototipe, bukan hasil verifikasi AI.</Notice>
+          <Notice>Usulan AI memerlukan sesi Supabase yang aktif. Tinjau setiap perubahan sebelum menerapkan. Estimasi biaya dan waktu tempuh tetap bersifat perencanaan hingga pemesanan dilakukan.</Notice>
         </div>
       </section>
 
@@ -300,7 +301,13 @@ function renumber(itinerary) {
     const travelIn = previous
       ? { ...estimateLeg(previous.destinationId, stop.destinationId) }
       : stop.travelIn
-    return { ...stop, startDay, endDay: cursor, travelIn }
+    return {
+      ...stop,
+      startDay,
+      endDay: cursor,
+      date: itinerary.startDate ? addDays(itinerary.startDate, startDay - 1) : stop.date,
+      travelIn,
+    }
   })
   itinerary.costs = recalcCosts(itinerary)
   return itinerary

@@ -261,6 +261,23 @@ export default function AdaptiveOnboardingPage() {
   const handleFinalSubmit = async () => {
     if (buildingTimeline) return
     const standardPrefs = buildStandardPrefs()
+
+    if (prefs.destination?.status !== 'known') {
+      handleEditFromReview('destination')
+      setStepError('Tentukan destinasi tujuan atau pilih carikan rekomendasi AI.')
+      return
+    }
+    if (!standardPrefs.origin) {
+      handleEditFromReview('origin')
+      setStepError('Tentukan kota keberangkatanmu terlebih dahulu.')
+      return
+    }
+    if (!prefs.budget?.value || prefs.budget?.basis === 'unknown') {
+      handleEditFromReview('budget')
+      setStepError('Tentukan nominal anggaran serta basis perhitungannya.')
+      return
+    }
+
     tripService.writeDraft(standardPrefs)
 
     planControllerRef.current?.abort()
@@ -305,9 +322,12 @@ export default function AdaptiveOnboardingPage() {
         : 'idle'
 
   const destinationLabel =
-    prefs.destination?.label ||
-    destinationById[prefs.destination?.value]?.name ||
-    (prefs.destination?.value ? 'Destinasi Terpilih' : 'Terbuka untuk Rekomendasi AI')
+    prefs.destination?.status === 'known'
+      ? destinationById[prefs.destination?.destinationId || prefs.destination?.value]?.name ||
+        prefs.destination?.destinationText ||
+        prefs.destination?.label ||
+        'Terbuka untuk Rekomendasi AI'
+      : 'Belum ditentukan'
 
   const customAnswerItems = Object.values(customAnswerLabels).filter((item) => item?.answer?.trim())
 
@@ -443,7 +463,7 @@ export default function AdaptiveOnboardingPage() {
                   <ReviewRow
                     icon={MapPin}
                     label="Kota Keberangkatan"
-                    value={prefs.origin?.value || 'Jakarta'}
+                    value={prefs.origin?.value?.trim() || 'Belum dipilih'}
                     onEdit={() => handleEditFromReview('origin')}
                     editLabel="Ubah kota keberangkatan"
                   />
@@ -458,12 +478,22 @@ export default function AdaptiveOnboardingPage() {
                     icon={Wallet}
                     label="Estimasi Anggaran"
                     value={
-                      <>
-                        {formatRupiah(prefs.budget?.value || 3000000)}
-                        <span className="ml-1.5 text-xs text-muted">
-                          ({prefs.budget?.basis === 'per_person' ? 'per orang' : 'total perjalanan'})
-                        </span>
-                      </>
+                      prefs.budget?.value ? (
+                        <>
+                          {formatRupiah(prefs.budget.value)}
+                          <span className="ml-1.5 text-xs text-muted">
+                            (
+                            {prefs.budget.basis === 'per_person'
+                              ? `per orang · total ${formatRupiah(buildStandardPrefs().budget)}`
+                              : prefs.budget.basis === 'unknown'
+                                ? 'pilih basis total / per orang'
+                                : 'total perjalanan'}
+                            )
+                          </span>
+                        </>
+                      ) : (
+                        'Belum ditentukan'
+                      )
                     }
                     onEdit={() => handleEditFromReview('budget')}
                     editLabel="Ubah anggaran"

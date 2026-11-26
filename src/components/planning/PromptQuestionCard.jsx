@@ -1,7 +1,9 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { Check, Minus, Plus, Sparkles } from 'lucide-react'
 import { InlineError } from '../ui/States'
 import { travellerOrigins } from '../../data/destinations'
+import { formatRupiah } from '../../lib/format'
+import { destinationForText } from '../../services/aiPlanningAdapter'
 
 export default function PromptQuestionCard({
   question,
@@ -13,13 +15,23 @@ export default function PromptQuestionCard({
   headingLevel = 'h2',
 }) {
   const originInputId = useId()
+  const originHintId = useId()
+  const destInputId = useId()
+  const destHintId = useId()
   const customInputId = useId()
   const budgetInputId = useId()
+  const budgetHintId = useId()
   const daysInputId = useId()
+  const questionErrorId = useId()
+
+  const [destDraft, setDestDraft] = useState(() =>
+    prefs?.destination?.value === 'custom' ? prefs?.destination?.destinationText || '' : '',
+  )
 
   if (!question) return null
 
   const field = question.targetField
+  const hasError = Boolean(error)
 
   const renderControl = () => {
     if (field === 'origin' || question.inputType === 'origin') {
@@ -36,7 +48,7 @@ export default function PromptQuestionCard({
                   key={city}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => onUpdateField('origin', { value: city })}
+                  onClick={() => onUpdateField('origin', { value: city, status: 'known' })}
                   className={`pressable flex items-center justify-between rounded-btn border p-3 text-left transition-all ${
                     active
                       ? 'border-ocean bg-ice text-navy'
@@ -50,16 +62,29 @@ export default function PromptQuestionCard({
             })}
           </div>
           <div>
-            <label htmlFor={originInputId} className="mb-1.5 block text-xs font-medium text-muted">
-              Atau tulis kota keberangkatan lainnya:
+            <label htmlFor={originInputId} className="mb-1 block text-xs font-medium text-navy">
+              Atau tulis kota keberangkatan lainnya <span className="text-muted">(wajib diisi)</span>
             </label>
+            <p id={originHintId} className="mb-1.5 text-[0.75rem] text-muted">
+              Dipakai sebagai titik awal rute dan estimasi perjalanan di peta.
+            </p>
             <input
               id={originInputId}
+              name="origin"
               type="text"
+              required={Boolean(question.required)}
+              aria-invalid={hasError ? 'true' : 'false'}
+              aria-describedby={hasError ? `${originHintId} ${questionErrorId}` : originHintId}
               placeholder={question.placeholder || 'Contoh: Malang, Palembang, Balikpapan'}
               value={prefs.origin?.value || ''}
-              onChange={(event) => onUpdateField('origin', { value: event.target.value })}
-              className={`field ${error ? 'field-error' : ''}`}
+              onChange={(event) => {
+                const raw = event.target.value
+                onUpdateField('origin', {
+                  value: raw,
+                  status: raw.trim() ? 'known' : 'unknown',
+                })
+              }}
+              className={`field ${hasError ? 'field-error' : ''}`}
             />
           </div>
         </div>
@@ -81,18 +106,21 @@ export default function PromptQuestionCard({
       const destOpts = options.filter((opt) => opt.value !== 'open')
 
       return (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {openOpt ? (
             <button
               type="button"
               aria-pressed={prefs.destination?.value === null && prefs.destination?.status === 'known'}
-              onClick={() =>
+              onClick={() => {
+                setDestDraft('')
                 onUpdateField('destination', {
                   value: null,
                   destinationId: null,
+                  destinationText: '',
                   label: openOpt.label,
+                  status: 'known',
                 })
-              }
+              }}
               className={`pressable flex w-full items-center justify-between rounded-card border p-4 text-left transition-all ${
                 prefs.destination?.value === null && prefs.destination?.status === 'known'
                   ? 'border-ocean bg-ice text-navy'
@@ -116,19 +144,25 @@ export default function PromptQuestionCard({
               </p>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {destOpts.map((item) => {
-                  const active = prefs.destination?.value === item.value
+                  const active =
+                    prefs.destination?.value === item.value &&
+                    prefs.destination?.destinationId === item.value &&
+                    !destDraft
                   return (
                     <button
                       key={item.value}
                       type="button"
                       aria-pressed={active}
-                      onClick={() =>
+                      onClick={() => {
+                        setDestDraft('')
                         onUpdateField('destination', {
                           value: item.value,
                           destinationId: item.value,
+                          destinationText: item.label,
                           label: item.label,
+                          status: 'known',
                         })
-                      }
+                      }}
                       className={`pressable flex items-center justify-between gap-2 rounded-btn border p-3.5 text-left transition-all ${
                         active
                           ? 'border-ocean bg-ice text-navy'
@@ -146,6 +180,58 @@ export default function PromptQuestionCard({
               </div>
             </>
           ) : null}
+
+          <div>
+            <label htmlFor={destInputId} className="mb-1 block text-xs font-medium text-navy">
+              Atau tulis kota / destinasi keinginanmu
+            </label>
+            <p id={destHintId} className="mb-1.5 text-[0.75rem] text-muted">
+              Bisa kota mana saja di Indonesia, misalnya Bandung, Malang, Dieng, Karimunjawa, atau Solo.
+            </p>
+            <input
+              id={destInputId}
+              name="customDestination"
+              type="text"
+              aria-invalid={hasError ? 'true' : 'false'}
+              aria-describedby={hasError ? `${destHintId} ${questionErrorId}` : destHintId}
+              placeholder={question.placeholder || 'Contoh: Bandung, Malang, Dieng, Karimunjawa'}
+              value={destDraft}
+              onChange={(event) => {
+                const raw = event.target.value
+                setDestDraft(raw)
+                const trimmed = raw.trim()
+                if (!trimmed) {
+                  onUpdateField('destination', {
+                    value: null,
+                    destinationId: null,
+                    destinationText: '',
+                    label: null,
+                    status: 'unknown',
+                  })
+                  return
+                }
+                const matched = destinationForText(trimmed)
+                if (matched) {
+                  onUpdateField('destination', {
+                    value: matched.id,
+                    destinationId: matched.id,
+                    destinationText: trimmed,
+                    label: trimmed,
+                    status: 'known',
+                  })
+                } else {
+                  onUpdateField('destination', {
+                    value: 'custom',
+                    destinationId: '',
+                    destinationText: trimmed,
+                    label: trimmed,
+                    status: 'known',
+                  })
+                }
+              }}
+              className={`field ${hasError ? 'field-error' : ''}`}
+            />
+          </div>
         </div>
       )
     }
@@ -215,11 +301,19 @@ export default function PromptQuestionCard({
             { value: '15000000', label: '> Rp 10 Juta', description: 'Eksklusif & resort mewah' },
           ]
 
+      const travellersCount = Math.max(1, prefs.travellers?.value || (prefs.travelGroup?.value === 'pasangan' ? 2 : 1))
+      const currentBudgetVal = Number(prefs.budget?.value) || 0
+      const currentBasis = prefs.budget?.basis && prefs.budget.basis !== 'unknown' ? prefs.budget.basis : 'unknown'
+      const previewTotal =
+        currentBudgetVal > 0 && currentBasis !== 'unknown'
+          ? currentBudgetVal * (currentBasis.includes('per_person') ? travellersCount : 1) * (currentBasis.includes('per_day') ? Math.max(1, prefs.duration?.value || 3) : 1)
+          : 0
+
       return (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {options.map((opt) => {
-              const numericVal = Math.max(500000, parseInt(String(opt.value).replace(/\D/g, ''), 10) || 3000000)
+              const numericVal = parseInt(String(opt.value).replace(/\D/g, ''), 10) || 3000000
               const active = prefs.budget?.value === numericVal
               return (
                 <button
@@ -229,7 +323,8 @@ export default function PromptQuestionCard({
                   onClick={() =>
                     onUpdateField('budget', {
                       value: numericVal,
-                      basis: prefs.budget?.basis && prefs.budget.basis !== 'unknown' ? prefs.budget.basis : 'total',
+                      basis: currentBasis !== 'unknown' ? currentBasis : 'total',
+                      status: 'known',
                     })
                   }
                   className={`pressable flex flex-col justify-between rounded-card border p-4 text-left transition-all ${
@@ -250,38 +345,67 @@ export default function PromptQuestionCard({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-card border border-line bg-subtle p-3">
-              <label htmlFor={budgetInputId} className="block text-xs text-body mb-1.5">
-                Nominal anggaran khusus (Rp):
+              <label htmlFor={budgetInputId} className="mb-1 block text-xs font-medium text-navy">
+                Atau tulis nominal anggaran persis (Rp)
               </label>
+              <p id={budgetHintId} className="mb-1.5 text-[0.72rem] text-muted">
+                Ketik angka tanpa titik/huruf, misalnya 1500000 atau 5000000.
+              </p>
               <input
                 id={budgetInputId}
-                type="number"
-                min="500000"
-                step="100000"
-                value={prefs.budget?.value || ''}
-                placeholder="Contoh: 5000000"
+                name="budget"
+                type="text"
+                inputMode="numeric"
+                required={Boolean(question.required)}
+                aria-invalid={hasError ? 'true' : 'false'}
+                aria-describedby={hasError ? `${budgetHintId} ${questionErrorId}` : budgetHintId}
+                value={currentBudgetVal > 0 ? String(currentBudgetVal) : ''}
+                placeholder="Contoh: 2500000"
                 onChange={(event) => {
-                  const val = Number(event.target.value)
-                  if (val > 0) {
+                  const digits = event.target.value.replace(/\D/g, '')
+                  if (!digits) {
                     onUpdateField('budget', {
-                      value: val,
-                      basis: prefs.budget?.basis && prefs.budget.basis !== 'unknown' ? prefs.budget.basis : 'total',
+                      value: null,
+                      status: 'unknown',
                     })
+                    return
                   }
+                  const val = parseInt(digits, 10)
+                  onUpdateField('budget', {
+                    value: val,
+                    basis: currentBasis !== 'unknown' ? currentBasis : travellersCount === 1 ? 'total' : 'unknown',
+                    status: val > 0 ? 'known' : 'unknown',
+                  })
                 }}
-                className="field min-h-[42px] py-2 text-sm"
+                className={`field min-h-[42px] py-2 text-sm ${hasError ? 'field-error' : ''}`}
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-subtle p-3">
-              <span className="text-xs text-body">Hitung anggaran sebagai:</span>
-              <div className="flex gap-1.5">
+            <div className="flex flex-col justify-between gap-2 rounded-card border border-line bg-subtle p-3">
+              <div>
+                <span className="block text-xs font-medium text-navy">Hitung anggaran sebagai:</span>
+                {currentBudgetVal > 0 && currentBasis === 'unknown' ? (
+                  <p className="mt-0.5 text-[0.72rem] font-medium text-ocean">
+                    Pilih apakah nominal {formatRupiah(currentBudgetVal)} untuk total semua atau per orang.
+                  </p>
+                ) : previewTotal > 0 ? (
+                  <p className="mt-0.5 text-[0.72rem] text-muted">
+                    Total biaya rencana: <strong className="text-navy">{formatRupiah(previewTotal)}</strong>
+                  </p>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
-                  aria-pressed={prefs.budget?.basis !== 'per_person'}
-                  onClick={() => onUpdateField('budget', { basis: 'total' })}
-                  className={`min-h-[38px] rounded-pill px-3 py-1 text-xs font-semibold transition-all ${
-                    prefs.budget?.basis !== 'per_person'
+                  aria-pressed={currentBasis === 'total'}
+                  onClick={() =>
+                    onUpdateField('budget', {
+                      basis: 'total',
+                      status: currentBudgetVal > 0 ? 'known' : prefs.budget?.status || 'unknown',
+                    })
+                  }
+                  className={`min-h-[40px] rounded-pill px-3 py-1 text-xs font-semibold transition-all ${
+                    currentBasis === 'total'
                       ? 'border border-ocean bg-ice text-ocean'
                       : 'border border-line bg-paper text-body hover:text-ocean'
                   }`}
@@ -290,10 +414,15 @@ export default function PromptQuestionCard({
                 </button>
                 <button
                   type="button"
-                  aria-pressed={prefs.budget?.basis === 'per_person'}
-                  onClick={() => onUpdateField('budget', { basis: 'per_person' })}
-                  className={`min-h-[38px] rounded-pill px-3 py-1 text-xs font-semibold transition-all ${
-                    prefs.budget?.basis === 'per_person'
+                  aria-pressed={currentBasis === 'per_person'}
+                  onClick={() =>
+                    onUpdateField('budget', {
+                      basis: 'per_person',
+                      status: currentBudgetVal > 0 ? 'known' : prefs.budget?.status || 'unknown',
+                    })
+                  }
+                  className={`min-h-[40px] rounded-pill px-3 py-1 text-xs font-semibold transition-all ${
+                    currentBasis === 'per_person'
                       ? 'border border-ocean bg-ice text-ocean'
                       : 'border border-line bg-paper text-body hover:text-ocean'
                   }`}
@@ -538,7 +667,7 @@ export default function PromptQuestionCard({
       <div>{renderControl()}</div>
 
       {error ? (
-        <div className="pt-1">
+        <div id={questionErrorId} className="pt-1">
           <InlineError>{error}</InlineError>
         </div>
       ) : null}

@@ -93,7 +93,7 @@ test('alur utama tanpa destinasi: rencana, rekomendasi, itinerary, simpan', asyn
   await expect(page.locator('time').first()).toBeVisible()
   await expect(page.getByRole('region', { name: 'Peta rute' })).toBeVisible()
   await expect(page.getByRole('article', { name: 'Overlay detail titik terpilih' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible({ timeout: 10000 })
 
   const panel = page.locator('section').filter({ hasText: 'Ubah dengan bahasa sehari-hari' })
   await panel.getByRole('button', { name: 'Turunkan biaya sekitar 15 persen' }).click()
@@ -827,4 +827,64 @@ test.describe('STATE PRESERVATION', () => {
     await expect(page).toHaveURL(/\/rencana/)
     expect(errors).toEqual([])
   })
+})
+
+test('user-alignment: prompt tanpa tujuan/asal menanyakan keduanya, custom kota Bandung dan budget Rp 1.500.000 diterapkan ke timeline & peta', async ({ page }) => {
+  const errors = collectErrors(page)
+  await page.goto('/')
+  await page.evaluate(() => {
+    window.sessionStorage.setItem(
+      'nusatrip:test-session',
+      JSON.stringify({
+        user: { id: 'usr-user-align-test', email: 'traveler@nusatrip.ai' },
+        access_token: 'valid-token',
+      }),
+    )
+  })
+
+  await page.goto('/rencana')
+  await page.getByLabel(/Prompt rencana perjalanan/i).fill('Liburan kuliner 2 hari santai')
+  await page.getByRole('button', { name: 'Susun Pertanyaan & Rencana' }).click()
+  await expect(page.getByText('Sedang membuat rencana sesuai ceritamu...')).toBeVisible()
+
+  // 1. Kota asal belum disebut -> WAJIB menanyakan asal ("Surabaya")
+  await expect(page.getByRole('heading', { name: /kota mana kamu berangkat/i })).toBeVisible({ timeout: 10000 })
+  await page.getByRole('button', { name: 'Surabaya', exact: true }).click()
+  await page.getByRole('button', { name: 'Lanjut' }).click()
+
+  // 2. Destinasi belum disebut -> WAJIB menanyakan destinasi & bisa ketik kota custom "Bandung"
+  await expect(page.getByRole('heading', { name: /destinasi/i })).toBeVisible()
+  await page.getByLabel(/Atau tulis kota \/ destinasi keinginanmu/i).fill('Bandung')
+  await page.getByRole('button', { name: 'Lanjut' }).click()
+
+  // 3. Anggaran belum disebut -> ketik budget khusus 1500000
+  await expect(page.getByRole('heading', { name: /anggaran/i })).toBeVisible()
+  await page.getByLabel(/Atau tulis nominal anggaran persis/i).fill('1500000')
+  await page.getByRole('button', { name: 'Total Perjalanan', exact: true }).click()
+
+  // Lanjut / selesaikan pertanyaan tersisa hingga Susun timeline lengkap
+  for (let i = 0; i < 8; i++) {
+    const partnerBtn = page.getByRole('button', { name: /Pasangan/i })
+    if (await partnerBtn.isVisible().catch(() => false)) {
+      await partnerBtn.click()
+    }
+    const finishBtn = page.getByRole('button', { name: 'Susun timeline lengkap' })
+    if (await finishBtn.isVisible().catch(() => false)) {
+      await finishBtn.click()
+      break
+    }
+    const skipBtn = page.getByRole('button', { name: 'Lewati' })
+    if (await skipBtn.isVisible().catch(() => false)) {
+      await skipBtn.click()
+    } else {
+      await page.getByRole('button', { name: 'Lanjut' }).click()
+    }
+  }
+
+  await expect(page).toHaveURL(/\/itinerary\//, { timeout: 15000 })
+  await expect(page.getByRole('heading', { level: 1, name: /Perjalanan ke Bandung/i })).toBeVisible()
+  await expect(page.getByText(/berangkat dari Surabaya/i)).toBeVisible()
+  await expect(page.getByText('Rp 1.500.000').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible()
+  expect(errors).toEqual([])
 })

@@ -309,3 +309,117 @@ test('MOCKED planning: direct timeline completion with chronological schedule, m
   await expect(page.getByRole('link', { name: /Buka rute lengkap di Google Maps/ })).toBeVisible()
   expect(errors).toEqual([])
 })
+
+test('MOCKED planning: inferred AI guesses are ignored and missing origin/destination are always asked before budget-matched itinerary', async ({ page }) => {
+  const errors = await setup(page)
+  await page.addInitScript(() => localStorage.removeItem('nusatrip-ai:last-builder'))
+
+  await page.route('**/functions/v1/ai', async (route) => {
+    const payload = route.request().postDataJSON()
+    if (payload.feature === 'generateQuestions') {
+      // Simulate an incomplete AI response that tries to "infer" Jakarta & Bali and omits origin/destination questions!
+      return route.fulfill({
+        json: {
+          ok: true,
+          data: {
+            promptSummary: 'Rencana kuliner santai 2 hari.',
+            detectedHighlights: ['Durasi: 2 hari'],
+            preferences: {
+              ...preferences,
+              destination: { value: 'Bali', status: 'inferred' },
+              origin: { value: 'Jakarta', status: 'inferred' },
+              duration: { value: 2, status: 'known' },
+              budget: { value: 4000000, status: 'known' },
+              budgetType: { value: 'total', status: 'known' },
+              travellers: { value: 2, status: 'known' },
+              companions: { value: 'pasangan', status: 'known' },
+              interests: { value: ['kuliner'], status: 'known' },
+            },
+            questions: [
+              {
+                id: 'q-style-ai',
+                targetField: 'travelStyle',
+                title: 'Ritme perjalanan seperti apa yang diinginkan?',
+                subtitle: 'Sesuaikan kepadatan agenda.',
+                inputType: 'single',
+                required: false,
+                options: [{ value: 'santai', label: 'Santai' }],
+              },
+            ],
+          },
+        },
+      })
+    }
+    expect(payload.feature).toBe('generateItinerary')
+    expect(payload.preferences.origin.value).toBe('Semarang')
+    expect(payload.preferences.destination.value).toBe('Bandung')
+    expect(payload.preferences.budget.value).toBe(4000000)
+    return route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          totalDays: 2,
+          activities: [
+            {
+              id: 'b1',
+              day: 1,
+              order: 1,
+              destinationId: payload.destinationIds[0],
+              title: 'Sarapan Pasar Cihapit Bandung',
+              startTime: '08:00',
+              endTime: '10:30',
+              timeSlot: 'pagi',
+              placeQuery: 'Cihapit, Bandung',
+              transportNote: 'Kendaraan sewa',
+              description: 'Berburu kuliner pagi autentik di Bandung.',
+              suggestedVisitMinutes: 120,
+            },
+            {
+              id: 'b2',
+              day: 2,
+              order: 1,
+              destinationId: payload.destinationIds[0],
+              title: 'Sore Santai Jalan Braga',
+              startTime: '15:00',
+              endTime: '17:30',
+              timeSlot: 'sore',
+              placeQuery: 'Braga, Bandung',
+              transportNote: 'Jalan kaki',
+              description: 'Menyusuri arsitektur klasik dan kopi sore Bandung.',
+              suggestedVisitMinutes: 120,
+            },
+          ],
+        },
+      },
+    })
+  })
+
+  await page.route('**/rest/v1/trips*', async (route) => {
+    if (route.request().method() === 'POST') {
+      const rec = route.request().postDataJSON()
+      return route.fulfill({ json: { id: rec.id } })
+    }
+    await route.fulfill({ json: null })
+  })
+
+  await page.goto('/rencana?prompt=Liburan%20kuliner%202%20hari%20berdua%20budget%204%20juta%20total')
+  // Wait through loading animation
+  await expect(page.getByRole('heading', { name: 'Ritme perjalanan seperti apa yang diinginkan?' })).toBeVisible({ timeout: 10000 })
+  await page.getByRole('button', { name: 'Lanjut' }).click()
+
+  // Injected origin question MUST appear (inferred Jakarta was rejected)
+  await expect(page.getByRole('heading', { name: /kota mana kamu berangkat/i })).toBeVisible()
+  await page.getByRole('button', { name: 'Semarang', exact: true }).click()
+  await page.getByRole('button', { name: 'Lanjut' }).click()
+
+  // Injected destination question MUST appear (inferred Bali was rejected)
+  await expect(page.getByRole('heading', { name: /destinasi/i })).toBeVisible()
+  await page.getByLabel(/Atau tulis kota \/ destinasi keinginanmu/i).fill('Bandung')
+  await page.getByRole('button', { name: 'Susun timeline lengkap' }).click()
+
+  await expect(page).toHaveURL(/\/itinerary\/[0-9a-f-]{36}$/, { timeout: 15000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Perjalanan ke Bandung' })).toBeVisible()
+  await expect(page.getByText('berangkat dari Semarang')).toBeVisible()
+  await expect(page.getByText('Rp 4.000.000').first()).toBeVisible()
+  expect(errors).toEqual([])
+})

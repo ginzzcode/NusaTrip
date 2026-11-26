@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { destinationById } from '../../supabase/functions/_shared/catalog.js'
-import { buildItinerary } from '../../src/services/itineraryMock.js'
-import { generatedItinerary } from '../../src/services/aiPlanningAdapter.js'
+import { buildItinerary, recalcCosts } from '../../src/services/itineraryMock.js'
+import { applyCustomDestinationToItinerary, generatedItinerary, resolveNearestCatalogDestination } from '../../src/services/aiPlanningAdapter.js'
+import { removeStop } from '../../src/services/aiMock.js'
 import { buildGoogleMapsDirectionsUrl, buildGoogleMapsPlaceUrl, stripHtmlToText } from '../../src/services/googleMapsService.js'
 import { buildFallbackMultimodalLeg, computeTripRoutePlan, formatDistanceLabel, formatDurationLabel, translateOsrmStep } from '../../src/services/routingService.js'
 import { getLandmassForDestination, resolveOriginLocation } from '../../src/data/originCoordinates.js'
@@ -85,3 +86,54 @@ test('computeTripRoutePlan aggregates multi-stop distance, duration and Google M
 function ubudCoords() {
   return destinationById['ubud-sawah'].coordinates
 }
+
+test('budget alignment and custom destination routing match exact user wishes', async () => {
+  const bandungPrefs = {
+    origin: 'Jakarta',
+    destinationId: '',
+    destinationText: 'Bandung',
+    days: 2,
+    budget: 1500000,
+    travellers: 2,
+    transport: 'sewa',
+    travelStyle: 'santai',
+    interests: ['kuliner', 'alam'],
+    promptText: 'Liburan kuliner santai 2 hari ke Bandung dari Jakarta berdua budget 1.500.000',
+  }
+
+  const anchor = resolveNearestCatalogDestination('Bandung')
+  assert.ok(anchor?.id)
+
+  const basePlan = buildItinerary({ prefs: bandungPrefs, selectIds: [anchor.id] })
+  const customPlan = applyCustomDestinationToItinerary(basePlan, bandungPrefs)
+
+  assert.equal(customPlan.title, 'Perjalanan ke Bandung')
+  assert.equal(customPlan.stops[0].name, 'Bandung')
+  assert.equal(customPlan.stops[0].isCustomDestination, true)
+  assert.equal(customPlan.costs.total, 1500000, 'Total biaya itinerary harus cocok persis dengan budget user Rp 1.500.000')
+  assert.equal(customPlan.costs.targetBudget, 1500000)
+
+  const twoStops = buildItinerary({
+    prefs: { ...bandungPrefs, destinationId: 'ubud-sawah', destinationText: '', budget: 4000000 },
+    selectIds: ['ubud-sawah', 'borobudur'],
+  })
+  assert.equal(twoStops.costs.total, 4000000)
+  const afterRemove = removeStop(twoStops, twoStops.stops[0].id)
+  assert.ok(afterRemove.costs.total < 4000000, 'Hapus destinasi harus menurunkan total biaya sesuai sisa pemberhentian')
+  assert.deepEqual(recalcCosts(customPlan).total, 1500000)
+
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => ({ ok: false, status: 503 })
+  try {
+    const plan = await computeTripRoutePlan({
+      originName: 'Jakarta',
+      stops: customPlan.stops,
+      travelMode: 'DRIVING',
+    })
+    assert.equal(plan.waypoints[1].label, 'Bandung')
+    assert.ok(plan.totalDistanceMeters > 100000 && plan.totalDistanceMeters < 220000, 'Jarak Jakarta-Bandung realistis (~150km)')
+    assert.equal(plan.legs[0].legType, 'road')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

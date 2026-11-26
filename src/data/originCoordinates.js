@@ -35,6 +35,29 @@ export const ORIGIN_CITY_LOCATIONS = {
   kendari: { name: 'Kendari', lat: -3.9985, lng: 122.5129, landmass: 'sulawesi' },
   kupang: { name: 'Kupang', lat: -10.1772, lng: 123.607, landmass: 'timor' },
   labuan_bajo: { name: 'Labuan Bajo', lat: -8.4964, lng: 119.8877, landmass: 'flores' },
+  balangan: { name: 'Pantai Balangan, Bali', lat: -8.7919, lng: 115.1235, landmass: 'bali' },
+  lembang: { name: 'Lembang, Bandung', lat: -6.8118, lng: 107.6177, landmass: 'jawa', province: 'Jawa Barat' },
+  ciwidey: { name: 'Ciwidey, Bandung', lat: -7.1476, lng: 107.4193, landmass: 'jawa', province: 'Jawa Barat' },
+  puncak: { name: 'Puncak, Bogor', lat: -6.7024, lng: 106.9936, landmass: 'jawa', province: 'Jawa Barat' },
+  garut: { name: 'Garut', lat: -7.2279, lng: 107.9087, landmass: 'jawa', province: 'Jawa Barat' },
+  cirebon: { name: 'Cirebon', lat: -6.732, lng: 108.5523, landmass: 'jawa', province: 'Jawa Barat' },
+  purwokerto: { name: 'Purwokerto', lat: -7.4243, lng: 109.2396, landmass: 'jawa', province: 'Jawa Tengah' },
+  dieng: { name: 'Dataran Tinggi Dieng', lat: -7.2044, lng: 109.9089, landmass: 'jawa', province: 'Jawa Tengah' },
+  karimunjawa: { name: 'Karimunjawa', lat: -5.8475, lng: 110.4339, landmass: 'karimunjawa_island', province: 'Jawa Tengah' },
+  pacitan: { name: 'Pacitan', lat: -8.2067, lng: 111.0919, landmass: 'jawa', province: 'Jawa Timur' },
+  batu: { name: 'Kota Batu', lat: -7.8671, lng: 112.5239, landmass: 'jawa', province: 'Jawa Timur' },
+  bukittinggi: { name: 'Bukittinggi', lat: -0.3056, lng: 100.3692, landmass: 'sumatera', province: 'Sumatera Barat' },
+  sabang: { name: 'Sabang, Weh', lat: 5.8935, lng: 95.3204, landmass: 'sabang_island', province: 'Aceh' },
+  lampung: { name: 'Bandar Lampung', lat: -5.4292, lng: 105.261, landmass: 'sumatera', province: 'Lampung' },
+  bintan: { name: 'Pulau Bintan', lat: 1.0736, lng: 104.4779, landmass: 'bintan_island', province: 'Kepulauan Riau' },
+  derawan: { name: 'Kepulauan Derawan', lat: 2.2845, lng: 118.243, landmass: 'derawan_island', province: 'Kalimantan Timur' },
+  toraja: { name: 'Tana Toraja', lat: -3.0457, lng: 119.8655, landmass: 'sulawesi', province: 'Sulawesi Selatan' },
+  bunaken: { name: 'Bunaken, Manado', lat: 1.615, lng: 124.7568, landmass: 'bunaken_island', province: 'Sulawesi Utara' },
+  ambon: { name: 'Ambon', lat: -3.6954, lng: 128.1814, landmass: 'ambon_island', province: 'Maluku' },
+  banda_neira: { name: 'Banda Neira', lat: -4.5245, lng: 129.8998, landmass: 'banda_island', province: 'Maluku' },
+  ternate: { name: 'Ternate', lat: 0.7893, lng: 127.387, landmass: 'ternate_island', province: 'Maluku Utara' },
+  morotai: { name: 'Pulau Morotai', lat: 2.2756, lng: 128.4317, landmass: 'morotai_island', province: 'Maluku Utara' },
+  wae_rebo: { name: 'Wae Rebo, Flores', lat: -8.7695, lng: 120.2837, landmass: 'flores', province: 'Nusa Tenggara Timur' },
   sorong: { name: 'Sorong', lat: -0.8762, lng: 131.2558, landmass: 'papua' },
   jayapura: { name: 'Jayapura', lat: -2.5916, lng: 140.669, landmass: 'papua' },
 }
@@ -51,6 +74,13 @@ export const PROVINCE_LANDMASS = {
   'Sumatera Utara': 'sumatera',
   'Kepulauan Bangka Belitung': 'bangka',
   'Sulawesi Tenggara': 'wakatobi_island',
+  'Sumatera Barat': 'sumatera',
+  Lampung: 'sumatera',
+  'Kalimantan Timur': 'kalimantan',
+  'Sulawesi Selatan': 'sulawesi',
+  'Sulawesi Utara': 'sulawesi',
+  'DKI Jakarta': 'jawa',
+  Banten: 'jawa',
 }
 
 export function resolveOriginLocation(originName) {
@@ -58,9 +88,15 @@ export function resolveOriginLocation(originName) {
   const normalized = originName.trim().toLowerCase()
   if (!normalized) return null
 
-  for (const [key, entry] of Object.entries(ORIGIN_CITY_LOCATIONS)) {
+  const entries = Object.entries(ORIGIN_CITY_LOCATIONS)
+  for (const [key, entry] of entries) {
+    if (normalized === key.replace(/_/g, ' ')) {
+      return { ...entry, label: originName.trim() }
+    }
+  }
+  for (const [key, entry] of entries) {
     const token = key.replace(/_/g, ' ')
-    if (normalized === token || normalized.includes(token)) {
+    if (normalized.includes(token)) {
       return { ...entry, label: originName.trim() }
     }
   }
@@ -69,6 +105,7 @@ export function resolveOriginLocation(originName) {
 
 export function getLandmassForDestination(destination) {
   if (!destination) return 'other'
+  if (destination.landmass) return destination.landmass
   if (destination.id === 'nusa-penida') return 'nusa_penida_island'
   if (destination.id === 'gili-trawangan') return 'gili_island'
   if (destination.id === 'sumba') return 'sumba_island'

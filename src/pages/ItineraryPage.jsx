@@ -102,7 +102,7 @@ export default function ItineraryPage() {
 
   const stopsWithDestination = itinerary.stops.map((stop) => ({
     ...stop,
-    destination: destinationById[stop.destinationId],
+    destination: resolveStopDestination(stop),
   }))
 
   return (
@@ -176,7 +176,11 @@ export default function ItineraryPage() {
                 icon={Users}
                 label="Peserta"
                 value={`${itinerary.prefs.travellers} orang`}
-                note={`Anggaran ${formatRupiah(itinerary.prefs.budget)}`}
+                note={
+                  Number(itinerary.prefs?.budget) > 0
+                    ? `Target anggaran ${formatRupiah(itinerary.prefs.budget)}`
+                    : 'Anggaran fleksibel'
+                }
               />
               <SummaryCell
                 icon={CalendarDays}
@@ -224,10 +228,15 @@ export default function ItineraryPage() {
               <CostRow label="Penginapan dan kegiatan" value={itinerary.costs.stayAndActivities} />
               <CostRow label="Total untuk seluruh peserta" value={itinerary.costs.total} strong />
               <CostRow label="Rata-rata per orang" value={itinerary.costs.perPerson} />
+              {Number(itinerary.prefs?.budget) > 0 ? (
+                <CostRow label="Target anggaran yang Anda tentukan" value={itinerary.prefs.budget} />
+              ) : null}
             </dl>
             <div className="mt-4">
               <Notice>
-                {NOTICE.budget} Rincian ini belum termasuk tiket antarpulau yang dipesan terpisah.
+                {Number(itinerary.prefs?.budget) > 0
+                  ? `Alokasi rencana diselaraskan dengan target anggaran ${formatRupiah(itinerary.prefs.budget)}. ${NOTICE.budget}`
+                  : `${NOTICE.budget} Rincian ini belum termasuk tiket antarpulau yang dipesan terpisah.`}
               </Notice>
             </div>
           </div>
@@ -285,11 +294,11 @@ export default function ItineraryPage() {
 
             <Photo
               src={itinerary.stops[0] ? destinationById[itinerary.stops[0].destinationId]?.photo : ''}
-              alt={itinerary.stops[0] ? destinationById[itinerary.stops[0].destinationId]?.alt : ''}
+              alt={itinerary.stops[0]?.name || destinationById[itinerary.stops[0]?.destinationId]?.alt || 'Destinasi'}
               ratio="aspect-[4/3]"
               sizes="(min-width: 1024px) 360px, 92vw"
               radius="panel"
-              caption="Suasana destinasi pertama di rute ini. Foto contoh dari Unsplash."
+              caption={`Suasana kawasan menuju ${itinerary.stops[0]?.name || 'destinasi utama'}.`}
             />
           </div>
         </div>
@@ -298,11 +307,25 @@ export default function ItineraryPage() {
   )
 }
 
+function resolveStopDestination(stop) {
+  const base = destinationById[stop?.destinationId] || null
+  if (!stop?.isCustomDestination && !stop?.customCoordinates) return base
+  return {
+    ...(base || {}),
+    id: stop.destinationId,
+    name: stop.name || base?.name,
+    area: stop.area || stop.name || base?.area,
+    province: stop.province || base?.province || 'Indonesia',
+    coordinates: stop.customCoordinates || base?.coordinates,
+    landmass: stop.landmass || base?.landmass,
+  }
+}
+
 function withDestinations(trip) {
   return {
     ...trip,
     stops: trip.stops.map((stop) => {
-      const destination = destinationById[stop.destinationId]
+      const destination = resolveStopDestination(stop)
       const dayCounters = new Map()
       const activities = (stop.activities ?? []).map((item) => {
         const relDay = Math.max(1, Number(item.day) || 1)

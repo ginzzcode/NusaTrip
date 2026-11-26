@@ -27,6 +27,7 @@ export default function RecommendationsPage() {
       ...draft,
       origin: params.get('asal') || draft.origin || '',
       destinationId: params.get('destinasi') || draft.destinationId || '',
+      destinationText: params.get('tujuan') || draft.destinationText || '',
       budget: Number(params.get('anggaran')) || draft.budget || 3000000,
       days: Number(params.get('hari')) || draft.days || 3,
       travellers: Number(params.get('orang')) || draft.travellers || 1,

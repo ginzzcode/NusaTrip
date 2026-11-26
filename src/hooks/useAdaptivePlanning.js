@@ -5,6 +5,8 @@ import { adaptivePreferences } from '../services/aiPlanningAdapter'
 import { buildPlanningPromptPayload, buildPromptAlignedQuestions } from '../lib/aiPromptTemplates'
 import { destinationById } from '../data/destinations'
 
+const NEVER_INFER_FIELDS = new Set(['destination', 'origin', 'duration', 'budget', 'budgetType', 'dates'])
+
 function makeEmptyPrefs(promptText = '', destinationId = '') {
   const base = extractPreferences(promptText)
   if (destinationId && base.destination.status !== 'known' && destinationById[destinationId]) {
@@ -12,6 +14,7 @@ function makeEmptyPrefs(promptText = '', destinationId = '') {
       status: 'known',
       value: destinationId,
       destinationId,
+      destinationText: destinationById[destinationId].name,
       label: destinationById[destinationId].name,
     }
   }
@@ -23,22 +26,41 @@ function makeEmptyPrefs(promptText = '', destinationId = '') {
 }
 
 export function buildStandardPrefsFromState({ prefs, activePrompt = '', customAnswerLabels = {}, aiQuestionBundle = null }) {
-  const travellers = prefs.travellers?.value || (prefs.travelGroup?.value === 'pasangan' ? 2 : 1)
+  const travellers = Math.max(1, prefs.travellers?.value || (prefs.travelGroup?.value === 'pasangan' ? 2 : 1))
   const days = Math.max(1, prefs.duration?.value || 3)
-  const basis = prefs.budget?.basis || 'total'
-  const baseBudget = prefs.budget?.value || 3000000
-  const totalBudget =
-    baseBudget *
-    (basis.includes('per_person') ? travellers : 1) *
-    (basis.includes('per_day') ? days : 1)
+  const basis = prefs.budget?.basis && prefs.budget.basis !== 'unknown' ? prefs.budget.basis : 'total'
+  const rawBudget = Number(prefs.budget?.value)
+  const hasExplicitBudget = Number.isFinite(rawBudget) && rawBudget > 0
+  const baseBudget = hasExplicitBudget ? rawBudget : 0
+  const totalBudget = hasExplicitBudget
+    ? Math.round(
+        baseBudget *
+          (basis.includes('per_person') ? travellers : 1) *
+          (basis.includes('per_day') ? days : 1),
+      )
+    : 3000000
 
   const formattedCustomAnswers = Object.values(customAnswerLabels).filter((item) => item?.answer?.trim())
+  const destId =
+    prefs.destination?.destinationId ||
+    (prefs.destination?.value && prefs.destination.value !== 'custom' ? prefs.destination.value : '')
+  const isExplicitOpen =
+    prefs.destination?.status === 'known' &&
+    prefs.destination?.value === null &&
+    !prefs.destination?.destinationId &&
+    !prefs.destination?.destinationText
+  const destText = isExplicitOpen
+    ? ''
+    : prefs.destination?.destinationText || (prefs.destination?.value ? prefs.destination?.label || '' : '')
 
   return {
-    origin: prefs.origin?.value || 'Jakarta',
-    destinationId: prefs.destination?.value || '',
+    origin: prefs.origin?.value?.trim() || '',
+    destinationId: destId,
+    destinationText: destText,
     days,
-    budget: Math.max(800000, totalBudget),
+    budget: totalBudget,
+    budgetSpecified: hasExplicitBudget,
+    budgetBasis: basis,
     travellers,
     interests: prefs.interests?.value?.length ? prefs.interests.value : ['pantai', 'alam'],
     travelStyle: prefs.travelStyle?.value || 'seimbang',
@@ -180,9 +202,9 @@ export function useAdaptivePlanning({
         const adapted = adaptivePreferences(remoteResult.preferences, baseEmpty)
         const merged = { ...prefsRef.current, rawPrompt: text }
         for (const [key, val] of Object.entries(adapted)) {
-          if (!editedFieldsRef.current.has(key) && val?.status && val.status !== 'unknown') {
-            merged[key] = val
-          }
+          if (editedFieldsRef.current.has(key) || !val?.status || val.status === 'unknown') continue
+          if (NEVER_INFER_FIELDS.has(key) && val.status !== 'known') continue
+          merged[key] = val
         }
         const bundle = buildPromptAlignedQuestions({
           promptText: text,
@@ -287,7 +309,7 @@ export function useAdaptivePlanning({
           [field]: {
             ...(prev[field] || {}),
             ...updates,
-            status: 'known',
+            status: updates && 'status' in updates ? updates.status : 'known',
           },
         }
         onSyncDraftRef.current?.(

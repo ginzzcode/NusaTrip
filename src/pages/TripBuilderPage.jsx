@@ -168,6 +168,7 @@ export default function TripBuilderPage() {
       minat: finalPrefs.interests.join(','),
     })
     if (finalPrefs.destinationId) query.set('destinasi', finalPrefs.destinationId)
+    else if (finalPrefs.destinationText) query.set('tujuan', finalPrefs.destinationText)
     navigate(`/rekomendasi?${query.toString()}`)
   }
 
@@ -179,6 +180,20 @@ export default function TripBuilderPage() {
       customAnswerLabels,
       aiQuestionBundle,
     })
+
+    if (prefs.destination?.status !== 'known') {
+      const idx = questions.findIndex((q) => q.targetField === 'destination')
+      if (idx >= 0) setStepIndex(idx)
+      setBuildError('Tentukan kota/destinasi tujuan atau pilih rekomendasi AI terlebih dahulu.')
+      return
+    }
+    if (!finalPrefs.origin) {
+      const idx = questions.findIndex((q) => q.targetField === 'origin')
+      if (idx >= 0) setStepIndex(idx)
+      setBuildError('Tentukan kota keberangkatan Anda terlebih dahulu.')
+      return
+    }
+
     tripService.writeDraft(finalPrefs)
 
     planControllerRef.current?.abort()
@@ -486,17 +501,30 @@ export default function TripBuilderPage() {
               </p>
             ) : (
               <dl className="mt-4 space-y-3 text-[0.88rem]">
-                <Row label="Dari" value={prefs.origin?.value || 'Belum dipilih'} />
+                <Row label="Dari" value={prefs.origin?.value?.trim() || 'Belum dipilih'} />
                 <Row
                   label="Destinasi"
                   value={
-                    prefs.destination?.value
-                      ? destinationById[prefs.destination.value]?.name || prefs.destination.label
+                    prefs.destination?.status === 'known'
+                      ? destinationById[prefs.destination?.destinationId || prefs.destination?.value]?.name ||
+                        prefs.destination.destinationText ||
+                        prefs.destination.label ||
+                        'Rekomendasi AI'
                       : 'Belum ditentukan'
                   }
                 />
-                <Row label="Anggaran total" value={formatRupiah(standardSummary.budget)} />
-                <Row label="Setara per orang" value={budgetPerPersonNote} />
+                <Row
+                  label="Anggaran total"
+                  value={
+                    standardSummary.budgetSpecified
+                      ? formatRupiah(standardSummary.budget)
+                      : 'Belum ditentukan'
+                  }
+                />
+                <Row
+                  label="Setara per orang"
+                  value={standardSummary.budgetSpecified ? budgetPerPersonNote : '-'}
+                />
                 <Row label="Durasi" value={`${standardSummary.days} hari`} />
                 <Row label="Peserta" value={`${standardSummary.travellers} orang`} />
                 <Row

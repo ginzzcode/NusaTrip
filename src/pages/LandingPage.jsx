@@ -39,15 +39,15 @@ export default function LandingPage() {
             Ceritakan liburan impianmu dalam bahasa sehari-hari. Asisten AI kami akan menyusun rute teroptimal, estimasi biaya transparan, dan linimasa harian antarpulau di Indonesia.
           </p>
 
-          {/* Fast CTA Action Buttons (from reference: VIEW DEMO & GET STARTED) */}
+          {/* Fast CTA Action Buttons */}
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             <Link
               to="/rencana"
               state={{ freshPlan: true }}
-              className="pressable inline-flex min-h-[46px] items-center gap-2 rounded-btn bg-action px-6 py-2.5 text-sm font-bold text-canvas hover:bg-action-hover transition-all duration-200 shadow-soft"
+              className="pressable inline-flex min-h-[46px] items-center gap-2 rounded-btn border border-ocean/45 bg-ice/90 px-6 py-2.5 text-sm font-bold text-navy hover:border-ocean hover:bg-ice transition-all duration-200 shadow-soft"
             >
               <span>Mulai Susun Rencana</span>
-              <ArrowUpRight className="h-4 w-4" />
+              <ArrowUpRight className="h-4 w-4 text-ocean" />
             </Link>
 
             <Link

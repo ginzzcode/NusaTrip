@@ -118,7 +118,7 @@ async function fetchOsrmRoadLeg(fromPoint, toPoint, toName, travelMode = 'DRIVIN
   const profile = travelMode === 'WALKING' ? 'foot' : 'driving'
   const url = `https://router.project-osrm.org/route/v1/${profile}/${fromPoint.lng},${fromPoint.lat};${toPoint.lng},${toPoint.lat}?overview=full&geometries=geojson&steps=true`
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 4500)
+  const timer = setTimeout(() => controller.abort(), 2800)
 
   try {
     const response = await fetch(url, { signal: controller.signal })
@@ -288,24 +288,30 @@ export function buildFallbackMultimodalLeg(fromNode, toNode, existingTravelIn = 
 }
 
 export async function computeTripRoutePlan({ originName = '', stops = [], travelMode = 'DRIVING' }) {
-  const cleanStops = stops
-    .map((stop, idx) => {
-      const coords = stop.destination?.coordinates
-      if (!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) return null
-      return {
-        id: stop.id,
-        type: 'stop',
-        index: idx + 1,
-        label: stop.destination?.name ?? stop.name,
-        area: stop.destination?.area || stop.area || '',
-        province: stop.destination?.province || stop.province || '',
-        lat: coords.lat,
-        lng: coords.lng,
-        landmass: getLandmassForDestination(stop.destination),
-        stop,
-      }
-    })
-    .filter(Boolean)
+  const cleanStops = (
+    await Promise.all(
+      stops.map(async (stop, idx) => {
+        const stopName = stop.name || stop.destination?.name || ''
+        let coords = stop.customCoordinates || stop.destination?.coordinates
+        if ((!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) && stopName && isGoogleMapsConfigured()) {
+          coords = await geocodeCityWithGoogle(stopName)
+        }
+        if (!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) return null
+        return {
+          id: stop.id,
+          type: 'stop',
+          index: idx + 1,
+          label: stopName,
+          area: stop.area || stop.destination?.area || '',
+          province: stop.province || stop.destination?.province || '',
+          lat: coords.lat,
+          lng: coords.lng,
+          landmass: stop.landmass || getLandmassForDestination(stop.destination),
+          stop,
+        }
+      }),
+    )
+  ).filter(Boolean)
 
   if (!cleanStops.length) {
     return {
@@ -343,56 +349,53 @@ export async function computeTripRoutePlan({ originName = '', stops = [], travel
   }
   waypoints.push(...cleanStops)
 
-  const legs = []
-  let usedGoogle = false
-  let usedOsrm = false
+  const legs = await Promise.all(
+    waypoints.slice(0, -1).map(async (from, i) => {
+      const to = waypoints[i + 1]
+      const cacheKey = `${from.lat.toFixed(4)},${from.lng.toFixed(4)}|${to.lat.toFixed(4)},${to.lng.toFixed(4)}|${travelMode}|${isGoogleMapsConfigured() ? 'gm' : 'osrm'}`
+      const existingTravelIn = to.stop?.travelIn || null
 
-  for (let i = 0; i < waypoints.length - 1; i += 1) {
-    const from = waypoints[i]
-    const to = waypoints[i + 1]
-    const cacheKey = `${from.lat.toFixed(4)},${from.lng.toFixed(4)}|${to.lat.toFixed(4)},${to.lng.toFixed(4)}|${travelMode}|${isGoogleMapsConfigured() ? 'gm' : 'osrm'}`
-    const existingTravelIn = to.stop?.travelIn || null
-
-    let computed = routeCache.get(cacheKey) || null
-    if (!computed) {
-      const sameLandmass = from.landmass && to.landmass && from.landmass === to.landmass
-      const straightKm = haversineKm(from, to)
-      const isPracticalLandRoute = sameLandmass && straightKm <= 950 && !(travelMode === 'WALKING' && straightKm > 45)
-
-      if (isGoogleMapsConfigured() && (isPracticalLandRoute || travelMode === 'TRANSIT')) {
-        computed = await fetchGoogleDirectionsLeg(from, to, travelMode)
-      }
-
-      if (!computed && isPracticalLandRoute) {
-        computed = await fetchOsrmRoadLeg(from, to, to.label, travelMode)
-      }
-
+      let computed = routeCache.get(cacheKey) || null
       if (!computed) {
-        computed = buildFallbackMultimodalLeg(from, to, existingTravelIn)
+        const sameLandmass = from.landmass && to.landmass && from.landmass === to.landmass
+        const straightKm = haversineKm(from, to)
+        const isPracticalLandRoute = sameLandmass && straightKm <= 950 && !(travelMode === 'WALKING' && straightKm > 45)
+
+        if (isGoogleMapsConfigured() && (isPracticalLandRoute || travelMode === 'TRANSIT')) {
+          computed = await fetchGoogleDirectionsLeg(from, to, travelMode)
+        }
+
+        if (!computed && isPracticalLandRoute) {
+          computed = await fetchOsrmRoadLeg(from, to, to.label, travelMode)
+        }
+
+        if (!computed) {
+          computed = buildFallbackMultimodalLeg(from, to, existingTravelIn)
+        }
+
+        routeCache.set(cacheKey, computed)
       }
 
-      routeCache.set(cacheKey, computed)
-    }
+      const googleMapsUrl = buildGoogleMapsDirectionsUrl({
+        origin: from,
+        destination: to,
+        travelMode: travelMode.toLowerCase(),
+      })
 
-    if (computed.source === 'google-maps') usedGoogle = true
-    if (computed.source === 'osrm-osm') usedOsrm = true
+      return {
+        id: `leg-${from.id}-${to.id}`,
+        index: i,
+        from,
+        to,
+        ...computed,
+        legType: computed.legType || (computed.source === 'multimodal' ? 'multimodal' : 'road'),
+        googleMapsUrl,
+      }
+    }),
+  )
 
-    const googleMapsUrl = buildGoogleMapsDirectionsUrl({
-      origin: from,
-      destination: to,
-      travelMode: travelMode.toLowerCase(),
-    })
-
-    legs.push({
-      id: `leg-${from.id}-${to.id}`,
-      index: i,
-      from,
-      to,
-      ...computed,
-      legType: computed.legType || (computed.source === 'multimodal' ? 'multimodal' : 'road'),
-      googleMapsUrl,
-    })
-  }
+  const usedGoogle = legs.some((leg) => leg.source === 'google-maps')
+  const usedOsrm = legs.some((leg) => leg.source === 'osrm-osm')
 
   const totalDistanceMeters = legs.reduce((sum, leg) => sum + (leg.distanceMeters || 0), 0)
   const totalDurationSeconds = legs.reduce((sum, leg) => sum + (leg.durationSeconds || 0), 0)

@@ -20,7 +20,7 @@ export function buildItinerary({ prefs, selectIds, startDate = null }) {
   const allocation = distributeDays(totalDays, chosen)
 
   let cursor = 0
-  const stops = chosen.map((destination, index) => {
+  const rawStops = chosen.map((destination, index) => {
     const dayCount = allocation[index]
     const startDay = cursor + 1
     const endDay = cursor + dayCount
@@ -29,7 +29,10 @@ export function buildItinerary({ prefs, selectIds, startDate = null }) {
     const previous = index > 0 ? chosen[index - 1] : null
     const leg = previous
       ? estimateLeg(previous.id, destination.id)
-      : { hours: 2.5, mode: `Dari titik awal, ${prefs.transport ?? 'pesawat'}` }
+      : {
+          hours: totalDays === 1 ? 1.5 : 2.5,
+          mode: `Dari ${prefs.origin || 'titik awal'}, ${prefs.transport ?? 'pesawat'}`,
+        }
 
     return {
       id: `${destination.id}-${index}`,
@@ -50,22 +53,18 @@ export function buildItinerary({ prefs, selectIds, startDate = null }) {
   })
 
   const travellers = Math.max(1, Number(prefs.travellers) || 1)
-  const transportCost = Math.round(
-    stops.reduce((sum, stop) => sum + stop.travelIn.hours * 85000 * travellers, 0),
-  )
-  const subtotal = stops.reduce((sum, stop) => sum + stop.cost * travellers, 0)
-
-  return {
+  const draft = {
     id: makeId('itinerary'),
     status: 'draft',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    title: titleFor(stops),
+    title: titleFor(rawStops),
     startDate: start,
     endDate: addDays(start, totalDays - 1),
     totalDays,
     prefs: {
       origin: prefs.origin ?? '',
+      destinationText: prefs.destinationText ?? '',
       budget: Number(prefs.budget) || 0,
       days: totalDays,
       travellers,
@@ -77,15 +76,11 @@ export function buildItinerary({ prefs, selectIds, startDate = null }) {
       accommodation: prefs.accommodation ?? '',
       promptText: prefs.promptText ?? '',
     },
-    stops,
-    costs: {
-      transport: transportCost,
-      stayAndActivities: subtotal,
-      total: subtotal + transportCost,
-      perPerson: Math.round((subtotal + transportCost) / travellers),
-    },
+    stops: rawStops,
     revisions: [],
   }
+
+  return calibrateCostsToUserBudget(draft)
 }
 
 function distributeDays(totalDays, chosen) {
@@ -211,22 +206,99 @@ function activitiesFor(destination, dayCount, style = 'seimbang') {
   return items
 }
 
-function lodgingFor(destination) {
-  return LODGING_LIBRARY[destination.category] ?? 'Penginapan lokal'
+function lodgingFor(destination, perPersonPerDay = 0, totalDays = 3, accommodationPref = '') {
+  if (totalDays === 1 && accommodationPref !== 'ya') {
+    return 'Tanpa menginap (rencana one day trip sesuai durasi Anda)'
+  }
+  if (accommodationPref === 'tidak') {
+    return 'Akomodasi mandiri (sesuai pilihan Anda)'
+  }
+  if (perPersonPerDay > 0 && perPersonPerDay < 450000) {
+    return `Homestay / guesthouse ramah anggaran di sekitar ${destination?.area || 'destinasi'}`
+  }
+  if (perPersonPerDay >= 1800000) {
+    return `Hotel butik / resor nyaman di ${destination?.area || 'destinasi'} sesuai anggaran`
+  }
+  return LODGING_LIBRARY[destination?.category] ?? 'Penginapan lokal sesuai anggaran'
+}
+
+/**
+ * Menyelaraskan rincian biaya per pemberhentian dan transport agar total estimasi
+ * cocok dengan anggaran (`prefs.budget`) yang diinginkan user.
+ */
+export function calibrateCostsToUserBudget(itinerary) {
+  if (!itinerary?.stops?.length) return itinerary
+  const travellers = Math.max(1, Number(itinerary.prefs?.travellers) || 1)
+  const totalDays = Math.max(1, Number(itinerary.totalDays || itinerary.prefs?.days) || 1)
+  const targetBudget = Math.max(0, Number(itinerary.prefs?.budget) || 0)
+  const accommodationPref = itinerary.prefs?.accommodation || ''
+
+  const rawTransportList = itinerary.stops.map((stop) =>
+    Math.round(Math.max(0.5, Number(stop.travelIn?.hours) || 2) * 85000 * travellers),
+  )
+  const rawStayList = itinerary.stops.map((stop) => Math.max(1, Math.round((Number(stop.cost) || 0) * travellers)))
+  const rawTransportTotal = rawTransportList.reduce((sum, val) => sum + val, 0)
+  const rawStayTotal = rawStayList.reduce((sum, val) => sum + val, 0)
+  const rawGrandTotal = rawTransportTotal + rawStayTotal
+
+  const perPersonPerDay = targetBudget > 0 ? targetBudget / travellers / totalDays : 0
+
+  let stops
+  if (targetBudget > 0 && rawGrandTotal > 0) {
+    const scale = targetBudget / rawGrandTotal
+    stops = itinerary.stops.map((stop, idx) => {
+      const targetStopStay = Math.max(0, Math.round(rawStayList[idx] * scale))
+      const calibratedPerPerson = Math.max(0, Math.round(targetStopStay / travellers))
+      const dest = destinationById[stop.destinationId]
+      return {
+        ...stop,
+        cost: calibratedPerPerson,
+        transportCost: Math.max(0, Math.round(rawTransportList[idx] * scale)),
+        lodging: lodgingFor(dest || stop, perPersonPerDay, totalDays, accommodationPref),
+      }
+    })
+
+    const actualStay = stops.reduce((sum, stop) => sum + stop.cost * travellers, 0)
+    const remainingForTransport = Math.max(0, targetBudget - actualStay)
+    const allocatedTransport = stops.reduce((sum, stop) => sum + stop.transportCost, 0)
+    const delta = remainingForTransport - allocatedTransport
+    if (stops.length > 0 && delta !== 0) {
+      stops[0] = {
+        ...stops[0],
+        transportCost: Math.max(0, stops[0].transportCost + delta),
+      }
+      const postSum = actualStay + stops.reduce((sum, stop) => sum + stop.transportCost, 0)
+      if (postSum > targetBudget && stops[0].cost > 0) {
+        const overflow = postSum - targetBudget
+        stops[0].cost = Math.max(0, stops[0].cost - Math.ceil(overflow / travellers))
+      }
+    }
+  } else {
+    stops = itinerary.stops.map((stop, idx) => ({
+      ...stop,
+      transportCost: Number.isFinite(stop.transportCost) ? stop.transportCost : rawTransportList[idx],
+    }))
+  }
+
+  const next = { ...itinerary, stops }
+  return { ...next, costs: recalcCosts(next) }
 }
 
 /** Hitung ulang total biaya setelah itinerary diedit. */
 export function recalcCosts(itinerary) {
-  const travellers = itinerary.prefs.travellers || 1
-  const stay = itinerary.stops.reduce((sum, stop) => sum + stop.cost * travellers, 0)
-  const transport = itinerary.stops.reduce(
-    (sum, stop) => sum + stop.travelIn.hours * 85000 * travellers,
-    0,
-  )
+  const travellers = Math.max(1, Number(itinerary.prefs?.travellers) || 1)
+  const stay = itinerary.stops.reduce((sum, stop) => sum + (Number(stop.cost) || 0) * travellers, 0)
+  const transport = itinerary.stops.reduce((sum, stop) => {
+    if (Number.isFinite(stop.transportCost)) return sum + stop.transportCost
+    return sum + (stop.travelIn?.hours ?? 2) * 85000 * travellers
+  }, 0)
+  const total = Math.round(stay + transport)
+  const targetBudget = Number(itinerary.prefs?.budget) || 0
   return {
     transport: Math.round(transport),
     stayAndActivities: Math.round(stay),
-    total: Math.round(stay + transport),
-    perPerson: Math.round((stay + transport) / travellers),
+    total,
+    perPerson: Math.round(total / travellers),
+    ...(targetBudget > 0 ? { targetBudget } : {}),
   }
 }

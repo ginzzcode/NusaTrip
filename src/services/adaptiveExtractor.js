@@ -23,13 +23,120 @@ const DESTINATION_KEYWORDS = [
   { keys: ['wakatobi'], id: 'wakatobi', label: 'Taman Nasional Wakatobi' },
 ]
 
+const KNOWN_CITIES = [
+  ...travellerOrigins,
+  'Bogor',
+  'Depok',
+  'Tangerang',
+  'Bekasi',
+  'Solo',
+  'Surakarta',
+  'Malang',
+  'Batu',
+  'Lembang',
+  'Ciwidey',
+  'Garut',
+  'Cirebon',
+  'Purwokerto',
+  'Dieng',
+  'Karimunjawa',
+  'Pacitan',
+  'Banyuwangi',
+  'Lombok',
+  'Mataram',
+  'Padang',
+  'Bukittinggi',
+  'Banda Aceh',
+  'Sabang',
+  'Lampung',
+  'Batam',
+  'Bintan',
+  'Pontianak',
+  'Samarinda',
+  'Derawan',
+  'Manado',
+  'Bunaken',
+  'Kendari',
+  'Toraja',
+  'Kupang',
+  'Ambon',
+  'Banda Neira',
+  'Ternate',
+  'Morotai',
+  'Sorong',
+  'Jayapura',
+]
+
+const CUSTOM_DESTINATION_KEYWORDS = [
+  { keys: ['bandung', 'lembang', 'ciwidey'], label: 'Bandung' },
+  { keys: ['bogor', 'puncak', 'sentul'], label: 'Bogor & Puncak' },
+  { keys: ['dieng', 'wonosobo'], label: 'Dieng' },
+  { keys: ['karimunjawa', 'karimun jawa'], label: 'Karimunjawa' },
+  { keys: ['semarang'], label: 'Semarang' },
+  { keys: ['solo', 'surakarta'], label: 'Solo' },
+  { keys: ['malang', 'kota batu'], label: 'Malang' },
+  { keys: ['surabaya'], label: 'Surabaya' },
+  { keys: ['pacitan'], label: 'Pacitan' },
+  { keys: ['garut'], label: 'Garut' },
+  { keys: ['cirebon'], label: 'Cirebon' },
+  { keys: ['purwokerto', 'baturraden'], label: 'Purwokerto' },
+  { keys: ['medan', 'berastagi'], label: 'Medan' },
+  { keys: ['padang', 'bukittinggi'], label: 'Padang & Bukittinggi' },
+  { keys: ['palembang'], label: 'Palembang' },
+  { keys: ['sabang', 'banda aceh', 'aceh'], label: 'Banda Aceh & Sabang' },
+  { keys: ['lampung', 'pahawang'], label: 'Lampung' },
+  { keys: ['batam', 'bintan'], label: 'Batam & Bintan' },
+  { keys: ['pontianak', 'singkawang'], label: 'Pontianak' },
+  { keys: ['balikpapan', 'ikn'], label: 'Balikpapan' },
+  { keys: ['derawan', 'maratua', 'berau'], label: 'Kepulauan Derawan' },
+  { keys: ['makassar', 'maros', 'rammang'], label: 'Makassar' },
+  { keys: ['toraja', 'tana toraja'], label: 'Tana Toraja' },
+  { keys: ['manado', 'bunaken', 'likupang'], label: 'Manado & Bunaken' },
+  { keys: ['ambon', 'banda neira', 'maluku'], label: 'Ambon & Banda Neira' },
+  { keys: ['ternate', 'morotai'], label: 'Ternate & Morotai' },
+  { keys: ['kupang'], label: 'Kupang' },
+  { keys: ['wae rebo'], label: 'Wae Rebo' },
+]
+
+const NON_PLACE_STOPWORDS = new Set([
+  'mana', 'sana', 'sini', 'situ', 'luar', 'kota', 'pulau', 'pantai', 'gunung', 'alam', 'tempat',
+  'wisata', 'liburan', 'rencana', 'traveling', 'travelling', 'budget', 'anggaran', 'dana', 'biaya',
+  'hemat', 'santai', 'keluarga', 'pasangan', 'teman', 'sendiri', 'rombongan', 'hari', 'minggu',
+  'orang', 'rp', 'idr', 'hotel', 'villa', 'vila', 'destinasi', 'suatu', 'indonesia',
+])
+
+function toTitleCase(value) {
+  return String(value || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ')
+}
+
+function matchKnownCity(candidate) {
+  const clean = String(candidate || '').trim().toLowerCase()
+  if (!clean) return ''
+  for (const city of KNOWN_CITIES) {
+    if (clean === city.toLowerCase() || clean.includes(city.toLowerCase())) {
+      return city
+    }
+  }
+  return ''
+}
+
+function containsWholePhrase(haystack, phrase) {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?:$|[^\\p{L}\\p{N}])`, 'iu').test(haystack)
+}
+
 /**
  * Rule-based NLP Extractor transparan untuk Adaptive Onboarding & Prompt-First Planning.
  * Menghasilkan status Known, Inferred, atau Unknown untuk setiap parameter preferensi.
  */
 export function extractPreferences(promptText = '') {
   const result = {
-    destination: { status: 'unknown', value: null, destinationId: null, label: null },
+    destination: { status: 'unknown', value: null, destinationId: null, destinationText: null, label: null },
     origin: { status: 'unknown', value: null },
     duration: { status: 'unknown', value: null },
     budget: { status: 'unknown', value: null, basis: 'unknown' },
@@ -48,37 +155,75 @@ export function extractPreferences(promptText = '') {
 
   // 1. DESTINASI (hindari salah baca kota setelah kata "dari <kota>" sebagai destinasi)
   const textWithoutOrigin = text.replace(
-    /(?:dari|berangkat dari|start from)\s+[a-z\s]+?(?=\s+(?:ke|menuju|di|selama|untuk|bersama|bareng|dengan|budget|anggaran|naik|\d)|$)/gi,
+    /(?:dari|berangkat dari|start from|start dari|asal dari|asal|mulai dari)\s+[a-z\s.]+?(?=\s+(?:ke|menuju|di|selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|naik|suka|\d)|[,.;!?]|$)/gi,
     ' ',
   )
   for (const item of DESTINATION_KEYWORDS) {
-    if (item.keys.some((k) => textWithoutOrigin.includes(k))) {
+    if (item.keys.some((k) => containsWholePhrase(textWithoutOrigin, k))) {
       result.destination = {
         status: 'known',
         value: item.id,
         destinationId: item.id,
+        destinationText: item.label,
         label: item.label,
       }
       break
     }
   }
-
-  // 2. KOTA KEBERANGKATAN (ORIGIN)
-  const originFromMatch = text.match(/(?:dari|berangkat dari|start from)\s+([a-zA-Z\s]+)/i)
-  if (originFromMatch) {
-    const candidate = originFromMatch[1].trim()
-    for (const city of travellerOrigins) {
-      if (candidate.toLowerCase().includes(city.toLowerCase())) {
-        result.origin = { status: 'known', value: city }
+  if (result.destination.status === 'unknown') {
+    for (const item of CUSTOM_DESTINATION_KEYWORDS) {
+      if (item.keys.some((k) => containsWholePhrase(textWithoutOrigin, k))) {
+        result.destination = {
+          status: 'known',
+          value: 'custom',
+          destinationId: '',
+          destinationText: item.label,
+          label: item.label,
+        }
         break
       }
     }
   }
-  if (result.origin.status === 'unknown') {
-    for (const city of travellerOrigins) {
-      if (text.includes(city.toLowerCase()) && !text.includes(`ke ${city.toLowerCase()}`)) {
-        result.origin = { status: 'known', value: city }
-        break
+  if (result.destination.status === 'unknown') {
+    const destPhraseMatch = textWithoutOrigin.match(
+      /(?:ke|menuju|tujuan|wisata\s+(?:ke|di)|liburan\s+(?:ke|di)|trip\s+(?:ke|di)|jalan-jalan\s+(?:ke|di)|explore)\s+(?:kota\s+)?([a-z][a-z\s]{2,32}?)(?=\s+(?:selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|suka|yang|\d)|[,.;!?]|$)/i,
+    )
+    if (destPhraseMatch) {
+      const candidateRaw = destPhraseMatch[1].trim()
+      const firstWord = candidateRaw.split(/\s+/)[0]
+      if (candidateRaw && !NON_PLACE_STOPWORDS.has(candidateRaw) && !NON_PLACE_STOPWORDS.has(firstWord)) {
+        const cleanDest = matchKnownCity(candidateRaw) || toTitleCase(candidateRaw)
+        result.destination = {
+          status: 'known',
+          value: 'custom',
+          destinationId: '',
+          destinationText: cleanDest,
+          label: cleanDest,
+        }
+      }
+    }
+  }
+
+  // 2. KOTA KEBERANGKATAN (ORIGIN) — hanya dianggap known bila user eksplisit menulis kota asal
+  const originFromMatch = text.match(
+    /(?:berangkat\s+dari|start\s+from|start\s+dari|asal\s+dari|mulai\s+dari|dari|asal)\s+([a-zA-Z\s.]{2,36}?)(?=\s+(?:ke|menuju|di|selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|suka|\d)|[,.;!?]|$)/i,
+  )
+  if (originFromMatch) {
+    const candidate = originFromMatch[1].trim()
+    const matched = matchKnownCity(candidate)
+    if (matched) {
+      result.origin = { status: 'known', value: matched }
+    } else if (candidate && !NON_PLACE_STOPWORDS.has(candidate.toLowerCase()) && !candidate.includes('mana')) {
+      result.origin = { status: 'known', value: toTitleCase(candidate) }
+    }
+  } else {
+    const routeArrowMatch = text.match(
+      /\b([a-z]{3,20})\s*(?:->|→|ke|menuju)\s*([a-z\s]{3,24})/i,
+    )
+    if (routeArrowMatch) {
+      const candidateOrigin = matchKnownCity(routeArrowMatch[1].trim())
+      if (candidateOrigin) {
+        result.origin = { status: 'known', value: candidateOrigin }
       }
     }
   }
@@ -98,41 +243,7 @@ export function extractPreferences(promptText = '') {
     result.duration = { status: 'known', value: 3 }
   }
 
-  // 4. ANGGARAN (BUDGET)
-  const budgetJutaMatch = text.match(/(?:rp\.?|idr)?\s*(\d+(?:[.,]\d+)?)\s*(?:jt|juta|million)/i)
-  const budgetRibuMatch = text.match(/(?:rp\.?|idr)?\s*(\d+(?:[.,]\d+)?)\s*(?:rb|ribu)/i)
-  const budgetDirectMatch = text.match(/rp\.?\s*(\d{1,3}(?:\.\d{3})+)/i)
-
-  let extractedBudget = null
-  if (budgetJutaMatch) {
-    const val = parseFloat(budgetJutaMatch[1].replace(',', '.'))
-    if (!isNaN(val)) extractedBudget = Math.round(val * 1000000)
-  } else if (budgetRibuMatch) {
-    const val = parseFloat(budgetRibuMatch[1].replace(',', '.'))
-    if (!isNaN(val)) extractedBudget = Math.round(val * 1000)
-  } else if (budgetDirectMatch) {
-    const val = parseInt(budgetDirectMatch[1].replace(/\./g, ''), 10)
-    if (!isNaN(val)) extractedBudget = val
-  }
-
-  if (extractedBudget) {
-    let basis = 'unknown'
-    if (text.includes('per orang') || text.includes('/orang') || text.includes('pax')) {
-      basis = 'per_person'
-    } else if (text.includes('total') || text.includes('semua') || text.includes('rombongan')) {
-      basis = 'total'
-    } else {
-      basis = extractedBudget >= 2000000 ? 'total' : 'per_person'
-    }
-
-    result.budget = {
-      status: 'known',
-      value: extractedBudget,
-      basis,
-    }
-  }
-
-  // 5. REKAN PERJALANAN (TRAVEL COMPANIONS) & JUMLAH ORANG (TRAVELLERS)
+  // 4. REKAN PERJALANAN (TRAVEL COMPANIONS) & JUMLAH ORANG (TRAVELLERS)
   if (text.includes('sendiri') || text.includes('solo') || text.includes('sendirian')) {
     result.travelGroup = { status: 'known', value: 'sendiri' }
     result.travellers = { status: 'known', value: 1 }
@@ -178,6 +289,50 @@ export function extractPreferences(promptText = '') {
       result.travellers = { status: 'known', value: p }
       if (p === 1) result.travelGroup = { status: 'known', value: 'sendiri' }
       else if (p === 2) result.travelGroup = { status: 'known', value: 'pasangan' }
+    }
+  }
+
+  // 5. ANGGARAN (BUDGET) — parse juta/ribu/bertitik maupun angka polos setelah rp/budget/anggaran
+  const budgetJutaMatch = text.match(/(?:rp\.?|idr)?\s*(\d+(?:[.,]\d+)?)\s*(?:jt|juta|million)/i)
+  const budgetRibuMatch = text.match(/(?:rp\.?|idr)?\s*(\d+(?:[.,]\d+)?)\s*(?:rb|ribu)/i)
+  const budgetGroupedMatch = text.match(/(?:rp\.?|idr|budget|anggaran|dana|biaya|modal|sekitar|maksimal|max)?\s*[:=]?\s*(\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+)/i)
+  const budgetPlainMatch = text.match(/(?:rp\.?|idr|budget|anggaran|dana|biaya|modal|sekitar|maksimal|max)\s*[:=]?\s*(\d{5,12})/i)
+
+  let extractedBudget = null
+  if (budgetJutaMatch) {
+    const val = parseFloat(budgetJutaMatch[1].replace(',', '.'))
+    if (!isNaN(val)) extractedBudget = Math.round(val * 1000000)
+  } else if (budgetRibuMatch) {
+    const val = parseFloat(budgetRibuMatch[1].replace(',', '.'))
+    if (!isNaN(val)) extractedBudget = Math.round(val * 1000)
+  } else if (budgetGroupedMatch) {
+    const val = parseInt(budgetGroupedMatch[1].replace(/[.,]/g, ''), 10)
+    if (!isNaN(val) && val >= 10000) extractedBudget = val
+  } else if (budgetPlainMatch) {
+    const val = parseInt(budgetPlainMatch[1], 10)
+    if (!isNaN(val) && val >= 10000) extractedBudget = val
+  }
+
+  if (extractedBudget) {
+    const hasPerPerson = /(?:per\s*orang|\/orang|per\s*pax|\/pax|tiap\s*orang|masing-masing)/i.test(text)
+    const hasPerDay = /(?:per\s*hari|\/hari|tiap\s*hari)/i.test(text)
+    const hasTotal = /(?:total|semuanya|keseluruhan|seluruh\s*perjalanan)/i.test(text)
+
+    let basis = 'unknown'
+    if (hasPerPerson && hasPerDay) {
+      basis = 'per_person_per_day'
+    } else if (hasPerPerson) {
+      basis = 'per_person'
+    } else if (hasPerDay) {
+      basis = 'per_day'
+    } else if (hasTotal || result.travellers?.value === 1 || extractedBudget >= 2000000) {
+      basis = 'total'
+    }
+
+    result.budget = {
+      status: 'known',
+      value: extractedBudget,
+      basis,
     }
   }
 

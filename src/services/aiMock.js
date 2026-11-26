@@ -1,7 +1,7 @@
-import { recalcCosts } from './itineraryMock'
-import { estimateLeg } from '../data/routes'
-import { destinationById } from '../data/destinations'
-import { addDays, makeId } from '../lib/format'
+import { assignTimelineSchedule, recalcCosts } from './itineraryMock.js'
+import { estimateLeg } from '../data/routes.js'
+import { destinationById } from '../data/destinations.js'
+import { addDays, makeId } from '../lib/format.js'
 
 /**
  * Asisten sunting itinerary.
@@ -125,6 +125,32 @@ export function appendStop(itinerary, destinationId) {
   const leg = previous ? estimateLeg(previous.destinationId, destinationId) : { hours: 2.5, mode: 'Darat' }
   const next = structuredClone(itinerary)
   const startDay = (previous?.endDay ?? 0) + 1
+  const travellers = Math.max(1, Number(itinerary.prefs?.travellers) || 1)
+  const stopDays = Math.min(2, Math.max(1, Number(destination.daysIdeal) || 2))
+  const dayActivities = []
+  for (let d = 1; d <= stopDays; d += 1) {
+    dayActivities.push(
+      assignTimelineSchedule(
+        {
+          day: d,
+          title: d === 1 ? `Tiba & orientasi di ${destination.area}` : `Eksplorasi utama ${destination.name}`,
+          detail: d === 1 ? destination.tagline : destination.summary,
+        },
+        0,
+        destination,
+      ),
+      assignTimelineSchedule(
+        {
+          day: d,
+          title: `Aktivitas sore & kuliner sekitar ${destination.area}`,
+          detail: `Menikmati suasana lokal dan sajian khas di kawasan ${destination.area}.`,
+        },
+        1,
+        destination,
+      ),
+    )
+  }
+
   next.stops.push({
     id: `${destinationId}-${next.stops.length}`,
     destinationId,
@@ -134,12 +160,13 @@ export function appendStop(itinerary, destinationId) {
     photo: destination.photo,
     alt: destination.alt,
     startDay,
-    endDay: startDay + 1,
+    endDay: startDay + stopDays - 1,
     date: addDays(itinerary.startDate, startDay - 1),
     travelIn: leg,
-    activities: [{ day: 1, title: `Tiba di ${destination.area}`, detail: destination.tagline }],
-    lodging: 'Penginapan lokal, belum dipilih',
-    cost: destination.budgetFrom * 2,
+    activities: dayActivities,
+    lodging: `Penginapan nyaman di sekitar ${destination.area}`,
+    cost: Math.round((destination.budgetFrom / 3) * stopDays * 0.86),
+    transportCost: Math.round((leg.hours || 2) * 85000 * travellers),
   })
   next.totalDays = next.stops.reduce((sum, stop) => sum + (stop.endDay - stop.startDay + 1), 0)
   next.endDate = addDays(next.startDate, next.totalDays - 1)

@@ -227,3 +227,54 @@ test('prompt-aligned question builder customizes titles, options and context to 
   assert.equal(originOnlyPrompt.origin.value, 'Denpasar')
   assert.equal(originOnlyPrompt.destination.status, 'unknown')
 })
+
+test('user-alignment: missing origin/destination must always be asked, plain budget parsed without guessing basis', () => {
+  // 1. Mentioning destination Bandung without origin must NOT turn Bandung into origin
+  const bandungTrip = extractPreferences('Liburan santai ke Bandung 2 hari dengan teman budget 1500000')
+  assert.equal(bandungTrip.destination.status, 'known')
+  assert.equal(bandungTrip.destination.destinationText, 'Bandung')
+  assert.equal(bandungTrip.origin.status, 'unknown')
+  assert.equal(bandungTrip.budget.status, 'known')
+  assert.equal(bandungTrip.budget.value, 1500000)
+  assert.equal(bandungTrip.budget.basis, 'unknown')
+
+  const adapted = adaptivePreferences(
+    {
+      ...unknownPreferences(),
+      destination: { value: 'Bandung', status: 'known' },
+      origin: { value: null, status: 'unknown' },
+      duration: { value: 2, status: 'known' },
+      budget: { value: 1500000, status: 'known' },
+      budgetType: { value: null, status: 'unknown' },
+    },
+    extractPreferences(''),
+  )
+  assert.equal(adapted.destination.status, 'known')
+  assert.equal(adapted.destination.destinationText, 'Bandung')
+  assert.equal(adapted.origin.status, 'unknown')
+
+  // 2. When remote AI omits destination or origin, buildPromptAlignedQuestions still appends them!
+  const missingBothBundle = buildPromptAlignedQuestions({
+    promptText: 'Liburan santai 2 hari',
+    prefs: extractPreferences('Liburan santai 2 hari'),
+    aiResult: {
+      promptSummary: 'Liburan 2 hari.',
+      detectedHighlights: ['Durasi: 2 hari'],
+      questions: [
+        {
+          id: 'q-ai-style',
+          targetField: 'travelStyle',
+          title: 'Pilih ritme liburan 2 hari?',
+          subtitle: 'Sesuai permintaan santai.',
+          inputType: 'single',
+          required: false,
+          options: [{ value: 'santai', label: 'Santai' }],
+        },
+      ],
+    },
+  })
+  const fields = missingBothBundle.questions.map((q) => q.targetField)
+  assert.ok(fields.includes('destination'), 'Destination question MUST be present')
+  assert.ok(fields.includes('origin'), 'Origin question MUST be present')
+  assert.ok(fields.includes('budget'), 'Budget question MUST be present')
+})

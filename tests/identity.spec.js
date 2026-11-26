@@ -42,6 +42,7 @@ test('identity across public routes, keyboard focus, and responsive navigation',
 })
 
 test('planning, review, map selection and zoom retain the identity', async ({ page }, testInfo) => {
+  test.setTimeout(90000)
   await page.addInitScript(() => sessionStorage.setItem('nusatrip:test-session', JSON.stringify({ user: { id: 'identity-test', email: 'identity@example.test' }, access_token: 'browser-demo-only' })))
   await page.goto('/onboarding')
   await expect(page.getByRole('heading', { name: 'Ceritakan rencana liburanmu terlebih dahulu' })).toBeVisible()

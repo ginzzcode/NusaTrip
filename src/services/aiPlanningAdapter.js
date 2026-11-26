@@ -1,5 +1,6 @@
 import { destinationById, destinationList, interestOptions, transportModes } from '../data/destinations.js'
-import { assignTimelineSchedule, buildItinerary, recalcCosts } from './itineraryMock.js'
+import { haversineKm, resolveOriginLocation } from '../data/originCoordinates.js'
+import { assignTimelineSchedule, buildItinerary, calibrateCostsToUserBudget } from './itineraryMock.js'
 import { estimateBudget } from './recommendMock.js'
 import { estimateLeg } from '../data/routes.js'
 import { addDays } from '../lib/format.js'
@@ -68,13 +69,97 @@ export function extractedPlanningPatch(extracted) {
   return patch
 }
 
+export function resolveNearestCatalogDestination(destinationText) {
+  const coords = resolveOriginLocation(destinationText)
+  if (coords) {
+    let best = destinationList[0]
+    let bestKm = Infinity
+    for (const item of destinationList) {
+      if (!item.coordinates) continue
+      const km = haversineKm(coords, item.coordinates)
+      if (km < bestKm) {
+        bestKm = km
+        best = item
+      }
+    }
+    return best
+  }
+  return destinationById['ubud-sawah'] || destinationList[0]
+}
+
+export function applyCustomDestinationToItinerary(itinerary, prefs = {}, customLocation = null) {
+  const customDestName = String(prefs.destinationText || '').trim()
+  const hasExplicitCatalog = Boolean(prefs.destinationId && destinationById[prefs.destinationId])
+  if (!customDestName || hasExplicitCatalog || !itinerary?.stops?.length) return itinerary
+
+  const resolvedLoc = customLocation || resolveOriginLocation(customDestName)
+  const firstStop = itinerary.stops[0]
+  const anchorDest = destinationById[firstStop.destinationId]
+
+  const rewriteText = (str) => {
+    if (!str || typeof str !== 'string') return str
+    let out = str
+    if (anchorDest?.name) out = out.replaceAll(anchorDest.name, customDestName)
+    if (anchorDest?.area) out = out.replaceAll(anchorDest.area, customDestName)
+    return out
+  }
+
+  const nextStops = itinerary.stops.map((stop, idx) => {
+    if (idx !== 0) return stop
+    return {
+      ...stop,
+      name: customDestName,
+      area: customDestName,
+      province: resolvedLoc?.province || 'Indonesia',
+      isCustomDestination: true,
+      customCoordinates: resolvedLoc ? { lat: resolvedLoc.lat, lng: resolvedLoc.lng } : stop.customCoordinates || null,
+      landmass: resolvedLoc?.landmass || stop.landmass,
+      lodging: rewriteText(stop.lodging),
+      activities: (stop.activities || []).map((act) => ({
+        ...act,
+        title: rewriteText(act.title),
+        placeQuery:
+          act.placeQuery && act.placeQuery.toLowerCase().includes(customDestName.toLowerCase())
+            ? act.placeQuery
+            : `${customDestName}, ${resolvedLoc?.province || 'Indonesia'}`,
+        detail: itinerary.source === 'ai' ? act.detail : rewriteText(act.detail),
+      })),
+    }
+  })
+
+  return {
+    ...itinerary,
+    title: nextStops.length === 1 ? `Perjalanan ke ${customDestName}` : itinerary.title,
+    stops: nextStops,
+  }
+}
+
 export function adaptivePreferences(extracted, empty) {
   const prefs = { ...empty }
   for (const key of ['origin', 'duration', 'travellers', 'interests', 'travelStyle', 'transport', 'accommodation', 'dates']) {
     if (extracted[key]?.value != null) prefs[key] = extracted[key]
   }
-  const destination = destinationForText(extracted.destination?.value)
-  if (destination) prefs.destination = { status: extracted.destination.status, value: destination.id, destinationId: destination.id, label: destination.name }
+  if (extracted.destination?.value) {
+    const cleanDest = String(extracted.destination.value).trim()
+    const destination = destinationForText(cleanDest)
+    if (destination) {
+      prefs.destination = {
+        status: extracted.destination.status,
+        value: destination.id,
+        destinationId: destination.id,
+        destinationText: cleanDest,
+        label: destination.name,
+      }
+    } else if (extracted.destination.status === 'known') {
+      prefs.destination = {
+        status: 'known',
+        value: 'custom',
+        destinationId: '',
+        destinationText: cleanDest,
+        label: cleanDest,
+      }
+    }
+  }
   if (extracted.budget?.value != null) prefs.budget = { ...extracted.budget, basis: extracted.budgetType?.value || 'unknown' }
   const companions = extracted.companions?.value?.toLowerCase() || ''
   const group = companions.includes('pasang')
@@ -136,6 +221,6 @@ export function generatedItinerary(plan, prefs, selected) {
     stop.cost = Math.round(estimateBudget(destinationById[stop.destinationId], stop.endDay - stop.startDay + 1, prefs.transport) * 0.86)
     stop.travelIn = index ? estimateLeg(stops[index - 1].destinationId, stop.destinationId) : { hours: 2.5, mode: `Dari ${prefs.origin || 'titik awal'}, ${prefs.transport || 'pesawat'}` }
   })
-  const result = { ...shell, id: crypto.randomUUID(), stops, prefs: { ...prefs, ...shell.prefs }, source: 'ai', status: 'draft', facts: plan.facts }
-  return { ...result, costs: recalcCosts(result) }
+  const raw = { ...shell, id: crypto.randomUUID(), stops, prefs: { ...prefs, ...shell.prefs }, source: 'ai', status: 'draft', facts: plan.facts }
+  return applyCustomDestinationToItinerary(calibrateCostsToUserBudget(raw), prefs)
 }
