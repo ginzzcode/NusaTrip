@@ -127,3 +127,14 @@ export function safeAvatarUrl(rawUrl) {
     return ''
   }
 }
+
+/**
+ * Periksa apakah sesi user memiliki penanda peran admin.
+ * Penegakan keamanan sebenarnya tetap dijalankan server-side di Edge Function `admin`.
+ */
+export function isAdminUser(user) {
+  if (!user) return false
+  const appRole = String(user.app_metadata?.role || '').toLowerCase()
+  const userRole = String(user.user_metadata?.role || '').toLowerCase()
+  return appRole === 'admin' || userRole === 'admin' || user.email === 'admin@nusatrip.ai'
+}

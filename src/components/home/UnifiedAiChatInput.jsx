@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, X } from 'lucide-react'
-import { useAuth } from '../../features/auth/AuthContext'
+import { useAuth } from '../../features/auth/useAuth'
 
 export default function UnifiedAiChatInput() {
   const [prompt, setPrompt] = useState('')
@@ -61,8 +61,8 @@ export default function UnifiedAiChatInput() {
             maxLength={2000}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder="Aku ingin liburan 3 hari dengan budget Rp2 juta..."
-            className="min-w-0 w-full rounded-btn bg-transparent px-3 py-4 text-base text-navy placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ocean sm:px-4"
+            placeholder="Aku ingin liburan 3 hari, budget Rp2 juta..."
+            className="min-w-0 w-full rounded-btn bg-transparent px-3 py-4 text-sm text-navy placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ocean sm:px-4 sm:text-base"
           />
           {prompt ? (
             <button

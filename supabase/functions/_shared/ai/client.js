@@ -7,7 +7,7 @@ export function retryDelay(value, now = Date.now()) {
   return Number.isFinite(delay) ? Math.max(0, delay) : null
 }
 
-export function createAIClient(config, { fetchImpl = fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
+export function createAIClient(config, { fetchImpl = fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), onUsage = null } = {}) {
   // Capability negotiation is bounded separately from transient retries.
   const unsupported = new Set()
   return {
@@ -73,6 +73,9 @@ export function createAIClient(config, { fetchImpl = fetch, sleep = (ms) => new 
             }
             const content = choice?.message?.content
             if (typeof content !== 'string' || !content.trim()) throw new AIError('EMPTY_RESPONSE')
+            if (onUsage && payload?.usage) {
+              try { onUsage(payload.usage) } catch { /* Optional telemetry never fails completion. */ }
+            }
             return content.trim()
           }
         } catch (error) {

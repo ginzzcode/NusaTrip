@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { team } from '../data/team'
+import { aboutService } from '../services/aboutService'
+import { team as defaultTeam } from '../data/team'
 
 const profileLabels = { github: 'GitHub', linkedin: 'LinkedIn', portfolio: 'Portofolio' }
 
@@ -13,19 +14,40 @@ function profileUrl(value) {
   }
 }
 
+function safePortraitSrc(value) {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed
+  return profileUrl(trimmed) || ''
+}
+
 function MemberPortrait({ member }) {
   const [failed, setFailed] = useState(false)
+  const src = safePortraitSrc(member.photo)
 
   return (
     <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-card border border-line bg-ice sm:aspect-square">
-      {member.photo && !failed ? (
-        <img src={member.photo} alt={`Foto ${member.name || 'anggota tim'}`} loading="lazy" decoding="async" className="h-full w-full object-cover" onError={() => setFailed(true)} />
+      {src && !failed ? (
+        <img
+          src={src}
+          alt={`Foto ${member.name || 'anggota tim'}`}
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-cover"
+          onError={() => setFailed(true)}
+        />
       ) : (
         <div className="px-6 text-center">
-          <span aria-hidden="true" className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-sky font-display text-3xl text-ocean">
+          <span
+            aria-hidden="true"
+            className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-sky font-display text-3xl text-ocean"
+          >
             {member.name ? member.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('') : '?'}
           </span>
-          <p className="mt-5 text-sm text-body">{failed ? 'Foto belum dapat ditampilkan' : 'Foto belum ditambahkan'}</p>
+          <p className="mt-5 text-sm text-body">
+            {failed ? 'Foto belum dapat ditampilkan' : 'Foto belum ditambahkan'}
+          </p>
         </div>
       )}
     </div>
@@ -43,25 +65,51 @@ function MemberProfile({ member }) {
       <MemberPortrait key={member.photo} member={member} />
       <div className="flex min-w-0 flex-col justify-center">
         <p className="text-sm text-ocean">{member.role || '[Peran dalam tim]'}</p>
-        <h3 className="mt-2 break-words font-display text-3xl text-ivory sm:text-4xl">{member.name || '[Nama pembuat]'}</h3>
+        <h3 className="mt-2 break-words font-display text-3xl text-ivory sm:text-4xl">
+          {member.name || '[Nama pembuat]'}
+        </h3>
         <p className="mt-5 max-w-xl whitespace-pre-line break-words text-[0.95rem] leading-relaxed text-body">
           {member.bio || '[Tulis bio singkat, bidang yang ditekuni, dan kontribusi dalam pembuatan NusaTrip.]'}
         </p>
         {links.length ? (
           <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-1" aria-label={`Profil ${member.name || 'anggota tim'}`}>
             {links.map(({ type, href }) => (
-              <li key={type}><a href={href} target="_blank" rel="noopener noreferrer" className="link-subtle inline-flex min-h-11 items-center text-sm text-ocean underline decoration-ocean/40 underline-offset-4 hover:text-navy">{profileLabels[type] || type}<span className="sr-only"> (tab baru)</span></a></li>
+              <li key={type}>
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="link-subtle inline-flex min-h-11 items-center text-sm text-ocean underline decoration-ocean/40 underline-offset-4 hover:text-navy"
+                >
+                  {profileLabels[type] || type}
+                  <span className="sr-only"> (tab baru)</span>
+                </a>
+              </li>
             ))}
           </ul>
-        ) : <p className="mt-6 text-xs text-muted">Tautan profil belum ditambahkan.</p>}
+        ) : (
+          <p className="mt-6 text-xs text-muted">Tautan profil belum ditambahkan.</p>
+        )}
       </div>
     </article>
   )
 }
 
 export default function AboutPage() {
+  const [team, setTeam] = useState(() => defaultTeam)
+
+  useEffect(() => {
+    let active = true
+    aboutService.load().then((loaded) => {
+      if (active && loaded) setTeam(loaded)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
   const isTemplate = !team.name && !team.introduction
-  const email = team.email.trim()
+  const email = (team.email || '').trim()
   const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 
   return (
@@ -96,7 +144,7 @@ export default function AboutPage() {
           <h2 id="creators-title" className="font-display text-3xl text-ivory sm:text-4xl">Orang di balik layar</h2>
           <p className="text-sm text-muted">Tim pembuat NusaTrip</p>
         </div>
-        {team.members.length ? team.members.map((member) => <MemberProfile key={member.id} member={member} />) : (
+        {team.members?.length ? team.members.map((member) => <MemberProfile key={member.id} member={member} />) : (
           <p className="border-t border-line py-10 text-body">Profil pembuat belum ditambahkan.</p>
         )}
       </section>

@@ -27,8 +27,14 @@ async function setup(page) {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => {
-    const expectedFailure = message.location().url.includes('/functions/v1/ai') && /status of (503|504)/.test(message.text())
-    if (message.type() === 'error' && !expectedFailure) errors.push(`${message.text()} ${message.location().url}`)
+    const url = message.location().url || ''
+    const text = message.text() || ''
+    const expectedFailure = url.includes('/functions/v1/ai') && /status of (503|504)/.test(text)
+    const externalQuotaFailure =
+      /Maps Demo Key limit reached/i.test(text) ||
+      ((url.includes('routes.googleapis.com') || url.includes('router.project-osrm.org')) &&
+        /status of (403|429)/i.test(text))
+    if (message.type() === 'error' && !expectedFailure && !externalQuotaFailure) errors.push(`${text} ${url}`)
   })
   await page.addInitScript(({ userId }) => {
     const user = { id: userId, email: 'planning@example.test', user_metadata: {}, app_metadata: {}, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' }

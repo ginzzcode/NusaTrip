@@ -4,11 +4,11 @@ const evidence = 'docs/screenshots'
 
 async function assertLayout(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(18, 16, 14)')
-  // Charcoal/ivory/amber: at most one amber CTA per screen.
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(22, 21, 19)')
+  // Soft slate/linen/sandstone: at most one primary accent CTA per screen.
   const amberActions = await page.locator('button, a').evaluateAll((elements) => elements.filter((element) => {
     const box = element.getBoundingClientRect()
-    return box.width > 0 && box.height > 0 && box.top < innerHeight && box.bottom > 0 && getComputedStyle(element).backgroundColor === 'rgb(237, 189, 123)'
+    return box.width > 0 && box.height > 0 && box.top < innerHeight && box.bottom > 0 && getComputedStyle(element).backgroundColor === 'rgb(214, 173, 120)'
   }).length)
   expect(amberActions).toBeLessThanOrEqual(1)
 }
@@ -78,7 +78,7 @@ test('planning, review, map selection and zoom retain the identity', async ({ pa
   const marker = map.getByRole('button', { name: /^Pilih 1\./ })
   await marker.click()
   await expect(marker).toHaveAttribute('aria-pressed', 'true')
-  await expect(marker.locator('span').first()).toHaveCSS('background-color', 'rgb(237, 189, 123)')
+  await expect(marker.locator('span').first()).toHaveCSS('background-color', 'rgb(214, 173, 120)')
   await expect(map.getByRole('status')).toContainText('Dipilih: 1.')
   await expect(map.getByRole('article', { name: 'Overlay detail titik terpilih' })).toBeVisible()
   await expect(map.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible()
@@ -92,7 +92,8 @@ test('planning, review, map selection and zoom retain the identity', async ({ pa
   await map.screenshot({ path: `${evidence}/identity-map-${testInfo.project.name}.png` })
   await page.getByRole('button', { name: 'Simpan perubahan', exact: true }).click()
   await page.getByRole('link', { name: 'Semua perjalanan' }).click()
-  await expect(page.getByText('Masih berupa draf')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Perjalanan tersimpan' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Masih berupa draf' })).toHaveCount(0)
   await assertLayout(page)
   await page.screenshot({ path: `${evidence}/identity-trips-${testInfo.project.name}.png`, fullPage: true })
   for (const width of [768, 1024]) {

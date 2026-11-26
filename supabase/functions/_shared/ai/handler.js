@@ -27,7 +27,7 @@ async function readPayload(request) {
   } catch { throw new AIError('INVALID_INPUT') }
 }
 
-export function createHandler({ env, authenticate, consumeQuota, loadTrip, clientFactory = createAIClient }) {
+export function createHandler({ env, authenticate, consumeQuota, loadTrip, clientFactory = createAIClient, logUsage = null }) {
   return async (request) => {
     const headers = {
       'Access-Control-Allow-Origin': '*',
@@ -38,14 +38,23 @@ export function createHandler({ env, authenticate, consumeQuota, loadTrip, clien
     }
     const respond = (body, status = 200) => new Response(JSON.stringify(body), { status, headers })
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
+    const startedAt = Date.now()
+    let identity = null
+    let input = null
+    let totalTokens = 0
+    let usageStatus = 'success'
+    let errorCode = null
     try {
       if (request.method !== 'POST') return respond({ ok: false, error: safeError(new AIError('INVALID_INPUT')) }, 405)
       const token = request.headers.get('Authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1]
       if (!token || token.length > 8192) throw new AIError('UNAUTHORIZED')
-      const identity = await authenticate(token)
+      identity = await authenticate(token)
       if (!identity?.user?.id) throw new AIError('UNAUTHORIZED')
-      const input = await readPayload(request)
-      if (!await consumeQuota(identity)) throw new AIError('RATE_LIMIT', { retryable: true, retryAfter: 60000 })
+      input = await readPayload(request)
+      if (!await consumeQuota(identity)) {
+        usageStatus = 'rate_limited'
+        throw new AIError('RATE_LIMIT', { retryable: true, retryAfter: 60000 })
+      }
       if (input.feature === 'health') {
         let config
         try { config = readConfig(env) } catch {
@@ -65,15 +74,32 @@ export function createHandler({ env, authenticate, consumeQuota, loadTrip, clien
       }
       const config = readConfig(env)
       if (input.options?.maxTokens > config.maxTokens) throw new AIError('INVALID_INPUT')
-      const services = createAIServices(clientFactory(config))
+      const client = clientFactory(config, {
+        onUsage: (usage) => {
+          totalTokens += Number(usage?.total_tokens || 0) || 0
+        },
+      })
+      const services = createAIServices(client)
       const data = input.feature === 'modifyItinerary'
         ? await services.modifyItinerary(input, trip)
         : await services[input.feature](input)
       return respond({ ok: true, data })
     } catch (error) {
       const safe = safeError(error)
+      if (usageStatus !== 'rate_limited') usageStatus = 'error'
+      errorCode = safe.code || 'INTERNAL'
       if (safe.retryAfter !== null) headers['Retry-After'] = String(Math.ceil(safe.retryAfter / 1000))
       return respond({ ok: false, error: safe }, error instanceof AIError ? error.status : 500)
+    } finally {
+      if (logUsage && identity?.user?.id && input?.feature && input.feature !== 'health') {
+        await Promise.resolve(logUsage(identity, {
+          feature: input.feature,
+          status: usageStatus,
+          errorCode,
+          durationMs: Math.max(0, Date.now() - startedAt),
+          totalTokens,
+        })).catch(() => {})
+      }
     }
   }
 }

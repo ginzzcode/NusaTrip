@@ -2,7 +2,8 @@ import { useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import DestinationCard, { CategoryTag } from '../components/destination/DestinationCard'
-import FilterPanel, { defaultFilters } from '../components/destination/FilterPanel'
+import FilterPanel from '../components/destination/FilterPanel'
+import { defaultFilters } from '../components/destination/filterDefaults'
 import Button from '../components/ui/Button'
 import Photo from '../components/ui/Photo'
 import Notice from '../components/ui/Notice'
@@ -21,9 +22,8 @@ export default function ExplorePage() {
     category: params.get('kategori') ?? 'semua',
     province: params.get('provinsi') ?? 'semua',
   }))
-  const [applied, setApplied] = useState(draft)
   const [status, setStatus] = useState('loading')
-  const [openId, setOpenId] = useState(params.get('destinasi'))
+  const openId = params.get('destinasi')
 
   // Jeda singkat meniru pemuatan data agar status memuat bisa diuji dan terlihat halus.
   useEffect(() => {
@@ -31,24 +31,30 @@ export default function ExplorePage() {
     return () => window.clearTimeout(timer)
   }, [])
 
-  // Sinkronkan filter ke URL supaya bisa dibagikan.
-  useEffect(() => {
-    setApplied(draft)
+  const syncUrl = (nextFilters) => {
     const next = new URLSearchParams(params)
-    if (draft.query) next.set('cari', draft.query)
+    if (nextFilters.query) next.set('cari', nextFilters.query)
     else next.delete('cari')
-    if (draft.category !== 'semua') next.set('kategori', draft.category)
+    if (nextFilters.category !== 'semua') next.set('kategori', nextFilters.category)
     else next.delete('kategori')
-    if (draft.province !== 'semua') next.set('provinsi', draft.province)
+    if (nextFilters.province !== 'semua') next.set('provinsi', nextFilters.province)
     else next.delete('provinsi')
     setParams(next, { replace: true })
-  }, [draft])
+  }
 
-  useEffect(() => {
-    const id = params.get('destinasi')
-    if (id) setOpenId(id)
-  }, [params])
+  const update = (patch) => {
+    const nextFilters = { ...draft, ...patch }
+    setDraft(nextFilters)
+    syncUrl(nextFilters)
+  }
 
+  const resetFilters = () => {
+    const fresh = { ...defaultFilters }
+    setDraft(fresh)
+    syncUrl(fresh)
+  }
+
+  const applied = draft
   const results = useMemo(() => {
     let list = searchDestinations(destinationList, applied.query)
     if (applied.category !== 'semua') list = list.filter((item) => item.category === applied.category)
@@ -65,8 +71,6 @@ export default function ExplorePage() {
     applied.category !== 'semua' ||
     applied.province !== 'semua' ||
     applied.maxBudget
-
-  const update = (patch) => setDraft((current) => ({ ...current, ...patch }))
 
   return (
     <div className="amber-glow-container min-h-[calc(100dvh-65px)]">
@@ -131,7 +135,7 @@ export default function ExplorePage() {
             {hasFilter ? (
               <button
                 type="button"
-                onClick={() => setDraft({ ...defaultFilters })}
+                onClick={resetFilters}
                 className="link-subtle min-h-11 text-[0.78rem] font-semibold text-ocean underline decoration-ocean/40 underline-offset-4 hover:decoration-ocean"
               >
                 Bersihkan semua filter
@@ -149,7 +153,7 @@ export default function ExplorePage() {
                 action={
                   <Button
                     variant="outline"
-                    onClick={() => setDraft({ ...defaultFilters })}
+                    onClick={resetFilters}
                   >
                     Setel ulang filter
                   </Button>
@@ -168,7 +172,6 @@ export default function ExplorePage() {
                             variant="outline"
                             className="flex-1"
                             onClick={() => {
-                              setOpenId(destination.id)
                               const next = new URLSearchParams(params)
                               next.set('destinasi', destination.id)
                               setParams(next)
@@ -200,7 +203,6 @@ export default function ExplorePage() {
         <DestinationDetailDialog
           destination={selected}
           onClose={() => {
-            setOpenId(null)
             const next = new URLSearchParams(params)
             next.delete('destinasi')
             setParams(next)

@@ -80,6 +80,19 @@ Migrasi ini mendefinisikan tabel profil, perjalanan, preferensi, itinerary, sert
 
 - Supabase client dan auth service sudah membaca kedua variabel environment tersebut.
 - Placeholder tidak dianggap sebagai konfigurasi Supabase aktif.
-- Proyek NusaTrip sudah dihubungkan dan ketiga migrasi remote diterapkan pada 18 November 2026, termasuk kuota AI dan metadata perjalanan. Edge Function `ai` sudah dideploy dan diuji dengan provider asli.
-- AI membutuhkan sesi Supabase asli. Sesi demo/pengujian browser tidak diterima backend AI. Penyimpanan perjalanan menunggu keberhasilan Supabase sebelum menampilkan hasil tersimpan.
+- Proyek NusaTrip sudah dihubungkan dan keempat migrasi remote diterapkan (termasuk `20261126000000_admin_and_analytics.sql` untuk tabel log penggunaan AI dan konten About Me). Edge Function `ai` dan `admin` sudah dideploy.
+- AI dan Admin Panel membutuhkan sesi Supabase asli. Penyimpanan perjalanan menunggu keberhasilan Supabase sebelum menampilkan hasil tersimpan.
+
+## 5. Mengakses Panel Admin (`/admin`)
+
+Panel Admin memantau pemakaian AI, grafik perkembangan user, dan menyediakan editor langsung untuk `/tentang-kami`. Untuk memberi akses admin pada akun Supabase Anda:
+
+1. **Via Supabase Secret (`ADMIN_EMAILS`)**:
+   ```powershell
+   npx supabase secrets set ADMIN_EMAILS="email-anda@gmail.com"
+   ```
+2. **Atau via SQL Editor Supabase**:
+   ```sql
+   UPDATE public.profiles SET role = 'admin' WHERE email = 'email-anda@gmail.com';
+   ```
 - Rincian konfigurasi, batas fitur, dan bukti pengujian tersedia di [docs/AI_SETUP.md](docs/AI_SETUP.md). Frontend hosting perlu dibuild/deploy terpisah agar memakai perubahan terbaru.

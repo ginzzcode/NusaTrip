@@ -158,14 +158,29 @@ export const tripService = {
     if (existingId) {
       const { data, error } = await supabase.from('trips').select('id,stops,total_days,updated_at')
         .eq('id', existingId).eq('user_id', session.user.id).maybeSingle()
-      if (error || !data) throw new Error('Perjalanan tersimpan tidak ditemukan. Muat ulang sebelum meminta usulan AI.')
-      if (JSON.stringify(currentActivities({ totalDays: data.total_days, stops: data.stops })) !== JSON.stringify(currentActivities(itinerary))) {
-        throw new Error('Ada perubahan belum tersinkron atau versi perjalanan berbeda. Simpan dan muat ulang sebelum meminta usulan AI.')
+      if (!error && data) {
+        if (JSON.stringify(currentActivities({ totalDays: data.total_days, stops: data.stops })) !== JSON.stringify(currentActivities(itinerary))) {
+          const { data: synced, error: syncError } = await supabase.from('trips').update({
+            title: itinerary.title || 'Perjalanan baru',
+            total_days: itinerary.totalDays || 1,
+            end_date: itinerary.endDate || null,
+            stops: itinerary.stops || [],
+            ai_plan: null,
+            status: itinerary.status || 'draft',
+            budget: itinerary.prefs?.budget || itinerary.budget || 0,
+            planning_metadata: metadata(itinerary),
+            updated_at: new Date().toISOString(),
+          }).eq('id', existingId).eq('user_id', session.user.id).select('id,updated_at').single()
+          if (syncError || !synced) {
+            throw new Error('Gagal menyinkronkan perubahan ke Supabase sebelum meminta usulan AI.')
+          }
+          return { id: synced.id, updated_at: synced.updated_at }
+        }
+        return { id: data.id, updated_at: data.updated_at }
       }
-      return { id: data.id, updated_at: data.updated_at }
     }
-    const remoteId = crypto.randomUUID()
-    const { data, error } = await supabase.from('trips').insert({
+    const remoteId = existingId || crypto.randomUUID()
+    const { data, error } = await supabase.from('trips').upsert({
       id: remoteId, user_id: session.user.id, title: itinerary.title,
       total_days: itinerary.totalDays, stops: itinerary.stops, ai_plan: null,
       status: itinerary.status || 'draft', start_date: itinerary.startDate || null, end_date: itinerary.endDate || null,
@@ -182,10 +197,17 @@ export const tripService = {
     const { data: { session }, error: sessionError } = await supabase.auth.getSession()
     if (sessionError || !session) throw new Error('Silakan masuk kembali untuk menerapkan usulan AI.')
     const { data, error } = await supabase.from('trips').update({
-      stops: itinerary.stops, ai_plan: null, planning_metadata: metadata(itinerary), updated_at: new Date().toISOString(),
+      stops: itinerary.stops,
+      total_days: itinerary.totalDays || 1,
+      end_date: itinerary.endDate || null,
+      status: itinerary.status || 'draft',
+      ai_plan: null,
+      planning_metadata: metadata(itinerary),
+      updated_at: new Date().toISOString(),
     }).eq('id', proposal.tripId).eq('user_id', session.user.id)
-      .eq('updated_at', proposal.baseUpdatedAt).select('id').maybeSingle()
+      .eq('updated_at', proposal.baseUpdatedAt).select('id,updated_at').maybeSingle()
     if (error || !data) throw new Error('Perjalanan berubah atau tidak dapat disimpan. Muat ulang dan minta usulan baru.')
+    return data
   },
 
   async remove(id) {

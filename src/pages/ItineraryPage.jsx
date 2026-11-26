@@ -5,10 +5,11 @@ import Button from '../components/ui/Button'
 import Notice from '../components/ui/Notice'
 import { EmptyState, ErrorState } from '../components/ui/States'
 import { Spinner } from '../components/ui/Skeleton'
-import { useToast } from '../components/ui/Toast'
+import { useToast } from '../hooks/useToast'
 import TimelineStop from '../components/itinerary/TimelineStop'
 import ItineraryMap from '../components/itinerary/ItineraryMap'
-import AssistantPanel, { useAssistant } from '../features/ai-assistant/AssistantPanel'
+import AssistantPanel from '../features/ai-assistant/AssistantPanel'
+import { useAssistant } from '../features/ai-assistant/useAssistant'
 import { assignTimelineSchedule, calibrateCostsToUserBudget, recalcCosts } from '../services/itineraryMock'
 import { removeStop } from '../services/aiMock'
 import { tripService } from '../services/tripService'
@@ -48,7 +49,8 @@ export default function ItineraryPage() {
   }, [id])
 
   const setItinerary = useCallback((next) => {
-    const refreshed = { ...next, costs: recalcCosts(next) }
+    const normalized = withDestinations(next)
+    const refreshed = { ...normalized, costs: recalcCosts(normalized) }
     setState((current) => ({ ...current, itinerary: refreshed }))
     return refreshed
   }, [])
@@ -56,8 +58,13 @@ export default function ItineraryPage() {
   const persist = useCallback(
     async (next, message, options) => {
       try {
-        await tripService.save(next, options)
+        const savedRecord = await tripService.save(next, options)
         setSavedAt(new Date())
+        if (savedRecord?.remoteId && savedRecord.remoteId !== next.remoteId) {
+          setState((current) =>
+            current.itinerary ? { ...current, itinerary: { ...current.itinerary, remoteId: savedRecord.remoteId } } : current,
+          )
+        }
         if (message) push(message)
       } catch (cause) {
         push(cause.message ?? 'Perubahan gagal disimpan.', 'error')
@@ -137,10 +144,19 @@ export default function ItineraryPage() {
               <span className="rounded-pill border border-ocean/35 bg-ice px-2.5 py-0.5 text-[0.66rem] font-bold uppercase tracking-wider text-ocean">
                 Dashboard Perjalanan
               </span>
+              <span
+                className={`rounded-pill border px-2.5 py-0.5 text-[0.66rem] font-semibold ${
+                  itinerary.status !== 'draft'
+                    ? 'border-success/40 bg-success-soft text-success'
+                    : 'border-line bg-subtle text-muted'
+                }`}
+              >
+                {itinerary.status !== 'draft' ? 'Tersimpan' : 'Draf'}
+              </span>
             </div>
             {savedAt ? (
               <p className="text-[0.74rem] text-muted">
-                Tersimpan {savedAt.toLocaleTimeString('id-ID')}
+                Diperbarui {savedAt.toLocaleTimeString('id-ID')}
               </p>
             ) : null}
           </div>
@@ -171,7 +187,8 @@ export default function ItineraryPage() {
                 variant="accent"
                 size="sm"
                 onClick={async () => {
-                  await persist(itinerary, 'Itinerary disimpan.')
+                  const updated = setItinerary({ ...itinerary, status: 'saved' })
+                  await persist(updated, 'Itinerary disimpan.')
                 }}
               >
                 Simpan perubahan

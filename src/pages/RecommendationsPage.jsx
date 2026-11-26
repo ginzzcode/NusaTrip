@@ -41,23 +41,19 @@ export default function RecommendationsPage() {
     [params, draft],
   )
 
-  const [status, setStatus] = useState('loading')
   const [selected, setSelected] = useState([])
-  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [scored, setScored] = useState([])
   const [attempt, setAttempt] = useState(0)
+  const missingPrefs = !prefs.origin || !prefs.interests.length
+  const requestKey = missingPrefs ? '' : `${JSON.stringify(prefs)}::${attempt}`
+  const [fetchState, setFetchState] = useState({ key: '', status: 'loading', scored: [], error: '' })
   const generation = useRef(null)
   const retryAt = useRef(0)
-  const missingPrefs = !prefs.origin || !prefs.interests.length
 
   useEffect(() => {
-    if (missingPrefs) return
+    if (missingPrefs) return undefined
     const controller = new AbortController()
-    setStatus('loading')
-    setError('')
-    setScored([])
-    setSelected([])
     ai.recommendDestinations(
       { preferences: planningPreferences(prefs), ...planningExtraContext(prefs) },
       { signal: controller.signal },
@@ -69,17 +65,16 @@ export default function RecommendationsPage() {
         const estimatedPerPerson = estimateBudget(destination, prefs.days, prefs.transport)
         return { destination, reasons: [item.explanation], cautions: [], estimatedPerPerson, estimatedTotal: estimatedPerPerson * prefs.travellers }
       })
-      setScored(items)
-      setStatus('ready')
+      setFetchState({ key: requestKey, status: 'ready', scored: items, error: '' })
+      setSelected([])
     }).catch((cause) => {
       if (!controller.signal.aborted) {
-        // Jika sesi pengujian/demo lokal (UNAUTHORIZED tanpa token backend), fallback ke skor lokal
         if (cause.code === 'UNAUTHORIZED') {
           try {
             const fallbackItems = scoreDestinations(prefs)
             if (fallbackItems && fallbackItems.length > 0) {
-              setScored(fallbackItems.slice(0, 5))
-              setStatus('ready')
+              setFetchState({ key: requestKey, status: 'ready', scored: fallbackItems.slice(0, 5), error: '' })
+              setSelected([])
               return
             }
           } catch {
@@ -87,12 +82,16 @@ export default function RecommendationsPage() {
           }
         }
         retryAt.current = Date.now() + (cause.retryAfter || 0)
-        setError(cause.message)
-        setStatus('error')
+        setFetchState({ key: requestKey, status: 'error', scored: [], error: cause.message })
       }
     })
     return () => controller.abort()
-  }, [prefs, missingPrefs, attempt])
+  }, [prefs, missingPrefs, requestKey])
+
+  const status = !missingPrefs && fetchState.key !== requestKey ? 'loading' : fetchState.status
+  const scored = fetchState.key === requestKey ? fetchState.scored : []
+  const error = actionError || (fetchState.key === requestKey ? fetchState.error : '')
+  const setError = setActionError
 
   useEffect(() => () => generation.current?.abort(), [])
 
@@ -157,7 +156,7 @@ export default function RecommendationsPage() {
           <EmptyState
             title="Isi rencana dulu sebelum melihat rekomendasi"
             message="Halaman ini membutuhkan kota keberangkatan dan minimal satu minat. Mulai dari penyusun rencana atau adaptive onboarding."
-            action={<Button to="/onboarding" state={{ freshPlan: true }} variant="amber">Buka penyusun rencana</Button>}
+            action={<Button to="/onboarding" state={{ freshPlan: true }} variant="accent">Buka penyusun rencana</Button>}
           />
         </div>
       </div>

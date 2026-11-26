@@ -2,16 +2,7 @@ import { useMemo, useState } from 'react'
 import { SlidersHorizontal, X } from 'lucide-react'
 import { categories, provinces } from '../../data/destinations'
 import { sortOptions } from '../../services/exploreMock'
-
-const defaultFilters = {
-  query: '',
-  category: 'semua',
-  province: 'semua',
-  maxBudget: '',
-  sortBy: 'popular',
-}
-
-export { defaultFilters }
+import { defaultFilters } from './filterDefaults'
 
 /**
  * Share filter controls between the desktop sidebar and mobile panel.

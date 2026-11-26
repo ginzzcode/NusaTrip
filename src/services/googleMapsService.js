@@ -1,9 +1,17 @@
 const GOOGLE_SCRIPT_ID = 'nusatrip-google-maps-sdk'
 let sdkPromise = null
 let googleRoutesBlockedUntil = 0
+let googleMapsAuthFailed = false
+const authFailureListeners = new Set()
 
 export function resetGoogleRoutesCooldown() {
   googleRoutesBlockedUntil = 0
+}
+
+export function onGoogleMapsAuthFailure(listener) {
+  if (googleMapsAuthFailed) listener()
+  authFailureListeners.add(listener)
+  return () => authFailureListeners.delete(listener)
 }
 
 export function getGoogleMapsApiKey() {
@@ -56,6 +64,8 @@ export function loadGoogleMapsApi() {
     }
 
     window.gm_authFailure = () => {
+      googleMapsAuthFailed = true
+      authFailureListeners.forEach((fn) => fn())
       if (typeof prevAuthFailure === 'function') prevAuthFailure()
       finishError('Autentikasi Google Maps API gagal. Periksa API key dan pembatasan domain.')
     }
@@ -99,24 +109,92 @@ export function loadGoogleMapsApi() {
   return sdkPromise
 }
 
-export async function geocodeCityWithGoogle(cityName) {
-  if (!cityName || !isGoogleMapsConfigured()) return null
+const GEO_CACHE_KEY = 'nusatrip:geo-cache:v1'
+const ROUTES_CACHE_KEY = 'nusatrip:gmaps-routes:v1'
+const ROUTES_TTL_MS = 24 * 60 * 60 * 1000
+
+function readLocalCache(storageKey, maxAgeMs = ROUTES_TTL_MS) {
   try {
-    const maps = await loadGoogleMapsApi()
-    const geocoder = new maps.Geocoder()
-    const response = await geocoder.geocode({
-      address: `${cityName}, Indonesia`,
-      componentRestrictions: { country: 'ID' },
-    })
-    const location = response?.results?.[0]?.geometry?.location
-    if (!location) return null
-    return {
-      lat: location.lat(),
-      lng: location.lng(),
-      name: cityName,
+    if (typeof window === 'undefined' || !window.localStorage) return {}
+    const raw = window.localStorage.getItem(storageKey)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return {}
+    const now = Date.now()
+    const valid = {}
+    for (const [k, entry] of Object.entries(parsed)) {
+      if (entry && (!maxAgeMs || now - (entry.ts || 0) < maxAgeMs)) {
+        valid[k] = entry
+      }
     }
+    return valid
+  } catch {
+    return {}
+  }
+}
+
+function writeLocalCacheEntry(storageKey, entryKey, value, maxEntries = 40) {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return
+    const cache = readLocalCache(storageKey)
+    cache[entryKey] = { ts: Date.now(), data: value }
+    const entries = Object.entries(cache)
+    if (entries.length > maxEntries) {
+      entries.sort((a, b) => (b[1]?.ts || 0) - (a[1]?.ts || 0))
+    }
+    window.localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(entries.slice(0, maxEntries))))
+  } catch {
+    // Abaikan kuota storage
+  }
+}
+
+export async function geocodeCityWithGoogle(cityName) {
+  const cleanName = String(cityName || '').trim()
+  if (!cleanName) return null
+  const cacheKey = cleanName.toLowerCase()
+  const cached = readLocalCache(GEO_CACHE_KEY, 7 * 24 * 60 * 60 * 1000)[cacheKey]
+  if (cached?.data) return cached.data
+
+  if (isGoogleMapsConfigured()) {
+    try {
+      const maps = await loadGoogleMapsApi()
+      const geocoder = new maps.Geocoder()
+      const response = await geocoder.geocode({
+        address: `${cleanName}, Indonesia`,
+        componentRestrictions: { country: 'ID' },
+      })
+      const location = response?.results?.[0]?.geometry?.location
+      if (location) {
+        const coords = { lat: location.lat(), lng: location.lng(), name: cleanName }
+        writeLocalCacheEntry(GEO_CACHE_KEY, cacheKey, coords)
+        return coords
+      }
+    } catch {
+      // Lanjut fallback Nominatim OpenStreetMap jika Google Geocoder dibatasi billing
+    }
+  }
+
+  if (typeof fetch === 'undefined' || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    return null
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 3200)
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=id&limit=1&q=${encodeURIComponent(cleanName)}`
+    const response = await fetch(url, { signal: controller.signal, headers: { 'Accept-Language': 'id' } })
+    if (!response.ok) return null
+    const results = await response.json()
+    const first = Array.isArray(results) ? results[0] : null
+    const lat = Number(first?.lat)
+    const lng = Number(first?.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+    const coords = { lat, lng, name: cleanName }
+    writeLocalCacheEntry(GEO_CACHE_KEY, cacheKey, coords)
+    return coords
   } catch {
     return null
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -175,10 +253,15 @@ export function decodeGooglePolyline(encoded) {
 export async function fetchGoogleDirectionsLeg(fromPoint, toPoint, travelMode = 'DRIVING') {
   if (!fromPoint || !toPoint || !isGoogleMapsConfigured() || typeof fetch === 'undefined') return null
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return null
+
+  const modeKey = ['DRIVING', 'WALKING', 'TRANSIT'].includes(travelMode) ? travelMode : 'DRIVING'
+  const routeCacheKey = `${fromPoint.lat.toFixed(4)},${fromPoint.lng.toFixed(4)}->${toPoint.lat.toFixed(4)},${toPoint.lng.toFixed(4)}|${modeKey}`
+  const cachedRoute = readLocalCache(ROUTES_CACHE_KEY)[routeCacheKey]
+  if (cachedRoute?.data) return cachedRoute.data
+
   if (Date.now() < googleRoutesBlockedUntil) return null
 
   const apiKey = getGoogleMapsApiKey()
-  const modeKey = ['DRIVING', 'WALKING', 'TRANSIT'].includes(travelMode) ? travelMode : 'DRIVING'
   const routesTravelMode = modeKey === 'WALKING' ? 'WALK' : modeKey === 'TRANSIT' ? 'TRANSIT' : 'DRIVE'
 
   const controller = new AbortController()
@@ -241,7 +324,7 @@ export async function fetchGoogleDirectionsLeg(fromPoint, toPoint, travelMode = 
       }
     })
 
-    return {
+    const computed = {
       source: 'google-maps',
       travelMode: modeKey,
       summary: route.description ? `Melalui ${route.description}` : 'Rute Google Maps',
@@ -250,6 +333,8 @@ export async function fetchGoogleDirectionsLeg(fromPoint, toPoint, travelMode = 
       path: path.length >= 2 ? path : [fromPoint, toPoint],
       steps,
     }
+    writeLocalCacheEntry(ROUTES_CACHE_KEY, routeCacheKey, computed)
+    return computed
   } catch {
     return null
   } finally {

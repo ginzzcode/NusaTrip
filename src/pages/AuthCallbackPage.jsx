@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, ShieldCheck } from 'lucide-react'
-import { useAuth } from '../features/auth/AuthContext'
+import { useAuth } from '../features/auth/useAuth'
 import { authService } from '../services/authService'
 import { extractOAuthCallbackParams, formatGoogleAuthError, sanitizeReturnTo } from '../lib/authHelpers'
 
@@ -37,10 +37,10 @@ export default function AuthCallbackPage() {
       return undefined
     }
 
-    // 3. Jika inisialisasi AuthContext selesai tanpa user, tunggu sebentar lalu tampilkan error yang jelas
+    // 3. Jika inisialisasi AuthContext selesai tanpa user, tunggu PKCE token exchange selesai lalu tampilkan error yang jelas
     if (!loading && !user) {
       const hasTokenHints = Boolean(callbackParams.code || callbackParams.accessToken)
-      const waitMs = hasTokenHints ? 2500 : 800
+      const waitMs = hasTokenHints ? 6500 : 1200
       const timer = window.setTimeout(() => {
         authService.clearOAuthReturnTo()
         setErrorMessage(

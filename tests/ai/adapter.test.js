@@ -33,3 +33,44 @@ test('review rejects stale local state and unsupported cross-block edits', () =>
   proposal.proposed.activities[0].destinationId = 'borobudur'
   assert.throws(() => reviewAIProposal(trip, proposal, 'x'), /lintas blok/)
 })
+
+test('review applies real budget saving and duration reduction instructions when requested', () => {
+  const twoDayTrip = {
+    totalDays: 2,
+    startDate: '2026-12-01',
+    endDate: '2026-12-02',
+    prefs: { origin: 'Jakarta', travellers: 2 },
+    stops: [
+      {
+        id: 'ubud-0',
+        destinationId: 'ubud-sawah',
+        name: 'Ubud',
+        startDay: 1,
+        endDay: 2,
+        lodging: 'Hotel Nyaman Ubud',
+        cost: 400000,
+        transportCost: 300000,
+        activities: [
+          { day: 1, title: 'Sawah Pagi', detail: 'Tegallalang' },
+          { day: 2, title: 'Pasar Ubud', detail: 'Kerajinan' },
+        ],
+      },
+    ],
+  }
+  const base2 = currentActivities(twoDayTrip)
+  const calmProp = {
+    requiresConfirmation: true,
+    base: base2,
+    proposed: structuredClone(base2),
+    changes: [{ type: 'update', activityId: base2.activities[0].id, reason: 'Opsi hemat' }],
+  }
+  const cheaper = reviewAIProposal(twoDayTrip, calmProp, 'Turunkan biaya sekitar 15 persen')
+  assert.ok(cheaper.itinerary.stops[0].cost < twoDayTrip.stops[0].cost)
+  assert.match(cheaper.itinerary.stops[0].lodging, /Opsi hemat/)
+  assert.ok(cheaper.itinerary.costs.total < 400000 * 2 + 300000)
+
+  const shorter = reviewAIProposal(twoDayTrip, calmProp, 'Kurangi satu hari')
+  assert.equal(shorter.itinerary.totalDays, 1)
+  assert.equal(shorter.itinerary.endDate, '2026-12-01')
+  assert.equal(shorter.itinerary.stops[0].activities.length, 1)
+})

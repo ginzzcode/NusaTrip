@@ -12,6 +12,7 @@ import { buildStandardPrefsFromState, useAdaptivePlanning } from '../hooks/useAd
 import { destinationById, interestOptions, transportModes } from '../data/destinations'
 import { NOTICE } from '../lib/config'
 import { formatRupiah } from '../lib/format'
+import { validatePlanningQuestion } from '../lib/planningValidation'
 import { buildAndSaveCompletePlan } from '../services/directPlanService'
 import { tripService } from '../services/tripService'
 
@@ -113,46 +114,9 @@ export default function TripBuilderPage() {
   }
 
   const validateCurrentStep = () => {
-    if (!currentQuestion || !currentQuestion.required) return true
-    const field = currentQuestion.targetField
-    if (field === 'origin' && !prefs.origin?.value?.trim()) {
-      setStepError('Pilih atau tulis kota keberangkatan Anda.')
-      return false
-    }
-    if (field === 'destination' && prefs.destination?.status !== 'known') {
-      setStepError('Pilih salah satu tujuan atau biarkan AI mencarikan rekomendasi.')
-      return false
-    }
-    if (field === 'duration' && !prefs.duration?.value) {
-      setStepError('Pilih perkiraan lama perjalanan Anda.')
-      return false
-    }
-    if (field === 'budget' && (!prefs.budget?.value || prefs.budget?.basis === 'unknown')) {
-      setStepError('Pilih perkiraan anggaran dan basis perhitungannya.')
-      return false
-    }
-    if (field === 'companions' && (!prefs.travelGroup?.value || !prefs.travellers?.value)) {
-      setStepError('Pilih rekan dan jumlah peserta perjalanan.')
-      return false
-    }
-    if (field === 'interests' && !prefs.interests?.value?.length) {
-      setStepError('Pilih minimal satu minat agar rekomendasi bisa disusun.')
-      return false
-    }
-    if (field === 'transport' && (prefs.transport?.status !== 'known' || !prefs.transport?.value)) {
-      setStepError('Pilih moda transportasi yang ingin digunakan.')
-      return false
-    }
-    if (field === 'custom') {
-      const answer = customAnswers[currentQuestion.id]
-      const empty = Array.isArray(answer) ? answer.length === 0 : !String(answer || '').trim()
-      if (empty) {
-        setStepError('Lengkapi jawaban pertanyaan ini terlebih dahulu.')
-        return false
-      }
-    }
-    setStepError('')
-    return true
+    const message = validatePlanningQuestion(currentQuestion, prefs, customAnswers)
+    setStepError(message)
+    return !message
   }
 
   const openManualRecommendations = () => {

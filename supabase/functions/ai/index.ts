@@ -27,4 +27,16 @@ Deno.serve(createHandler({
     if (error) throw new AIError('INTERNAL')
     return data
   },
+  logUsage: async (
+    { db }: { db: ReturnType<typeof createClient> },
+    entry: { feature: string; status: string; errorCode: string | null; durationMs: number; totalTokens: number },
+  ) => {
+    await db.rpc('log_ai_usage', {
+      p_feature: entry.feature,
+      p_status: entry.status,
+      p_error_code: entry.errorCode,
+      p_duration_ms: entry.durationMs,
+      p_tokens: entry.totalTokens,
+    })
+  },
 }))

@@ -29,8 +29,8 @@ export const formatDate = (isoDate) =>
   })
 
 export const addDays = (isoDate, days) => {
-  const date = new Date(`${isoDate}T00:00:00`)
-  date.setDate(date.getDate() + days)
+  const date = new Date(`${isoDate}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
   return date.toISOString().slice(0, 10)
 }
 

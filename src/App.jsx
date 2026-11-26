@@ -14,6 +14,7 @@ const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage'))
 const AdaptiveOnboardingPage = lazy(() => import('./pages/AdaptiveOnboardingPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 const AboutPage = lazy(() => import('./pages/AboutPage'))
+const AdminPage = lazy(() => import('./pages/AdminPage'))
 
 export default function App() {
   return (
@@ -64,6 +65,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <MyTripsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="admin"
+          element={
+            <ProtectedRoute>
+              <AdminPage />
             </ProtectedRoute>
           }
         />

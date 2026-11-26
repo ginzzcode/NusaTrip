@@ -5,11 +5,24 @@ const remoteId = '11111111-1111-4111-8111-111111111111'
 const base = { totalDays: 1, activities: [{ id: 'ubud-0:activity:0', day: 1, order: 1, destinationId: 'ubud-sawah', description: 'Kunjungan budaya. Jelajah kawasan', suggestedVisitMinutes: 60 }] }
 const change = { type: 'update', activityId: base.activities[0].id, reason: 'Kurangi durasi kegiatan', patch: { suggestedVisitMinutes: 30 } }
 
+function isIgnorableExternalConsoleError(message) {
+  const url = message.location().url || ''
+  const text = message.text() || ''
+  if (/Maps Demo Key limit reached/i.test(text)) return true
+  if (
+    (url.includes('routes.googleapis.com') || url.includes('router.project-osrm.org')) &&
+    /status of (403|429)/i.test(text)
+  ) {
+    return true
+  }
+  return false
+}
+
 async function setup(page, responder) {
   const errors = []
   let commits = 0
   page.on('pageerror', (error) => errors.push(error.message))
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(`${message.text()} ${message.location().url}`) })
+  page.on('console', (message) => { if (message.type() === 'error' && !isIgnorableExternalConsoleError(message)) errors.push(`${message.text()} ${message.location().url}`) })
   await page.addInitScript(({ userId }) => {
     const user = { id: userId, email: 'unit@example.test', user_metadata: {}, app_metadata: {}, aud: 'authenticated', created_at: '2026-01-01T00:00:00Z' }
     const expires = Math.floor(Date.now() / 1000) + 3600

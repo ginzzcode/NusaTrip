@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, Compass, Sparkles } from 'lucide-react'
+import { ArrowUpRight, Compass } from 'lucide-react'
 import AmbientMarqueeCarousel from '../components/home/AmbientMarqueeCarousel'
 import UnifiedAiChatInput from '../components/home/UnifiedAiChatInput'
 import Hero3dPerspectiveShowcase from '../components/home/Hero3dPerspectiveShowcase'
@@ -19,24 +19,23 @@ export default function LandingPage() {
 
         <div className="shell landing-entrance text-center relative z-10" style={{ '--entrance-delay': '50ms' }}>
           
-          {/* Top Pill Eyebrow (from reference) */}
-          <div className="inline-flex items-center gap-2 rounded-pill border border-ocean/40 bg-ice/80 px-3.5 py-1.5 text-xs font-semibold text-ocean backdrop-blur-md mb-5 shadow-sm">
-            <Sparkles className="h-3.5 w-3.5 text-ocean" />
-            <span>Asisten AI Perencana Liburan Nusantara #1</span>
+          {/* Top Eyebrow */}
+          <div className="mb-5 inline-flex items-center gap-2 rounded-pill border border-line bg-paper/80 px-3.5 py-1.5 text-xs font-medium tracking-wide text-ocean backdrop-blur-sm">
+            <span>Perencana Perjalanan Kepulauan Nusantara</span>
           </div>
 
           {/* Main Headline */}
           <h1
             id="hero-title"
-            className="hero-title mx-auto max-w-4xl font-display text-[clamp(2.5rem,5.5vw,5rem)] leading-[1.08] tracking-[-0.035em] text-ivory"
+            className="hero-title mx-auto max-w-4xl font-display text-[clamp(2.4rem,5.2vw,4.7rem)] leading-[1.09] tracking-[-0.03em] text-ivory"
           >
             Ke mana perjalananmu<br className="hidden sm:block" />{' '}
-            <span className="text-ocean italic">selanjutnya bersama AI?</span>
+            <span className="text-ocean">sesuai ritme dan anggaranmu.</span>
           </h1>
 
           {/* Subtitle */}
           <p className="mx-auto mt-5 max-w-xl text-[0.95rem] leading-relaxed text-body sm:text-base">
-            Ceritakan liburan impianmu dalam bahasa sehari-hari. Asisten AI kami akan menyusun rute teroptimal, estimasi biaya transparan, dan linimasa harian antarpulau di Indonesia.
+            Tuliskan rencana liburanmu dengan bahasa sehari-hari. NusaTrip menyusun linimasa harian, pilihan destinasi Indonesia, dan perkiraan biaya dari kota asalmu.
           </p>
 
           {/* Fast CTA Action Buttons */}
@@ -44,17 +43,17 @@ export default function LandingPage() {
             <Link
               to="/rencana"
               state={{ freshPlan: true }}
-              className="pressable inline-flex min-h-[46px] items-center gap-2 rounded-btn border border-ocean/45 bg-ice/90 px-6 py-2.5 text-sm font-bold text-navy hover:border-ocean hover:bg-ice transition-all duration-200 shadow-soft"
+              className="pressable inline-flex min-h-[46px] items-center gap-2 rounded-btn border border-ocean/45 bg-ice px-6 py-2.5 text-sm font-semibold text-navy hover:border-ocean hover:bg-subtle"
             >
               <span>Mulai Susun Rencana</span>
-              <ArrowUpRight className="h-4 w-4 text-ocean" />
+              <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-ocean" />
             </Link>
 
             <Link
               to="/jelajah"
-              className="pressable inline-flex min-h-[46px] items-center gap-2 rounded-btn border border-line bg-paper/80 backdrop-blur-md px-5 py-2.5 text-sm font-semibold text-ivory hover:bg-ice hover:border-ocean/40 transition-all duration-200"
+              className="pressable inline-flex min-h-[46px] items-center gap-2 rounded-btn border border-line bg-paper/85 px-5 py-2.5 text-sm font-medium text-body hover:border-ocean/45 hover:bg-ice hover:text-navy"
             >
-              <Compass className="h-4 w-4 text-ocean" />
+              <Compass aria-hidden="true" className="h-4 w-4 text-ocean" />
               <span>Jelajahi Katalog</span>
             </Link>
           </div>

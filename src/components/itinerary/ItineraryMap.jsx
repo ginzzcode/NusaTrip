@@ -3,20 +3,23 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
   Car,
-  Clock,
   ExternalLink,
   Footprints,
   Layers,
   LocateFixed,
   MapPin,
-  Minus,
   Navigation,
-  Plus,
   Route,
   TrainFront,
 } from 'lucide-react'
 import DirectionsPanel from './DirectionsPanel'
-import { buildGoogleMapsPlaceUrl, isGoogleMapsConfigured, loadGoogleMapsApi } from '../../services/googleMapsService'
+import MapWaypointCard from './MapWaypointCard'
+import {
+  buildGoogleMapsPlaceUrl,
+  isGoogleMapsConfigured,
+  loadGoogleMapsApi,
+  onGoogleMapsAuthFailure,
+} from '../../services/googleMapsService'
 import {
   computeTripRoutePlan,
   formatDistanceLabel,
@@ -62,7 +65,8 @@ export default function ItineraryMap({
   const selectedStopId = externalStopId || internalStopId || stops[0]?.id || ''
   const useGoogleEngine = isGoogleMapsConfigured() && !googleMapFailed
 
-  const mapContainerRef = useRef(null)
+  const googleContainerRef = useRef(null)
+  const leafletContainerRef = useRef(null)
   const leafletMapRef = useRef(null)
   const leafletLayerGroupRef = useRef(null)
   const leafletTileLayerRef = useRef(null)
@@ -145,11 +149,11 @@ export default function ItineraryMap({
 
   // Inisialisasi & pembaruan layer Leaflet (aktif ketika Google Maps Key belum disetel atau fallback)
   useEffect(() => {
-    if (useGoogleEngine || !mapContainerRef.current) return undefined
+    if (useGoogleEngine || !leafletContainerRef.current) return undefined
 
     let map = leafletMapRef.current
     if (!map) {
-      map = L.map(mapContainerRef.current, {
+      map = L.map(leafletContainerRef.current, {
         zoomControl: false,
         attributionControl: true,
         scrollWheelZoom: false,
@@ -165,14 +169,8 @@ export default function ItineraryMap({
     }
 
     if (typeof navigator === 'undefined' || navigator.onLine !== false) {
-      const tileUrl =
-        mapStyle === 'street'
-          ? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-          : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-      const attribution =
-        mapStyle === 'street'
-          ? '&copy; OpenStreetMap'
-          : '&copy; OpenStreetMap &copy; CARTO'
+      const tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+      const attribution = '&copy; OpenStreetMap contributors'
 
       const tiles = L.tileLayer(tileUrl, {
         maxZoom: 18,
@@ -193,7 +191,7 @@ export default function ItineraryMap({
       const isNonRoad = leg.legType === 'flight' || leg.legType === 'sea'
 
       const line = L.polyline(latlngs, {
-        color: isCurrent ? '#EDBD7B' : '#B07C3E',
+        color: isCurrent ? '#D6AD78' : '#9A7D59',
         weight: isCurrent ? 4.5 : 2.5,
         opacity: isCurrent ? 0.96 : 0.65,
         dashArray: isNonRoad ? '7 7' : isCurrent ? null : '4 5',
@@ -209,9 +207,9 @@ export default function ItineraryMap({
       const isOrigin = pt.type === 'origin'
       const isSelected = !isOrigin && pt.id === selectedStopId
       const badgeText = isOrigin ? 'A' : String(pt.index)
-      const bg = isSelected ? '#EDBD7B' : isOrigin ? '#262019' : '#191512'
-      const fg = isSelected ? '#12110E' : '#EDBD7B'
-      const border = isSelected ? '#12110E' : '#B07C3E'
+      const bg = isSelected ? '#D6AD78' : isOrigin ? '#2E2A25' : '#1E1C19'
+      const fg = isSelected ? '#161513' : '#D9B382'
+      const border = isSelected ? '#161513' : '#9A7D59'
 
       const icon = L.divIcon({
         className: 'nusatrip-map-pin',
@@ -250,6 +248,14 @@ export default function ItineraryMap({
   }, [activeLegIndex, activeStep, legs, mapStyle, selectStop, selectedStopId, useGoogleEngine, waypoints])
 
   useEffect(() => {
+    return onGoogleMapsAuthFailure(() => {
+      googleMapRef.current = null
+      googleOverlaysRef.current = []
+      setGoogleMapFailed(true)
+    })
+  }, [])
+
+  useEffect(() => {
     return () => {
       if (leafletMapRef.current) {
         leafletMapRef.current.remove()
@@ -260,15 +266,15 @@ export default function ItineraryMap({
 
   // Inisialisasi & pembaruan Google Maps JS API jika VITE_GOOGLE_MAPS_API_KEY aktif
   useEffect(() => {
-    if (!useGoogleEngine || !mapContainerRef.current) return undefined
+    if (!useGoogleEngine || !googleContainerRef.current) return undefined
     let cancelled = false
 
     loadGoogleMapsApi()
       .then((maps) => {
-        if (cancelled || !mapContainerRef.current) return
+        if (cancelled || !googleContainerRef.current) return
 
         if (!googleMapRef.current) {
-          googleMapRef.current = new maps.Map(mapContainerRef.current, {
+          googleMapRef.current = new maps.Map(googleContainerRef.current, {
             center: { lat: -2.5, lng: 118 },
             zoom: 5,
             disableDefaultUI: true,
@@ -290,19 +296,30 @@ export default function ItineraryMap({
         legs.forEach((leg, idx) => {
           const isCurrent = idx === activeLegIndex
           const isNonRoad = leg.legType === 'flight' || leg.legType === 'sea'
-          const polyline = new maps.Polyline({
-            path: leg.path || [],
+          const path = leg.path || []
+          const casing = new maps.Polyline({
+            path,
             geodesic: isNonRoad,
-            strokeColor: isCurrent ? '#EDBD7B' : '#B07C3E',
-            strokeOpacity: isCurrent ? 0.96 : 0.55,
-            strokeWeight: isCurrent ? 4.5 : 2.5,
+            strokeColor: '#161513',
+            strokeOpacity: isCurrent ? 0.8 : 0.45,
+            strokeWeight: isCurrent ? 7 : 4.5,
+            zIndex: isCurrent ? 9 : 4,
+            map,
+          })
+          const polyline = new maps.Polyline({
+            path,
+            geodesic: isNonRoad,
+            strokeColor: isCurrent ? '#D6AD78' : '#9A7D59',
+            strokeOpacity: isCurrent ? 0.98 : 0.72,
+            strokeWeight: isCurrent ? 4.2 : 2.5,
+            zIndex: isCurrent ? 10 : 5,
             map,
           })
           polyline.addListener('click', () => {
             setActiveLegIndex(idx)
             if (leg.to?.id) selectStop(leg.to.id, idx)
           })
-          googleOverlaysRef.current.push(polyline)
+          googleOverlaysRef.current.push(casing, polyline)
         })
 
         waypoints.forEach((pt) => {
@@ -312,19 +329,20 @@ export default function ItineraryMap({
             position: { lat: pt.lat, lng: pt.lng },
             map,
             title: pt.label,
+            zIndex: isSelected ? 200 : isOrigin ? 120 : 100,
             label: {
               text: isOrigin ? 'A' : String(pt.index),
-              color: isSelected ? '#12110E' : '#EDBD7B',
+              color: isSelected ? '#161513' : '#D9B382',
               fontWeight: '700',
               fontSize: '12px',
             },
             icon: {
               path: maps.SymbolPath.CIRCLE,
-              scale: isSelected ? 14 : 12,
-              fillColor: isSelected ? '#EDBD7B' : '#191512',
+              scale: isSelected ? 15 : 13,
+              fillColor: isSelected ? '#D6AD78' : '#1E1C19',
               fillOpacity: 1,
-              strokeColor: isSelected ? '#12110E' : '#B07C3E',
-              strokeWeight: 2,
+              strokeColor: isSelected ? '#161513' : '#D9B382',
+              strokeWeight: 2.2,
             },
           })
           marker.addListener('click', () => {
@@ -338,6 +356,7 @@ export default function ItineraryMap({
             position: activeStep.location,
             map,
             title: activeStep.instruction,
+            zIndex: 250,
             icon: {
               path: maps.SymbolPath.CIRCLE,
               scale: 7,
@@ -350,10 +369,13 @@ export default function ItineraryMap({
           googleOverlaysRef.current.push(stepPin)
         }
 
-        if (waypoints.length && !activeStep) {
+        if (waypoints.length === 1 && !activeStep) {
+          map.setCenter({ lat: waypoints[0].lat, lng: waypoints[0].lng })
+          map.setZoom(11)
+        } else if (waypoints.length > 1 && !activeStep) {
           const bounds = new maps.LatLngBounds()
           waypoints.forEach((pt) => bounds.extend({ lat: pt.lat, lng: pt.lng }))
-          map.fitBounds(bounds, 44)
+          map.fitBounds(bounds, { top: 44, right: 44, bottom: 32, left: 32 })
         }
       })
       .catch(() => {
@@ -423,7 +445,11 @@ export default function ItineraryMap({
           ) : null}
           <span className="inline-flex items-center gap-1 rounded-pill border border-ocean/35 bg-ice px-2 py-0.5 text-[0.68rem] font-medium text-ocean">
             <Navigation aria-hidden="true" className="h-3 w-3" strokeWidth={2} />
-            {useGoogleEngine ? 'Google Maps API' : 'OSRM + Google Maps'}
+            {useGoogleEngine
+              ? routePlan?.engine === 'google-maps'
+                ? 'Google Maps + Routes'
+                : 'Google Maps · Rute OSRM'
+              : 'OSRM + Google Maps'}
           </span>
         </div>
       </div>
@@ -469,14 +495,35 @@ export default function ItineraryMap({
         ) : null}
       </div>
 
-      {/* Viewport Peta + Overlay Ringkas */}
-      <div className="relative mt-2.5 h-[215px] w-full overflow-hidden rounded-card border border-line bg-canvas sm:h-[235px]">
+      {/* Viewport Peta Bersih dengan container terpisah antara Google Maps & Leaflet */}
+      <div className="relative mt-2.5 h-[235px] w-full overflow-hidden rounded-card border border-line bg-canvas sm:h-[255px]">
         <div
-          ref={mapContainerRef}
-          className="h-full w-full"
-          role="application"
-          aria-label={`Peta interaktif rute melewati ${stops.map((s) => s.destination?.name || s.name).join(', ')}`}
+          ref={googleContainerRef}
+          className={useGoogleEngine ? 'h-full w-full' : 'hidden'}
+          role={useGoogleEngine ? 'application' : undefined}
+          aria-hidden={!useGoogleEngine}
+          aria-label={useGoogleEngine ? `Peta interaktif rute melewati ${stops.map((s) => s.destination?.name || s.name).join(', ')}` : undefined}
         />
+        {!useGoogleEngine ? (
+          <div
+            ref={leafletContainerRef}
+            className={`h-full w-full ${mapStyle === 'dark' ? 'leaflet-dark-tiles' : ''}`}
+            role="application"
+            aria-label={`Peta interaktif rute melewati ${stops.map((s) => s.destination?.name || s.name).join(', ')}`}
+          />
+        ) : null}
+
+        {/* Chip Ringkas Kiri Atas di Peta */}
+        {activeStop ? (
+          <div className="pointer-events-none absolute left-2.5 top-2.5 z-[400] max-w-[calc(100%-4.5rem)]">
+            <span className="inline-flex items-center gap-1.5 truncate rounded-pill border border-ocean/45 bg-canvas/88 px-2.5 py-1 text-[0.68rem] font-semibold text-ivory shadow-hair backdrop-blur-md">
+              <MapPin aria-hidden="true" className="h-3 w-3 shrink-0 text-ocean" />
+              <span className="truncate">
+                Titik {activeStopIndex >= 0 ? activeStopIndex + 1 : 1} · {activeStop.destination?.name || activeStop.name}
+              </span>
+            </span>
+          </div>
+        ) : null}
 
         {/* Overlay Atas Kanan: Kontrol Gaya & Fokus Peta */}
         <div className="pointer-events-none absolute right-2.5 top-2.5 z-[400] flex flex-col gap-1.5">
@@ -486,145 +533,43 @@ export default function ItineraryMap({
               onClick={() => setMapStyle((prev) => (prev === 'dark' ? 'street' : 'dark'))}
               aria-label="Ubah tampilan peta"
               title={useGoogleEngine ? 'Beralih Peta / Satelit' : 'Beralih Tema Gelap / Jalan'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-line bg-paper/92 text-ocean shadow-soft backdrop-blur-md hover:bg-ice"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-control border border-line bg-paper/92 text-ocean shadow-soft backdrop-blur-md hover:bg-ice"
             >
-              <Layers aria-hidden="true" className="h-4 w-4" />
+              <Layers aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={fitRouteBounds}
               aria-label="Pusatkan seluruh rute"
               title="Pusatkan seluruh rute"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-line bg-paper/92 text-ocean shadow-soft backdrop-blur-md hover:bg-ice"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-control border border-line bg-paper/92 text-ocean shadow-soft backdrop-blur-md hover:bg-ice"
             >
-              <LocateFixed aria-hidden="true" className="h-4 w-4" />
+              <LocateFixed aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
-
-        {/* Overlay Bawah Ringkas: Detail Titik Terpilih */}
-        {activeStop ? (
-          <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-[400]">
-            <article
-              aria-label="Overlay detail titik terpilih"
-              className="pointer-events-auto rounded-card border border-ocean/45 bg-canvas/90 px-3 py-2.5 shadow-panel backdrop-blur-md"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1 truncate text-[0.68rem] font-bold uppercase tracking-wider text-ocean">
-                    <MapPin aria-hidden="true" className="h-3 w-3 shrink-0" />
-                    <span>
-                      Titik {activeStopIndex >= 0 ? activeStopIndex + 1 : 1} · {activeStop.area}, {activeStop.province}
-                    </span>
-                  </p>
-                  <p className="truncate font-display text-[0.98rem] leading-snug text-ivory">
-                    {activeStop.destination?.name || activeStop.name}
-                  </p>
-                </div>
-
-                {activeStopMapsUrl ? (
-                  <a
-                    href={activeStopMapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="pressable inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-control border border-ocean/50 bg-paper px-2 py-1 text-[0.68rem] font-semibold text-ocean hover:bg-ice"
-                  >
-                    <span>Maps</span>
-                    <ExternalLink aria-hidden="true" className="h-2.5 w-2.5" />
-                  </a>
-                ) : null}
-              </div>
-
-              {(activeLeg || firstActivity) ? (
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.68rem] text-body">
-                  {activeLeg ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Navigation aria-hidden="true" className="h-3 w-3 text-ocean" />
-                      Dari {activeLeg.from.type === 'origin' ? activeLeg.from.label : activeLeg.from.area}:{' '}
-                      <strong className="text-navy">{formatDistanceLabel(activeLeg.distanceMeters)}</strong> (
-                      {formatDurationLabel(activeLeg.durationSeconds)})
-                    </span>
-                  ) : null}
-                  {firstActivity ? (
-                    <span className="inline-flex items-center gap-1 truncate text-muted">
-                      <Clock aria-hidden="true" className="h-3 w-3 text-ocean" />
-                      {firstActivity.startTime || '08:00'} · {firstActivity.title}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-            </article>
-          </div>
-        ) : null}
       </div>
 
-      {/* Pemilih Titik + Kontrol Zoom dalam satu bar terstruktur */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
-        <ol className="flex flex-wrap gap-1.5 text-[0.76rem] text-body">
-          {stops.map((stop, index) => {
-            const isSelected = selectedStopId === stop.id
-            const label = stop.destination?.name ?? stop.name
-            const legIndex = legs.findIndex((leg) => leg.to?.id === stop.id)
-            return (
-              <li key={stop.id}>
-                <button
-                  type="button"
-                  aria-label={`Pilih ${index + 1}. ${label}`}
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    selectStop(stop.id, legIndex >= 0 ? legIndex : null)
-                    if (stop.destination?.coordinates) {
-                      focusCoordinates(stop.destination.coordinates.lat, stop.destination.coordinates.lng, 11)
-                    }
-                  }}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-control border px-2.5 py-1 text-left transition-colors ${
-                    isSelected
-                      ? 'border-ocean bg-ice font-bold text-ocean'
-                      : 'border-line bg-paper hover:border-ocean/50 hover:text-ocean'
-                  }`}
-                >
-                  <span
-                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-pill text-[0.68rem] font-bold transition-colors ${
-                      isSelected ? 'bg-action text-canvas' : 'bg-ice text-ocean'
-                    }`}
-                  >
-                    {index + 1}
-                  </span>
-                  <span className="max-w-[9.5rem] truncate">{label}</span>
-                </button>
-              </li>
-            )
-          })}
-        </ol>
-
-        <div className="flex items-center gap-1.5 text-[0.74rem] text-body">
-          <button
-            type="button"
-            aria-label="Perbesar peta"
-            disabled={zoomPercent >= 200}
-            onClick={handleZoomIn}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-line bg-paper text-ocean hover:bg-ice disabled:opacity-40"
-          >
-            <Plus aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-          </button>
-          <button
-            type="button"
-            aria-label="Perkecil peta"
-            disabled={zoomPercent <= 100}
-            onClick={handleZoomOut}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-line bg-paper text-ocean hover:bg-ice disabled:opacity-40"
-          >
-            <Minus aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-          </button>
-          <span className="ml-1 whitespace-nowrap">Zoom {zoomPercent}%</span>
-        </div>
-      </div>
-
-      <p role="status" className="mt-2 text-xs text-muted">
-        {activeStop
-          ? `Dipilih: ${activeStopIndex >= 0 ? activeStopIndex + 1 : 1}. ${activeStop.destination?.name || activeStop.name}`
-          : 'Pilih nomor untuk menyorot destinasi.'}
-      </p>
+      {/* Kartu Detail Titik Terpilih, Pemilih Titik, & Kontrol Zoom */}
+      <MapWaypointCard
+        activeStop={activeStop}
+        activeStopIndex={activeStopIndex}
+        activeStopMapsUrl={activeStopMapsUrl}
+        activeLeg={activeLeg}
+        firstActivity={firstActivity}
+        stops={stops}
+        selectedStopId={selectedStopId}
+        legs={legs}
+        zoomPercent={zoomPercent}
+        onSelectStop={(stop, legIndex) => {
+          selectStop(stop.id, legIndex)
+          if (stop.destination?.coordinates) {
+            focusCoordinates(stop.destination.coordinates.lat, stop.destination.coordinates.lng, 11)
+          }
+        }}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+      />
 
       {/* Petunjuk Jalan Rapi dengan Tab Segmen & Scroll Area Terbatas */}
       <div ref={directionsAnchorRef}>

@@ -23,6 +23,7 @@ import { buildAndSaveCompletePlan } from '../services/directPlanService'
 import { tripService } from '../services/tripService'
 import { destinationById, interestOptions, transportModes } from '../data/destinations'
 import { formatRupiah } from '../lib/format'
+import { validatePlanningQuestion } from '../lib/planningValidation'
 
 const STORAGE_ONBOARDING_KEY = 'nusatrip:onboarding-prefs'
 
@@ -184,46 +185,9 @@ export default function AdaptiveOnboardingPage() {
   }
 
   const validateCurrentQuestion = () => {
-    if (!currentQuestion || !currentQuestion.required) return true
-    const field = currentQuestion.targetField
-    if (field === 'origin' && !prefs.origin?.value?.trim()) {
-      setStepError('Pilih atau tulis kota keberangkatanmu terlebih dahulu.')
-      return false
-    }
-    if (field === 'destination' && prefs.destination?.status !== 'known') {
-      setStepError('Pilih salah satu opsi destinasi atau pilih carikan rekomendasi AI.')
-      return false
-    }
-    if (field === 'duration' && !prefs.duration?.value) {
-      setStepError('Pilih perkiraan lama perjalananmu.')
-      return false
-    }
-    if (field === 'budget' && (!prefs.budget?.value || prefs.budget?.basis === 'unknown')) {
-      setStepError('Pilih kisaran anggaran serta basis perhitungannya.')
-      return false
-    }
-    if (field === 'companions' && (!prefs.travelGroup?.value || !prefs.travellers?.value)) {
-      setStepError('Pilih jenis rombongan dan jumlah peserta yang berangkat.')
-      return false
-    }
-    if (field === 'interests' && !prefs.interests?.value?.length) {
-      setStepError('Pilih minimal satu minat wisata yang paling kamu sukai.')
-      return false
-    }
-    if (field === 'transport' && (prefs.transport?.status !== 'known' || !prefs.transport?.value)) {
-      setStepError('Pilih moda transportasi yang ingin digunakan terlebih dahulu.')
-      return false
-    }
-    if (field === 'custom') {
-      const answer = customAnswers[currentQuestion.id]
-      const empty = Array.isArray(answer) ? answer.length === 0 : !String(answer || '').trim()
-      if (empty) {
-        setStepError('Lengkapi jawaban pertanyaan ini terlebih dahulu.')
-        return false
-      }
-    }
-    setStepError('')
-    return true
+    const message = validatePlanningQuestion(currentQuestion, prefs, customAnswers)
+    setStepError(message)
+    return !message
   }
 
   const handleNext = () => {

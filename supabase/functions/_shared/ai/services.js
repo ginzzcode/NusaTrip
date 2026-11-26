@@ -377,7 +377,13 @@ export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds)
         else if (allowed.has(candidateDest)) cleanPatch.destinationId = candidateDest
       }
       const desc = clampString(patchSource.description ?? patchSource.detail, 2000)
-      if (desc && desc !== existingBase.description) cleanPatch.description = desc
+      if (desc && desc !== existingBase.description) {
+        cleanPatch.description = desc
+        if (!cleanPatch.title) {
+          const derived = clampString(desc.split(/[.!?]/)[0], 64)
+          if (derived) cleanPatch.title = derived
+        }
+      }
       if (patchSource.suggestedVisitMinutes !== undefined && patchSource.suggestedVisitMinutes !== null) {
         cleanPatch.suggestedVisitMinutes = clampInt(patchSource.suggestedVisitMinutes, 5, 720, existingBase.suggestedVisitMinutes || 60)
       }
@@ -405,6 +411,10 @@ export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds)
       const order = clampInt(actRaw.order, 1, 20, 20)
       const optFields = normalizeOptionalActFields(actRaw)
       const desc = clampString(actRaw.description ?? actRaw.detail ?? optFields.title, 2000) || 'Kegiatan tambahan yang diusulkan.'
+      if (!optFields.title) {
+        const derived = clampString(desc.split(/[.!?]/)[0], 64)
+        if (derived) optFields.title = derived
+      }
       const candidateDest = clampString(actRaw.destinationId, 200)
       const destinationId = dayDestMap.has(day) && allowed.has(dayDestMap.get(day))
         ? dayDestMap.get(day)

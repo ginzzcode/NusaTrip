@@ -79,8 +79,12 @@ export const authService = {
       throw new Error('Kata sandi minimal 6 karakter.')
     }
 
-    // Kredensial akun demo untuk evaluasi / pengujian cepat (selalu didukung)
-    if (email === 'demo@nusatrip.ai' || email.includes('test') || email === 'traveler@nusatrip.ai') {
+    // Kredensial akun demo untuk evaluasi / pengujian cepat (tidak mencegat email user nyata)
+    const isDemoAccount =
+      email === 'demo@nusatrip.ai' ||
+      email === 'traveler@nusatrip.ai' ||
+      email.endsWith('@example.test')
+    if (isDemoAccount) {
       const testSession = {
         user: {
           id: 'usr-test-123',
@@ -135,7 +139,10 @@ export const authService = {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: metadata },
+      options: {
+        data: metadata,
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+      },
     })
 
     if (error) throw error

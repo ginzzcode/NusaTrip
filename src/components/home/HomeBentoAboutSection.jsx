@@ -1,49 +1,35 @@
 import { Link } from 'react-router-dom'
-import { Compass, Sparkles, ArrowRight, ShieldCheck, CheckCircle2, Globe, Lightbulb } from 'lucide-react'
+import { ArrowRight, CalendarDays, Compass, ShieldCheck } from 'lucide-react'
 import { destinationById } from '../../data/destinations'
 
 export default function HomeBentoAboutSection() {
   const wayag = destinationById['wayag']
 
   return (
-    <section className="py-20 sm:py-28 border-t border-line/60 relative overflow-hidden" aria-labelledby="about-bento-title">
-      {/* Background subtle radial ambient glow */}
-      <div className="pointer-events-none absolute left-1/3 top-1/2 -translate-y-1/2 h-[500px] w-[600px] rounded-full bg-ocean/5 blur-[120px] -z-10" />
-
+    <section
+      className="relative overflow-hidden border-t border-line/60 py-16 sm:py-24"
+      aria-labelledby="about-bento-title"
+    >
       <div className="shell">
-        {/* Section Header with Eyebrow & Inline Badges Headline */}
-        <div className="text-center max-w-4xl mx-auto">
-          <p className="eyebrow flex items-center justify-center gap-1.5 text-xs text-ocean font-bold uppercase tracking-[0.14em]">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-ocean" />
-            TENTANG NUSATRIP
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ocean">
+            Pendekatan NusaTrip
           </p>
 
           <h2
             id="about-bento-title"
-            className="mt-4 font-display text-[2rem] sm:text-[2.85rem] lg:text-[3.25rem] leading-[1.14] tracking-[-0.03em] text-ivory"
+            className="mt-3.5 font-display text-[1.95rem] leading-[1.16] tracking-[-0.025em] text-ivory sm:text-[2.65rem]"
           >
-            Partner perjalanan cerdas berdedikasi membangun linimasa{' '}
-            <span className="inline-flex items-center gap-1.5 rounded-pill border border-ocean/50 bg-ice/90 px-3 py-1 text-[0.72em] font-sans font-bold text-ocean align-middle shadow-sm hover:border-ocean transition-colors">
-              <Globe className="h-4 w-4 text-ocean shrink-0" />
-              <span>lebih cerdas</span>
-            </span>{' '}
-            dan{' '}
-            <span className="inline-flex items-center gap-1.5 rounded-pill border border-action/50 bg-action/15 px-3 py-1 text-[0.72em] font-sans font-bold text-action align-middle shadow-sm hover:border-action transition-colors">
-              <Lightbulb className="h-4 w-4 text-action shrink-0" />
-              <span>lebih adaptif</span>
-            </span>
+            Merencanakan liburan kepulauan tanpa menebak jarak dan anggaran
           </h2>
-          <p className="mt-5 text-sm sm:text-base text-body max-w-2xl mx-auto leading-relaxed">
-            Kami menggabungkan data perjalanan komprehensif kepulauan Indonesia dengan kecerdasan buatan untuk mengubah ide liburan menjadi rencana nyata yang efisien dan transparan.
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-body sm:text-base">
+            Kami memadukan kurasi destinasi Indonesia dengan penyusunan rute berbasis hari, moda transportasi, dan jumlah peserta agar rencana terasa realistis sejak awal.
           </p>
         </div>
 
-        {/* Bento Grid Layout (Directly mirroring the reference layout) */}
-        <div className="mt-14 grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-12 items-stretch">
-          
-          {/* Card 1: Large Featured Visual Card (5 Cols on LG) */}
-          <div className="lg:col-span-4 rounded-panel overflow-hidden border border-line bg-paper shadow-panel relative group min-h-[380px] lg:min-h-[440px] flex flex-col justify-between p-6">
-            {/* Background Image with Overlay */}
+        <div className="mt-12 grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 lg:grid-cols-12">
+          {/* Card 1: Katalog & Kurasi */}
+          <div className="group relative flex min-h-[360px] flex-col justify-between overflow-hidden rounded-panel border border-line bg-paper p-6 shadow-soft lg:col-span-4 lg:min-h-[410px]">
             <div className="absolute inset-0 -z-10 overflow-hidden">
               <img
                 src={wayag?.photo || 'https://images.unsplash.com/photo-1576078137358-d330f3642834?auto=format&fit=crop&w=800&q=70'}
@@ -51,138 +37,116 @@ export default function HomeBentoAboutSection() {
                 className="h-full w-full object-cover transition-transform duration-700 ease-natural group-hover:scale-105"
                 loading="lazy"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-charcoal via-charcoal/50 to-charcoal/20" />
+              <div className="absolute inset-0 bg-gradient-to-t from-canvas via-canvas/55 to-canvas/20" />
             </div>
 
-            {/* Top Bar Badge */}
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 rounded-pill bg-paper/85 backdrop-blur-md border border-line/80 px-3 py-1 text-xs font-bold text-ivory">
-                <Compass className="h-3.5 w-3.5 text-ocean" />
-                NUSA EXPLORER
+              <span className="inline-flex items-center gap-1.5 rounded-pill border border-line/80 bg-paper/90 px-3 py-1 text-xs font-semibold text-ivory backdrop-blur-sm">
+                <Compass aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
+                Katalog Terkurasi
               </span>
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
             </div>
 
-            {/* Bottom Floating Glass Card with 120+ Stat */}
-            <div className="rounded-card border border-ocean/30 bg-paper/90 backdrop-blur-md p-5 shadow-lift">
-              <p className="font-display text-4xl sm:text-5xl font-extrabold text-navy tracking-tight">120+</p>
-              <p className="mt-2 text-xs sm:text-sm text-body leading-relaxed">
-                Destinasi wisata terkurasi di 38 provinsi di seluruh Nusantara, lengkap dengan estimasi musim dan aksesibilitas.
+            <div className="rounded-card border border-line/80 bg-paper/92 p-5 shadow-lift backdrop-blur-md">
+              <p className="font-display text-3xl text-navy sm:text-4xl">Destinasi Pilihan</p>
+              <p className="mt-2 text-xs leading-relaxed text-body sm:text-sm">
+                Dilengkapi rekomendasi musim kunjungan, durasi ideal singgah, serta aksesibilitas dari berbagai kota asal.
               </p>
               <Link
                 to="/jelajah"
-                className="mt-3.5 inline-flex items-center gap-1.5 text-xs font-bold text-ocean hover:text-action transition-colors"
+                className="link-subtle mt-3.5 inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-ocean hover:text-action"
               >
                 <span>Jelajahi seluruh destinasi</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>
 
-          {/* Card 2: Commitment & Testimonial Card (4 Cols on LG) */}
-          <div className="lg:col-span-4 rounded-panel border border-line bg-paper/90 p-6 sm:p-7 flex flex-col justify-between shadow-soft hover:border-ocean/40 transition-colors">
+          {/* Card 2: Rincian Anggaran & Jadwal */}
+          <div className="flex flex-col justify-between rounded-panel border border-line bg-paper p-6 shadow-soft transition-colors duration-200 hover:border-ocean/45 sm:p-7 lg:col-span-4">
             <div>
               <div className="flex items-center justify-between">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted">
-                  Komitmen Transparansi
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+                  Estimasi Terperinci
                 </p>
-                <ShieldCheck className="h-4 w-4 text-ocean" />
-              </div>
-              
-              <p className="mt-3 font-display text-4xl sm:text-5xl font-extrabold text-navy tracking-tight">
-                100%
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                Tanpa estimasi fiktif atau biaya siluman.
-              </p>
-
-              {/* Overlapping Traveler Avatars Row */}
-              <div className="mt-6 flex items-center gap-3">
-                <div className="flex -space-x-2 overflow-hidden">
-                  <div className="inline-block h-9 w-9 rounded-full bg-ocean/25 border-2 border-paper flex items-center justify-center text-xs font-bold text-ocean">
-                    ND
-                  </div>
-                  <div className="inline-block h-9 w-9 rounded-full bg-action/25 border-2 border-paper flex items-center justify-center text-xs font-bold text-action">
-                    BK
-                  </div>
-                  <div className="inline-block h-9 w-9 rounded-full bg-sky/25 border-2 border-paper flex items-center justify-center text-xs font-bold text-sky">
-                    TS
-                  </div>
-                  <div className="inline-block h-9 w-9 rounded-full bg-paper border-2 border-line flex items-center justify-center text-xs font-bold text-navy">
-                    +4k
-                  </div>
-                </div>
-                <div className="text-[0.7rem] text-body">
-                  <p className="font-semibold text-navy">Wisatawan Nyata</p>
-                  <p className="text-muted">Dari Sabang sampai Merauke</p>
-                </div>
+                <ShieldCheck aria-hidden="true" className="h-4 w-4 text-ocean" />
               </div>
 
-              {/* Traveler Testimonial Quote */}
-              <blockquote className="mt-5 rounded-btn bg-ice/60 border border-line/60 p-4 text-xs sm:text-[0.82rem] leading-relaxed text-body italic">
-                "Strategi penyusunan linimasa NusaTrip AI benar-benar mengubah cara kami berlibur di Flores. Efisien, cerdas, dan tanpa tebak-tebakan biaya."
-              </blockquote>
+              <h3 className="mt-3 font-display text-2xl leading-snug text-navy sm:text-3xl">
+                Anggaran diselaraskan dengan keinginan Anda
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-body">
+                Setiap rencana memisahkan perkiraan biaya transportasi, penginapan, dan aktivitas sesuai kapasitas total atau anggaran per orang.
+              </p>
+
+              <div className="mt-6 space-y-2.5 rounded-card border border-line/80 bg-subtle/70 p-4 text-xs">
+                <div className="flex items-center justify-between text-body">
+                  <span>Transportasi antarkota</span>
+                  <span className="font-semibold text-navy">Dihitung sesuai moda</span>
+                </div>
+                <div className="flex items-center justify-between text-body">
+                  <span>Inap &amp; kunjungan lokal</span>
+                  <span className="font-semibold text-navy">Mengikuti lama hari</span>
+                </div>
+                <div className="flex items-center justify-between border-t border-line pt-2 text-body">
+                  <span>Edit mandiri &amp; asisten AI</span>
+                  <span className="font-semibold text-ocean">Bisa diubah kapan saja</span>
+                </div>
+              </div>
             </div>
 
-            <div className="pt-4 border-t border-line/60 flex items-center justify-between text-xs text-muted">
-              <span>Nadia &amp; Keluarga</span>
-              <span className="text-ocean font-semibold">Wisatawan Jakarta</span>
+            <div className="mt-6 border-t border-line/70 pt-4 text-xs text-muted">
+              Estimasi bersifat perencanaan awal; tarif sebenarnya mengikuti tanggal pemesanan.
             </div>
           </div>
 
-          {/* Column 3: Split Stack (4 Cols on LG) */}
-          <div className="lg:col-span-4 flex flex-col gap-6">
-            
-            {/* Card 3 (Top): Amber Accent Card (Data Points 520k+) */}
-            <div className="rounded-panel bg-gradient-to-br from-ocean via-action to-amber-500 p-6 sm:p-7 text-canvas shadow-soft flex-1 flex flex-col justify-between">
+          {/* Card 3: Stack Timeline + Wilayah */}
+          <div className="flex flex-col gap-5 lg:col-span-4">
+            <div className="flex flex-1 flex-col justify-between rounded-panel border border-ocean/30 bg-ice p-6 shadow-soft sm:p-7">
               <div>
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-canvas/80">
-                    Data Points
+                  <span className="text-xs font-semibold uppercase tracking-[0.08em] text-ocean">
+                    Linimasa Harian
                   </span>
-                  <Sparkles className="h-4 w-4 text-canvas" />
+                  <CalendarDays aria-hidden="true" className="h-4 w-4 text-ocean" />
                 </div>
-                <p className="mt-3 font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-canvas">
-                  520k+
-                </p>
-                <p className="mt-2 text-xs sm:text-[0.82rem] font-medium leading-relaxed text-canvas/90">
-                  Kombinasi rute antarpulau, jadwal kapal feri, dan estimasi biaya dihitung per bulan untuk linimasa optimal.
+                <h3 className="mt-3 font-display text-2xl text-navy">
+                  Jadwal kronologis dari pagi hingga malam
+                </h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-body">
+                  Dilengkapi jam kegiatan, lokasi singgah, saran perpindahan lokal, serta peninjauan peta dan petunjuk arah antartitik.
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-canvas/20 flex items-center gap-1.5 text-xs font-bold text-canvas">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                <span>Diperbarui berkala dengan data katalog</span>
+              <div className="mt-5 border-t border-line/70 pt-3 text-xs font-medium text-ocean">
+                Siap diedit per aktivitas, per hari, maupun via asisten
               </div>
             </div>
 
-            {/* Card 4 (Bottom): Sleek Dark Card (38 Provinsi) */}
-            <div className="rounded-panel border border-line bg-paper p-6 sm:p-7 shadow-soft flex-1 flex flex-col justify-between hover:border-ocean/40 transition-colors">
+            <div className="flex flex-1 flex-col justify-between rounded-panel border border-line bg-paper p-6 shadow-soft transition-colors duration-200 hover:border-ocean/45 sm:p-7">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                  Cakupan Wilayah
+                <span className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+                  Fleksibilitas Kota Asal &amp; Tujuan
                 </span>
-                <div className="mt-3 flex items-baseline gap-2">
-                  <p className="font-display text-3xl sm:text-4xl font-extrabold text-navy">
-                    38 Provinsi
-                  </p>
-                  <span className="text-xs text-ocean font-bold">17.000+ Pulau</span>
-                </div>
-                <p className="mt-1 text-xs text-body leading-relaxed">
-                  Mendukung rute darat, laut, hingga udara dari kota keberangkatan utama di Indonesia.
+                <p className="mt-3 font-display text-2xl text-navy sm:text-3xl">
+                  Indonesia Luas &amp; Adaptif
+                </p>
+                <p className="mt-2 text-sm leading-relaxed text-body">
+                  Mendukung kota keberangkatan kustom maupun destinasi pilihan pengguna di luar katalog standar melalui pencocokan lokasi.
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-line/60 flex items-center justify-between text-xs">
-                <span className="text-muted">Sabang hingga Merauke</span>
-                <Link to="/jelajah" className="text-ocean font-semibold hover:underline">
-                  Lihat Peta →
+              <div className="mt-5 flex items-center justify-between border-t border-line/70 pt-3 text-xs">
+                <span className="text-muted">Peta rute &amp; tautan Google Maps</span>
+                <Link
+                  to="/jelajah"
+                  className="inline-flex min-h-[44px] items-center font-semibold text-ocean hover:underline"
+                >
+                  Lihat destinasi →
                 </Link>
               </div>
             </div>
-
           </div>
-
         </div>
       </div>
     </section>

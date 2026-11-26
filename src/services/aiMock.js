@@ -95,7 +95,6 @@ export function planRevision(itinerary, instruction) {
   }
 
   next.stops = renumber(next.stops)
-  next.startDate = next.startDate
   next.endDate = addDays(next.startDate, next.totalDays - 1)
   next.costs = recalcCosts(next)
   next.updatedAt = new Date().toISOString()

@@ -1,7 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-
-const ToastContext = createContext(null)
+import { ToastContext } from '../../hooks/useToast'
 
 /** Umpan balik singkat untuk aksi simpan, hapus, dan sunting. */
 export function ToastProvider({ children }) {
@@ -68,10 +67,4 @@ export function ToastProvider({ children }) {
       </div>
     </ToastContext.Provider>
   )
-}
-
-export function useToast() {
-  const context = useContext(ToastContext)
-  if (!context) throw new Error('useToast harus dipakai di dalam ToastProvider')
-  return context
 }

@@ -1,17 +1,6 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { authService } from '../../services/authService'
-
-const AuthContext = createContext({
-  user: null,
-  session: null,
-  loading: true,
-  isConfigured: false,
-  signInWithEmail: async () => {},
-  signUpWithEmail: async () => {},
-  signInWithMagicLink: async () => {},
-  signInWithGoogle: async () => {},
-  signOut: async () => {},
-})
+import { AuthContext } from './useAuth'
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
@@ -55,12 +44,4 @@ export function AuthProvider({ children }) {
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext)
-  if (!context) {
-    throw new Error('useAuth harus digunakan di dalam <AuthProvider>')
-  }
-  return context
 }

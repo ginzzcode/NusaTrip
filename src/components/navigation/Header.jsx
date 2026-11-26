@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Menu, X, User, LogOut } from 'lucide-react'
-import { useAuth } from '../../features/auth/AuthContext'
-import { safeAvatarUrl } from '../../lib/authHelpers'
+import { Menu, X, User, LogOut, ShieldCheck } from 'lucide-react'
+import { useAuth } from '../../features/auth/useAuth'
+import { isAdminUser, safeAvatarUrl } from '../../lib/authHelpers'
 import Button from '../ui/Button'
 
 const links = [
@@ -25,20 +25,18 @@ function Wordmark() {
 }
 
 export default function Header() {
-  const [open, setOpen] = useState(false)
+  const [openPath, setOpenPath] = useState(null)
   const [failedAvatarUrl, setFailedAvatarUrl] = useState('')
   const location = useLocation()
+  const open = openPath === location.pathname
   const isHome = location.pathname === '/'
   const { user, signOut } = useAuth()
+  const isAdmin = isAdminUser(user)
 
   useEffect(() => {
-    setOpen(false)
-  }, [location.pathname])
-
-  useEffect(() => {
-    if (!open) return
+    if (!open) return undefined
     const onKey = (event) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape') setOpenPath(null)
     }
     window.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
@@ -126,6 +124,16 @@ export default function Header() {
                 )}
                 <span className="max-w-[120px] truncate">{userDisplayName}</span>
               </span>
+              {isAdmin ? (
+                <Link
+                  to="/admin"
+                  className="pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-btn border border-ocean/40 bg-ice px-3 text-xs font-semibold text-ocean hover:border-ocean hover:text-navy"
+                  title="Panel Admin"
+                >
+                  <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>Admin</span>
+                </Link>
+              ) : null}
               <button
                 type="button"
                 onClick={() => signOut()}
@@ -149,7 +157,7 @@ export default function Header() {
           <button
             type="button"
             id="tombol-nav"
-            onClick={() => setOpen((value) => !value)}
+            onClick={() => setOpenPath((prev) => (prev === location.pathname ? null : location.pathname))}
             aria-expanded={open}
             aria-controls="nav-ponsel"
             className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-btn border border-line bg-paper text-navy hover:border-ocean lg:hidden"
@@ -190,6 +198,23 @@ export default function Header() {
               </li>
             ))}
 
+            {isAdmin ? (
+              <li>
+                <NavLink
+                  to="/admin"
+                  onClick={() => setOpenPath(null)}
+                  className={({ isActive }) =>
+                    `flex min-h-[48px] items-center gap-2 rounded-btn px-3.5 text-[0.98rem] transition-colors duration-180 ${
+                      isActive ? 'bg-action/12 font-semibold text-ocean' : 'text-body hover:bg-ice hover:text-navy'
+                    }`
+                  }
+                >
+                  <ShieldCheck aria-hidden="true" className="h-4 w-4 text-ocean" />
+                  <span>Panel Admin</span>
+                </NavLink>
+              </li>
+            ) : null}
+
             {/* Mobile Auth Option */}
             <li className="pt-2 border-t border-line">
               {user ? (
@@ -212,7 +237,7 @@ export default function Header() {
                     type="button"
                     onClick={() => {
                       signOut()
-                      setOpen(false)
+                      setOpenPath(null)
                     }}
                     className="min-h-11 rounded-btn border border-line bg-paper px-3 py-1.5 text-xs text-body hover:text-ocean"
                   >

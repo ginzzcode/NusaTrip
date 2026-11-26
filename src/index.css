@@ -6,28 +6,25 @@
   :root {
     color-scheme: dark;
 
-    /* Palet Charcoal, Ivory, Amber.
-       Nama token lama dipertahankan agar seluruh kelas yang sudah ada tetap
-       berfungsi; perannya sekarang dibalik menjadi tema gelap.
-       canvas/paper/subtle/ice = permukaan charcoal bertingkat
-       navy/body/muted          = teks ivory bertingkat
-       ocean/action/sky         = aksen amber (CTA, garis, hiasan) */
-    --color-canvas: 18 16 14; /* #12110E halaman */
-    --color-paper: 25 21 18; /* #191512 kartu dan panel */
-    --color-subtle: 33 28 23; /* #211C17 permukaan tersembunyi */
-    --color-ice: 38 32 25; /* #262019 seksi sekunder dan pilihan */
-    --color-line: 58 49 40; /* #3A3128 garis rambut */
-    --color-navy: 253 251 247; /* #FDFBF7 judul dan teks utama */
-    --color-body: 198 189 177; /* #C6BDB1 teks pendukung */
-    --color-muted: 154 143 130; /* #9A8F82 teks samar */
-    --color-ocean: 233 188 127; /* #E9BC7F amber aksen */
-    --color-action: 237 189 123; /* #EDBD7B CTA utama */
-    --color-action-hover: 240 198 143; /* #F0C68F CTA hover */
-    --color-sky: 176 124 62; /* #B07C3E copper garis dan hiasan */
-    --color-danger: 242 166 160;
-    --color-danger-soft: 58 32 30;
-    --color-success: 154 208 176;
-    --color-success-soft: 30 44 36;
+    /* Palet Slate Hangat, Linen Lembut, & Sandstone.
+       Nuansa dibuat lebih soft agar nyaman dibaca berlama-lama (tanpa kontras silau
+       maupun warna neon berlebihan), tetap memenuhi WCAG AA >= 4.5:1. */
+    --color-canvas: 22 21 19; /* #161513 permukaan utama lembut */
+    --color-paper: 30 28 25; /* #1E1C19 kartu dan panel */
+    --color-subtle: 39 36 32; /* #272420 input & permukaan sekunder */
+    --color-ice: 46 42 37; /* #2E2A25 seksi sekunder dan pilihan */
+    --color-line: 68 62 54; /* #443E36 garis pemisah halus */
+    --color-navy: 243 239 233; /* #F3EFE9 judul dan teks utama */
+    --color-body: 199 192 183; /* #C7C0B7 teks pendukung */
+    --color-muted: 158 150 140; /* #9E968C teks keterangan */
+    --color-ocean: 217 179 130; /* #D9B382 aksen sandstone hangat */
+    --color-action: 214 173 120; /* #D6AD78 CTA utama lembut */
+    --color-action-hover: 225 188 139; /* #E1BC8B CTA hover */
+    --color-sky: 154 125 89; /* #9A7D59 garis aksen halus */
+    --color-danger: 230 162 158;
+    --color-danger-soft: 56 36 35;
+    --color-success: 154 202 174;
+    --color-success-soft: 34 46 39;
 
     --radius-control: 0.625rem;
     --radius-btn: 0.75rem;
@@ -37,17 +34,17 @@
     --radius-hero: 1.75rem;
     --radius-pill: 9999px;
 
-    /* Kedalaman permukaan. Bayangan memakai charcoal, bukan teks ivory. */
-    --shadow-hair: 0 1px 2px rgb(0 0 0 / 0.5);
-    --shadow-soft: 0 3px 14px rgb(0 0 0 / 0.45);
-    --shadow-lift: 0 16px 34px -14px rgb(0 0 0 / 0.72);
-    --shadow-panel: 0 20px 50px -20px rgb(0 0 0 / 0.8);
+    /* Kedalaman permukaan yang lembut dan menyebar merata. */
+    --shadow-hair: 0 1px 2px rgb(0 0 0 / 0.35);
+    --shadow-soft: 0 4px 18px -2px rgb(0 0 0 / 0.34);
+    --shadow-lift: 0 16px 36px -14px rgb(0 0 0 / 0.56);
+    --shadow-panel: 0 22px 50px -22px rgb(0 0 0 / 0.64);
 
-    /* Gerak. Satu kurva dan tiga durasi untuk seluruh antarmuka. */
-    --ease-natural: cubic-bezier(0.32, 0.72, 0, 1);
-    --dur-fast: 180ms;
-    --dur-mid: 300ms;
-    --dur-slow: 550ms;
+    /* Kurva gerak responsif & tenang. */
+    --ease-natural: cubic-bezier(0.22, 1, 0.36, 1);
+    --dur-fast: 200ms;
+    --dur-mid: 320ms;
+    --dur-slow: 560ms;
 
     --surface-page: rgb(var(--color-canvas));
     --surface-raised: rgb(var(--color-paper));
@@ -58,6 +55,8 @@
     -webkit-text-size-adjust: 100%;
     background-color: var(--surface-page);
     color: rgb(var(--color-navy));
+    scrollbar-color: rgb(var(--color-line)) transparent;
+    scrollbar-width: thin;
   }
 
   body {
@@ -680,16 +679,17 @@
 }
 
 .glass-card-3d {
-  background: rgba(25, 21, 18, 0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(233, 188, 127, 0.18);
-  box-shadow: 0 20px 45px -15px rgba(0, 0, 0, 0.75), 0 0 24px -6px rgba(233, 188, 127, 0.08);
+  background: rgb(var(--color-paper) / 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgb(var(--color-line) / 0.9);
+  box-shadow: var(--shadow-panel);
+  transition: transform var(--dur-mid) var(--ease-natural), border-color var(--dur-fast) var(--ease-natural), box-shadow var(--dur-mid) var(--ease-natural);
 }
 
 .glass-card-3d:hover {
-  border-color: rgba(233, 188, 127, 0.45);
-  box-shadow: 0 26px 55px -12px rgba(0, 0, 0, 0.85), 0 0 35px -4px rgba(233, 188, 127, 0.18);
+  border-color: rgb(var(--color-ocean) / 0.45);
+  box-shadow: var(--shadow-lift);
 }
 
 html[data-motion='paused'] *:not(progress),
@@ -934,6 +934,10 @@ progress.planning-progress-bar:indeterminate {
 
 .leaflet-container img {
   max-width: none !important;
+}
+
+.leaflet-dark-tiles .leaflet-tile-pane {
+  filter: invert(94%) hue-rotate(192deg) brightness(86%) contrast(94%) saturate(65%);
 }
 
 .leaflet-control-attribution {

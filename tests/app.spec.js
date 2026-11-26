@@ -5,10 +5,12 @@ const collectErrors = (page) => {
   page.on('console', (message) => {
     if (message.type() !== 'error') return
     const locUrl = message.location()?.url || ''
+    const text = message.text() || ''
     const isExternalQuota =
-      (locUrl.includes('routes.googleapis.com') || locUrl.includes('router.project-osrm.org')) &&
-      /429/.test(message.text())
-    if (!isExternalQuota) errors.push(message.text())
+      ((locUrl.includes('routes.googleapis.com') || locUrl.includes('router.project-osrm.org')) &&
+        /429/.test(text)) ||
+      /Maps Demo Key limit reached/i.test(text)
+    if (!isExternalQuota) errors.push(text)
   })
   page.on('pageerror', (error) => errors.push(error.message))
   return errors
@@ -114,7 +116,8 @@ test('alur utama tanpa destinasi: rencana, rekomendasi, itinerary, simpan', asyn
 
   await page.getByRole('link', { name: 'Semua perjalanan' }).click()
   await expect(page).toHaveURL(/\/perjalanan/)
-  await expect(page.getByText('Masih berupa draf')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Perjalanan tersimpan' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Masih berupa draf' })).toHaveCount(0)
 
   expect(errors).toEqual([])
 })
@@ -513,7 +516,7 @@ test('visual consistency: seluruh halaman menggunakan charcoal travel canvas', a
     const bgColor = await page.evaluate(() => {
       return window.getComputedStyle(document.body).backgroundColor
     })
-    expect(bgColor).toBe('rgb(18, 16, 14)')
+    expect(bgColor).toBe('rgb(22, 21, 19)')
   }
 })
 
