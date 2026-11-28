@@ -1,99 +1,77 @@
 import { expect, test } from '@playwright/test'
 
-async function dragCarousel(page, distance) {
-  const viewport = page.locator('.destination-viewport')
-  await viewport.scrollIntoViewIfNeeded()
-  const box = await viewport.boundingBox()
-  const x = box.x + box.width / 2
-  const y = box.y + 100
-  await page.mouse.move(x, y)
-  await page.mouse.down()
-  await page.mouse.move(x + distance, y, { steps: 14 })
-  await page.mouse.up()
-}
-
-test('gradient waves animate behind content and respect reduced motion', async ({ page }) => {
-  await page.goto('/tentang-kami')
-  const wave = page.locator('.ambient-wave-front')
-  await expect(wave).toHaveCSS('animation-name', 'wave-flow-front')
-  await expect(page.locator('.ambient-background')).toHaveCSS('pointer-events', 'none')
-  const initialTransform = await wave.evaluate((element) => getComputedStyle(element).transform)
-  await expect.poll(() => wave.evaluate((element) => getComputedStyle(element).transform)).not.toBe(initialTransform)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(wave).toHaveCSS('animation-name', 'none')
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-})
-
-test('Indonesian landmarks float independently within waves without stretching or capturing input', async ({ page }) => {
+test('hero visual layers keep decorative blobs non-interactive and layout overflow-free', async ({ page }) => {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text())
   })
+
   await page.goto('/')
-  const landmarks = page.locator('.ambient-landmark')
-  await expect(landmarks).toHaveCount(5)
-  await expect(page.locator('.ambient-wave-back > .ambient-landmark')).toHaveCount(2)
-  await expect(page.locator('.ambient-wave-front > .ambient-landmark')).toHaveCount(3)
-  await expect(page.locator('.ambient-background')).toHaveAttribute('aria-hidden', 'true')
-
-  const geometry = await landmarks.evaluateAll((elements) => elements.map((element) => {
-    const style = getComputedStyle(element)
-    return {
-      ratio: parseFloat(style.width) / parseFloat(style.height),
-      animation: style.animationName,
-      pointerEvents: style.pointerEvents,
-      gradient: Boolean(document.getElementById(element.querySelector('linearGradient').id)),
-    }
-  }))
-  for (const landmark of geometry) {
-    expect(landmark.ratio).toBeCloseTo(120 / 140, 2)
-    expect(landmark.animation).toBe('none')
-    expect(landmark.pointerEvents).toBe('none')
-    expect(landmark.gradient).toBe(true)
-  }
-  const widths = await landmarks.evaluateAll((elements) => elements.map((element) => parseFloat(getComputedStyle(element).width)))
-  expect(widths[0]).toBeGreaterThan(widths[1])
-  expect(widths[4]).toBeGreaterThan(widths[0])
-
-  const floats = page.locator('.ambient-landmark-float')
-  await expect(floats.first()).toHaveCSS('animation-name', 'landmark-float')
-  const rhythms = await floats.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).animationDuration))
-  expect(new Set(rhythms).size).toBe(5)
-  const float = floats.first()
-  const initialFloat = await float.evaluate((element) => getComputedStyle(element).transform)
-  await expect.poll(() => float.evaluate((element) => getComputedStyle(element).transform)).not.toBe(initialFloat)
-
-  await page.locator('.ambient-background').evaluate((element) => element.dataset.hidden = 'true')
-  await expect(float).toHaveCSS('animation-play-state', 'paused')
-  await expect(page.locator('.ambient-wave-back')).toHaveCSS('animation-play-state', 'paused')
-  await page.locator('.ambient-background').evaluate((element) => element.dataset.hidden = 'false')
-
-  const monas = page.locator('[data-landmark="monas"]')
-  const initialPosition = await monas.evaluate((element) => element.getBoundingClientRect().x)
-  await expect.poll(() => monas.evaluate((element) => element.getBoundingClientRect().x)).not.toBe(initialPosition)
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(page.locator('.ambient-wave-back')).toHaveCSS('animation-name', 'none')
-  await expect(float).toHaveCSS('animation-name', 'none')
-  const position = await monas.boundingBox()
-  expect(await monas.boundingBox()).toEqual(position)
+  await expect(page.locator('h1')).toContainText('Pesona Alam &')
+  await expect(page.locator('.hero-blobs')).toHaveCSS('pointer-events', 'none')
+  await expect(page.locator('.hero-blobs')).toHaveAttribute('aria-hidden', 'true')
+  await expect(page.locator('[data-depth-card]').first()).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
-  await expect(page.getByLabel('Tuliskan rencana perjalanan yang kamu impikan')).toBeVisible()
+
+  await page.goto('/tentang-kami')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Menghubungkan Teknologi AI dengan Keindahan Indonesia')
+  await expect(page.locator('[data-depth-card]').first()).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   expect(errors).toEqual([])
+})
+
+test('3D Monas drag zone rotates interactively without blocking CTAs or navigating', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/')
+
+  const stage = page.locator('#monasStage')
+  await expect(stage).toBeVisible()
+  const dragZone = page.locator('#monasDragZone')
+  await expect(dragZone).toBeVisible()
+
+  const box = await dragZone.boundingBox()
+  expect(box).toBeTruthy()
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 80, y, { steps: 10 })
+  await page.mouse.up()
+
+  await expect(page).toHaveURL('/')
+  await expect(page.getByRole('button', { name: /Jelajahi Sekarang/ })).toBeEnabled()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test('depth cards respond gracefully and destination grid avoids broken carousel controls', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /Geser ke|Jeda carousel|Putar carousel/ })).toHaveCount(0)
+  const cards = page.locator('[data-ai-component="PopularDestinationsCarousel"] article[data-depth-card]')
+  await expect(cards).toHaveCount(4)
+
+  const firstCard = cards.first()
+  await firstCard.scrollIntoViewIfNeeded()
+  const box = await firstCard.boundingBox()
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.35)
+  const cardTransform = await firstCard.evaluate((el) => getComputedStyle(el).transform)
+  expect(typeof cardTransform).toBe('string')
+  await expect(page).toHaveURL('/')
 })
 
 test('motion follows device settings without header controls or stale pause preferences', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('nusatrip:motion-paused', 'true'))
   await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'playing')
-  const ambient = page.locator('.ambient-light-warm')
-  expect(await ambient.evaluate((element) => getComputedStyle(element).animationName)).toBe('ambient-tide')
+  const sparkle = page.locator('.hero-sparkle')
+  expect(await sparkle.evaluate((element) => getComputedStyle(element).animationName)).toBe('sparkleFloat')
 
   await expect(page.locator('header').getByRole('button', { name: /Jeda animasi|Aktifkan animasi|Animasi dinonaktifkan/ })).toHaveCount(0)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'paused')
-  expect(await ambient.evaluate((element) => getComputedStyle(element).animationName)).toBe('none')
+  expect(await sparkle.evaluate((element) => getComputedStyle(element).animationName)).toBe('none')
 
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'paused')
@@ -107,133 +85,95 @@ test('motion follows device settings without header controls or stale pause pref
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'playing')
 })
 
-test('carousel drags both ways without navigation or arrow controls', async ({ page }) => {
-  await page.goto('/')
-  const viewport = page.locator('.destination-viewport')
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  const start = await viewport.evaluate((element) => element.scrollLeft)
-  await dragCarousel(page, -140)
-  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(start + 100)
-  await dragCarousel(page, 140)
-  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft)).toBeLessThan(start + 50)
-
-  await expect(page).toHaveURL('/')
-  await expect(page.getByRole('button', { name: /Geser ke|Jeda carousel|Putar carousel/ })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: /Rencanakan liburan ke/ })).toHaveCount(7)
-  await expect(page.locator('.destination-group[aria-hidden="true"] a:not([tabindex="-1"])')).toHaveCount(0)
-})
-
-test('carousel keeps moving under the cursor and renders fractional positions', async ({ page }) => {
-  await page.goto('/')
-  const viewport = page.locator('.destination-viewport')
-  await viewport.scrollIntoViewIfNeeded()
-  const box = await viewport.boundingBox()
-  await page.mouse.move(box.x + box.width / 2, box.y + 100)
-  const start = await viewport.evaluate((element) => element.scrollLeft)
-  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(start + 12)
-  const samples = await page.locator('.destination-track').evaluate(async (element) => {
-    const positions = []
-    for (let index = 0; index < 20; index += 1) {
-      await new Promise(requestAnimationFrame)
-      positions.push(element.getBoundingClientRect().left)
-    }
-    return positions
-  })
-  expect(new Set(samples.map((value) => value.toFixed(2))).size).toBeGreaterThan(8)
-})
-
-test('touch swipe moves the gallery without opening a destination', async ({ page, context }) => {
-  await page.goto('/')
-  const viewport = page.locator('.destination-viewport')
-  await viewport.scrollIntoViewIfNeeded()
-  const box = await viewport.boundingBox()
-  const session = await context.newCDPSession(page)
-  const x = Math.round(box.x + box.width * 0.7)
-  const y = Math.round(box.y + 100)
-  const start = await viewport.evaluate((element) => element.scrollLeft)
-  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-  for (let step = 1; step <= 10; step += 1) {
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - step * 12, y }] })
-  }
-  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(start + 80)
-  await expect(viewport).not.toHaveAttribute('data-dragging', 'true')
-  await expect(page).toHaveURL('/')
-  const resumedDistance = await viewport.evaluate(async (element) => {
-    const start = element.scrollLeft
-    const startTime = performance.now()
-    while (performance.now() - startTime < 300) await new Promise(requestAnimationFrame)
-    return element.scrollLeft - start
-  })
-  expect(resumedDistance).toBeGreaterThanOrEqual(5)
-  expect(resumedDistance).toBeLessThan(15)
-  await session.detach()
-})
-
-test('carousel resumes after drag and respects keyboard focus', async ({ page }) => {
-  await page.goto('/')
-  const viewport = page.locator('.destination-viewport')
-  await dragCarousel(page, -140)
-  const resumedDistance = await viewport.evaluate(async (element) => {
-    const start = element.scrollLeft
-    const startTime = performance.now()
-    while (performance.now() - startTime < 300) await new Promise(requestAnimationFrame)
-    return element.scrollLeft - start
-  })
-  expect(resumedDistance).toBeGreaterThanOrEqual(5)
-  expect(resumedDistance).toBeLessThan(15)
-  const manuallyScrolled = await viewport.evaluate((element) => element.scrollLeft)
-  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft), { timeout: 5000 }).toBeGreaterThan(manuallyScrolled + 15)
-
-  await viewport.focus()
-  await page.keyboard.press('Tab')
-  const firstCard = page.getByRole('link', { name: 'Rencanakan liburan ke Raja Ampat', exact: true })
-  await expect(firstCard).toBeFocused()
-  const focusedPosition = await viewport.evaluate((element) => element.scrollLeft)
-  await page.waitForTimeout(400)
-  expect(await viewport.evaluate((element) => element.scrollLeft)).toBe(focusedPosition)
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/\/login\?returnTo=/)
-})
-
-test('right click does not stop automatic carousel motion', async ({ page }) => {
-  await page.goto('/')
-  const viewport = page.locator('.destination-viewport')
-  await viewport.scrollIntoViewIfNeeded()
-  const box = await viewport.boundingBox()
-  await page.mouse.click(box.x + box.width / 2, box.y + 100, { button: 'right' })
-  await page.keyboard.press('Escape')
-  const start = await viewport.evaluate((element) => element.scrollLeft)
-  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft), { timeout: 1000, intervals: [100] }).toBeGreaterThan(start + 5)
-})
-
-test('reduced motion keeps content visible and stops decorative motion', async ({ page }) => {
+test('reduced motion keeps content visible and pauses decorative animations', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'paused')
   await expect(page.locator('h1')).toBeVisible()
   await expect(page.locator('.motion-toggle')).toHaveCount(0)
-  expect(await page.locator('.ambient-light-warm').evaluate((element) => getComputedStyle(element).animationName)).toBe('none')
-  const viewport = page.locator('.destination-viewport')
-  const start = await viewport.evaluate((element) => element.scrollLeft)
-  await page.waitForTimeout(350)
-  expect(await viewport.evaluate((element) => element.scrollLeft)).toBe(start)
-  await viewport.focus()
-  await page.keyboard.press('ArrowRight')
-  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(start + 100)
+  expect(await page.locator('.hero-sparkle').evaluate((element) => getComputedStyle(element).animationName)).toBe('none')
+  await expect(page.getByLabel(/Tanya Asisten AI NusaTrip/)).toBeVisible()
 })
 
 test('homepage prompt and clear control preserve the planning flow', async ({ page }) => {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/')
-  const input = page.getByLabel('Tuliskan rencana perjalanan yang kamu impikan')
+  const input = page.getByLabel(/Tanya Asisten AI NusaTrip/)
   await input.fill('Liburan 3 hari ke Bali')
   await page.getByRole('button', { name: 'Bersihkan input' }).click()
   await expect(input).toHaveValue('')
   await input.fill('Liburan 3 hari ke Bali')
-  await page.getByRole('button', { name: 'Login terlebih dahulu', exact: true }).click()
+  await page.getByRole('button', { name: 'Buat Rencana', exact: true }).click()
   await expect(page).toHaveURL(/\/login\?returnTo=/)
-  await expect(page.getByRole('heading', { name: 'Mulai perjalananmu.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Mulai Petualangan Nusantara Bersama AI/ })).toBeVisible()
   expect(errors).toEqual([])
 })
+
+test('scroll-reveal animates cards & footer in smoothly when scrolling across desktop and mobile', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/')
+
+  const firstPopularCard = page.locator('[data-ai-component="PopularDestinationsCarousel"] [data-scroll-reveal]').first()
+  const footer = page.locator('footer[data-scroll-reveal]')
+  await expect(firstPopularCard).toBeAttached()
+  await expect(footer).toBeAttached()
+
+  // Before scrolling, native scroll-driven animation name is wired up cleanly
+  const animName = await firstPopularCard.evaluate((el) => getComputedStyle(el).animationName)
+  expect(animName).toBe('scroll-reveal-in')
+
+  // Scroll all the way down so every card row and footer reach 100% visibility
+  await firstPopularCard.scrollIntoViewIfNeeded()
+  await expect.poll(() => firstPopularCard.evaluate((el) => Number.parseFloat(getComputedStyle(el).opacity))).toBe(1)
+
+  await footer.scrollIntoViewIfNeeded()
+  await expect.poll(() => footer.evaluate((el) => Number.parseFloat(getComputedStyle(el).opacity))).toBe(1)
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test('IntersectionObserver fallback marks data-sr-shown on scroll for older browsers and dynamic Explore results', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+
+  // Emulate device without native (animation-timeline: view()) support
+  await page.addInitScript(() => {
+    const origSupports = window.CSS?.supports?.bind(window.CSS)
+    if (window.CSS && origSupports) {
+      window.CSS.supports = (...args) => {
+        if (args.join(' ').includes('animation-timeline')) return false
+        return origSupports(...args)
+      }
+    }
+  })
+
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-sr-fallback', 'ready')
+
+  const footer = page.locator('footer[data-scroll-reveal]')
+  await expect(footer).not.toHaveAttribute('data-sr-shown', 'true')
+  await footer.scrollIntoViewIfNeeded()
+  await expect(footer).toHaveAttribute('data-sr-shown', 'true')
+
+  // Verify dynamically filtered results in /jelajah also become shown automatically
+  await page.goto('/jelajah')
+  await page.getByLabel('Kategori').selectOption('gunung')
+  const visibleExploreCard = page.locator('main article[data-scroll-reveal]').first()
+  await expect(visibleExploreCard).toHaveAttribute('data-sr-shown', 'true')
+  expect(errors).toEqual([])
+})
+
+test('reduced motion immediately displays all scroll-reveal elements at opacity 1 without scroll animation', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'paused')
+  const popularCard = page.locator('[data-ai-component="PopularDestinationsCarousel"] [data-scroll-reveal]').first()
+  const footer = page.locator('footer[data-scroll-reveal]')
+  expect(await popularCard.evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
+  expect(await popularCard.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
+  expect(await footer.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
+})
+

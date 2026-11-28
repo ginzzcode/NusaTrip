@@ -54,9 +54,9 @@ test('admin panel: auth gate, AI/user charts, dan live About Me round-trip', asy
   // 2. Masuk sebagai Admin Preview
   await injectAdminSession(page)
   await page.goto('/admin')
-  await expect(page.getByRole('heading', { name: /Monitoring AI, Pengguna & Konten Situs/ })).toBeVisible()
-  await expect(page.getByText('TOTAL USER TERDAFTAR')).toBeVisible()
-  await expect(page.getByText('PEMAKAIAN AI TOTAL')).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Dashboard Administrator/ })).toBeVisible()
+  await expect(page.getByText('Total Pengguna', { exact: true })).toBeVisible()
+  await expect(page.getByText('Permintaan AI', { exact: true })).toBeVisible()
   await expect(page.getByRole('img', { name: /Grafik perkembangan jumlah pengguna/ })).toBeVisible()
   await expect(page.getByRole('img', { name: /Grafik batang penggunaan AI/ })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
@@ -64,12 +64,12 @@ test('admin panel: auth gate, AI/user charts, dan live About Me round-trip', asy
 
   // Uji toggle tabel data grafik user
   await page.getByRole('button', { name: 'Lihat tabel data' }).click()
-  await expect(page.getByRole('table')).toBeVisible()
+  await expect(page.getByRole('table', { name: /Perkembangan pengguna/ })).toBeVisible()
   await page.getByRole('button', { name: 'Tampilkan grafik' }).click()
 
   // Uji tab Log Aktivitas AI
   await page.getByRole('tab', { name: /Log Aktivitas AI/ }).click()
-  await expect(page.getByRole('heading', { name: 'Riwayat Panggilan AI Terbaru' })).toBeVisible()
+  await expect(page.getByText('Log Aktivitas AI Terbaru')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 
   // Uji tab Edit About Me -> /tentang-kami -> Reset
@@ -77,8 +77,8 @@ test('admin panel: auth gate, AI/user charts, dan live About Me round-trip', asy
   await page.getByLabel('Nama pembuat / tim').fill('Studio Uji NusaTrip')
   await page.getByLabel('Email kontak publik').fill('studio@nusatrip.example')
   await page.getByLabel('Perkenalan utama').fill('Dikembangkan untuk membantu penyusunan liburan Nusantara.')
-  await page.getByLabel('Nama lengkap').fill('Dimas Pratama')
-  await page.getByRole('button', { name: 'Simpan About Me' }).click()
+  await page.getByLabel('Nama lengkap').first().fill('Dimas Pratama')
+  await page.getByRole('button', { name: 'Simpan Perubahan About Us' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'berhasil disimpan' })).toBeVisible()
 
   await page.getByRole('link', { name: /Lihat halaman publik/ }).click()

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import DepthCard from '../ui/DepthCard'
 
 function formatCompactNumber(num) {
   const n = Number(num) || 0
@@ -13,354 +14,210 @@ export function UserGrowthChart({ series = [] }) {
 
   if (!series.length) {
     return (
-      <div className="rounded-panel border border-line bg-paper p-5 text-sm text-muted">
-        Data pertumbuhan pengguna belum tersedia.
-      </div>
+      <DepthCard>
+        <p className="muted">Data pertumbuhan pengguna belum tersedia.</p>
+      </DepthCard>
     )
   }
 
-  const width = 560
-  const height = 210
-  const padLeft = 34
-  const padRight = 14
-  const padTop = 18
-  const padBottom = 30
-  const chartW = width - padLeft - padRight
-  const chartH = height - padTop - padBottom
-
   const maxTotal = Math.max(4, ...series.map((d) => d.totalUsers || 0))
-  const maxNew = Math.max(2, ...series.map((d) => d.newUsers || 0))
-  const stepX = series.length > 1 ? chartW / (series.length - 1) : chartW
-
-  const points = series.map((item, idx) => {
-    const x = padLeft + idx * stepX
-    const y = padTop + chartH - ((item.totalUsers || 0) / maxTotal) * chartH
-    const barH = ((item.newUsers || 0) / maxNew) * (chartH * 0.36)
-    return { ...item, x, y, barH }
-  })
-
-  const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
-  const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padTop + chartH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padTop + chartH).toFixed(1)} Z`
-
-  const activePoint = hoveredIdx !== null ? points[hoveredIdx] : points[points.length - 1]
-  const yTicks = [0, Math.round(maxTotal / 2), maxTotal]
+  const displayBars = series.slice(-6)
+  const activePoint = hoveredIdx !== null ? series[hoveredIdx] : series[series.length - 1]
 
   return (
-    <section className="rounded-panel border border-line bg-paper p-5 shadow-soft" aria-labelledby="judul-chart-user">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <DepthCard as="section" reveal="soft" aria-labelledby="judul-chart-user">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 id="judul-chart-user" className="font-sans text-[0.95rem] font-bold text-navy">
-            Grafik Perkembangan User (14 Hari)
-          </h2>
-          <p className="mt-0.5 text-xs text-muted">
-            Garis kumulatif total pengguna &amp; batang pendaftaran harian baru
-          </p>
+          <strong id="judul-chart-user" className="text-[15px] font-bold text-cafe-noir">
+            Perkembangan Pengguna ({series.length} Hari)
+          </strong>
+          <p className="muted text-xs">Total pengguna kumulatif &amp; pendaftaran baru harian</p>
         </div>
 
         <button
           type="button"
           onClick={() => setShowTable((v) => !v)}
-          className="min-h-[36px] rounded-control border border-line bg-subtle px-2.5 py-1 text-xs font-medium text-ocean hover:border-ocean"
+          className="btn btn-outline btn-sm"
         >
           {showTable ? 'Tampilkan grafik' : 'Lihat tabel data'}
         </button>
       </div>
 
       {activePoint ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-btn border border-line/80 bg-subtle/50 px-3 py-2 text-xs">
-          <span className="font-medium text-navy">{activePoint.label} ({activePoint.date})</span>
+        <div className="card-cream mt-3 flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+          <span className="font-semibold text-cafe-noir">
+            {activePoint.label} ({activePoint.date})
+          </span>
           <div className="flex flex-wrap gap-3">
-            <span className="text-ocean">Total kumulatif: <strong className="text-navy">{activePoint.totalUsers}</strong></span>
-            <span className="text-body">Baru hari ini: <strong className="text-ocean">+{activePoint.newUsers}</strong></span>
+            <span className="text-coffee">
+              Total kumulatif: <strong className="text-cafe-noir">{activePoint.totalUsers}</strong>
+            </span>
+            <span className="text-coffee">
+              Baru: <strong className="text-ebony">+{activePoint.newUsers}</strong>
+            </span>
           </div>
         </div>
       ) : null}
 
       {showTable ? (
-        <div className="mt-3 max-h-[220px] overflow-auto rounded-btn border border-line">
-          <table className="w-full text-left text-xs">
-            <caption className="sr-only">Perkembangan user selama 14 hari terakhir</caption>
-            <thead className="bg-subtle text-muted">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="user-table-caption"
+          className="table-wrapper mt-3 max-h-[200px]"
+        >
+          <table className="table">
+            <caption id="user-table-caption" className="sr-only">
+              Perkembangan pengguna selama {series.length} hari terakhir
+            </caption>
+            <thead>
               <tr>
-                <th scope="col" className="px-3 py-2 font-semibold">Tanggal</th>
-                <th scope="col" className="px-3 py-2 font-semibold">User Baru</th>
-                <th scope="col" className="px-3 py-2 font-semibold">Total Kumulatif</th>
+                <th scope="col">Tanggal</th>
+                <th scope="col">User Baru</th>
+                <th scope="col">Total Kumulatif</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line/60">
+            <tbody>
               {series.map((row) => (
-                <tr key={row.date} className="hover:bg-ice/40">
-                  <td className="px-3 py-1.5 text-navy">{row.label}</td>
-                  <td className="px-3 py-1.5 text-ocean">+{row.newUsers}</td>
-                  <td className="px-3 py-1.5 font-semibold text-navy">{row.totalUsers}</td>
+                <tr key={row.date}>
+                  <th scope="row" className="font-medium text-cafe-noir">
+                    {row.label}
+                  </th>
+                  <td className="font-semibold text-ebony">+{row.newUsers}</td>
+                  <td className="font-bold text-cafe-noir">{row.totalUsers}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : (
-        <figure className="mt-3">
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            role="img"
-            aria-label="Grafik perkembangan jumlah pengguna dalam 14 hari terakhir"
-            className="h-auto w-full overflow-visible"
-          >
-            <defs>
-              <linearGradient id="user-growth-grad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="rgb(var(--color-ocean))" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="rgb(var(--color-ocean))" stopOpacity="0.02" />
-              </linearGradient>
-            </defs>
-
-            {yTicks.map((tick) => {
-              const y = padTop + chartH - (tick / maxTotal) * chartH
+        <figure className="mt-2">
+          <div className="bar-chart" role="img" aria-label={`Grafik perkembangan jumlah pengguna dalam ${series.length} hari terakhir`}>
+            {displayBars.map((item, idx) => {
+              const globalIdx = series.length - displayBars.length + idx
+              const pct = Math.max(18, Math.round(((item.totalUsers || 0) / maxTotal) * 100))
+              const barColor =
+                idx < 2 ? 'var(--grullo)' : idx < 4 ? 'var(--coffee)' : 'var(--ebony)'
               return (
-                <g key={tick}>
-                  <line
-                    x1={padLeft}
-                    y1={y}
-                    x2={width - padRight}
-                    y2={y}
-                    stroke="rgb(var(--color-line))"
-                    strokeOpacity="0.65"
-                    strokeDasharray="3 3"
-                  />
-                  <text
-                    x={padLeft - 6}
-                    y={y + 3}
-                    textAnchor="end"
-                    fontSize="10"
-                    fill="rgb(var(--color-muted))"
-                  >
-                    {tick}
-                  </text>
-                </g>
-              )
-            })}
-
-            <path d={areaPath} fill="url(#user-growth-grad)" />
-            <path
-              d={linePath}
-              fill="none"
-              stroke="rgb(var(--color-ocean))"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-
-            {points.map((pt, idx) => {
-              const isSelected = hoveredIdx === idx
-              const showLabel = idx === 0 || idx === Math.floor(points.length / 2) || idx === points.length - 1
-              return (
-                <g
-                  key={pt.date}
-                  onMouseEnter={() => setHoveredIdx(idx)}
+                <div
+                  key={item.date}
+                  className="bar-col cursor-pointer"
+                  onMouseEnter={() => setHoveredIdx(globalIdx)}
                   onMouseLeave={() => setHoveredIdx(null)}
-                  className="cursor-pointer"
                 >
-                  {pt.newUsers > 0 ? (
-                    <rect
-                      x={pt.x - 6}
-                      y={padTop + chartH - pt.barH}
-                      width="12"
-                      height={Math.max(2, pt.barH)}
-                      rx="3"
-                      fill="rgb(var(--color-sky))"
-                      fillOpacity={isSelected ? '0.85' : '0.42'}
-                    />
-                  ) : null}
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={isSelected ? 5.5 : 3.5}
-                    fill={isSelected ? 'rgb(var(--color-action))' : 'rgb(var(--color-paper))'}
-                    stroke="rgb(var(--color-ocean))"
-                    strokeWidth="2"
+                  <div
+                    className="bar-fill transition-opacity hover:opacity-85"
+                    style={{ height: `${pct}%`, background: barColor }}
+                    title={`${item.label}: ${item.totalUsers} total (+${item.newUsers} baru)`}
                   />
-                  {showLabel ? (
-                    <text
-                      x={pt.x}
-                      y={height - 8}
-                      textAnchor="middle"
-                      fontSize="10"
-                      fill="rgb(var(--color-muted))"
-                    >
-                      {pt.label}
-                    </text>
-                  ) : null}
-                </g>
+                  <small className="text-[11px] font-medium text-coffee">{item.label}</small>
+                </div>
               )
             })}
-          </svg>
-          <figcaption className="mt-2 flex flex-wrap items-center gap-4 text-[0.72rem] text-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2 w-4 rounded-pill bg-ocean" aria-hidden="true" />
-              Total user kumulatif
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-sm bg-sky/60" aria-hidden="true" />
-              Pendaftaran baru per hari
-            </span>
+          </div>
+          <figcaption className="sr-only">
+            Grafik perkembangan pengguna kumulatif dari {displayBars[0]?.label} hingga {displayBars[displayBars.length - 1]?.label}.
           </figcaption>
         </figure>
       )}
-    </section>
+    </DepthCard>
   )
 }
 
 export function AiUsageChart({ series = [], features = [] }) {
   const [hoveredIdx, setHoveredIdx] = useState(null)
 
-  const width = 560
-  const height = 210
-  const padLeft = 34
-  const padRight = 14
-  const padTop = 18
-  const padBottom = 30
-  const chartW = width - padLeft - padRight
-  const chartH = height - padTop - padBottom
-  const maxDaily = Math.max(4, ...series.map((d) => d.total || 0))
-  const slotW = series.length > 0 ? chartW / series.length : chartW
-  const barW = Math.min(22, Math.max(10, slotW * 0.56))
+  const displayBars = series.slice(-6)
+  const maxDaily = Math.max(4, ...displayBars.map((d) => d.total || 0))
   const activeDay = hoveredIdx !== null ? series[hoveredIdx] : series[series.length - 1]
   const featureMax = Math.max(1, ...features.map((f) => f.total || 0))
 
   return (
-    <section className="rounded-panel border border-line bg-paper p-5 shadow-soft" aria-labelledby="judul-chart-ai">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <DepthCard as="section" reveal="soft" aria-labelledby="judul-chart-ai">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 id="judul-chart-ai" className="font-sans text-[0.95rem] font-bold text-navy">
-            Grafik Penggunaan AI (14 Hari)
-          </h2>
-          <p className="mt-0.5 text-xs text-muted">
-            Distribusi permintaan sukses vs gagal per hari dan per fitur AI
-          </p>
+          <strong id="judul-chart-ai" className="text-[15px] font-bold text-cafe-noir">
+            Penggunaan Token AI Harian
+          </strong>
+          <p className="muted text-xs">Permintaan AI sukses vs galat &amp; rincian per fitur</p>
         </div>
       </div>
 
       {activeDay ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-btn border border-line/80 bg-subtle/50 px-3 py-2 text-xs">
-          <span className="font-medium text-navy">{activeDay.label}</span>
+        <div className="card-cream mt-3 flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+          <span className="font-semibold text-cafe-noir">{activeDay.label}</span>
           <div className="flex flex-wrap gap-3">
-            <span className="text-success">Sukses: <strong>{activeDay.success}</strong></span>
-            <span className="text-danger">Galat/Limit: <strong>{(activeDay.error || 0) + (activeDay.rateLimited || 0)}</strong></span>
-            <span className="text-muted">Token: <strong className="text-ocean">{formatCompactNumber(activeDay.tokens)}</strong></span>
+            <span className="text-success">
+              Sukses: <strong>{activeDay.success}</strong>
+            </span>
+            <span className="text-danger">
+              Galat: <strong>{(activeDay.error || 0) + (activeDay.rateLimited || 0)}</strong>
+            </span>
+            <span className="text-coffee">
+              Token: <strong className="text-ebony">{formatCompactNumber(activeDay.tokens)}</strong>
+            </span>
           </div>
         </div>
       ) : null}
 
-      <figure className="mt-3">
-        <svg
-          viewBox={`0 0 ${width} ${height}`}
+      <figure className="mt-2">
+        <div
+          className="bar-chart"
           role="img"
-          aria-label="Grafik batang penggunaan AI sukses dan galat selama 14 hari terakhir"
-          className="h-auto w-full overflow-visible"
+          aria-label={`Grafik batang penggunaan AI sukses dan galat selama ${series.length} hari terakhir`}
         >
-          {[0, Math.round(maxDaily / 2), maxDaily].map((tick) => {
-            const y = padTop + chartH - (tick / maxDaily) * chartH
+          {displayBars.map((item, idx) => {
+            const globalIdx = series.length - displayBars.length + idx
+            const pct = Math.max(18, Math.round(((item.total || 0) / maxDaily) * 100))
+            const isLast = idx === displayBars.length - 1
             return (
-              <g key={tick}>
-                <line
-                  x1={padLeft}
-                  y1={y}
-                  x2={width - padRight}
-                  y2={y}
-                  stroke="rgb(var(--color-line))"
-                  strokeOpacity="0.65"
-                  strokeDasharray="3 3"
-                />
-                <text x={padLeft - 6} y={y + 3} textAnchor="end" fontSize="10" fill="rgb(var(--color-muted))">
-                  {tick}
-                </text>
-              </g>
-            )
-          })}
-
-          {series.map((item, idx) => {
-            const cx = padLeft + idx * slotW + slotW / 2
-            const okH = ((item.success || 0) / maxDaily) * chartH
-            const errCount = (item.error || 0) + (item.rateLimited || 0)
-            const errH = (errCount / maxDaily) * chartH
-            const yOk = padTop + chartH - okH
-            const yErr = yOk - errH
-            const showLabel = idx === 0 || idx === Math.floor(series.length / 2) || idx === series.length - 1
-            const isSelected = hoveredIdx === idx
-
-            return (
-              <g
+              <div
                 key={item.date}
-                onMouseEnter={() => setHoveredIdx(idx)}
+                className="bar-col cursor-pointer"
+                onMouseEnter={() => setHoveredIdx(globalIdx)}
                 onMouseLeave={() => setHoveredIdx(null)}
-                className="cursor-pointer"
               >
-                {item.success > 0 ? (
-                  <rect
-                    x={cx - barW / 2}
-                    y={yOk}
-                    width={barW}
-                    height={Math.max(2, okH)}
-                    rx="3"
-                    fill="rgb(var(--color-success))"
-                    fillOpacity={isSelected ? '0.95' : '0.72'}
-                  />
-                ) : null}
-                {errCount > 0 ? (
-                  <rect
-                    x={cx - barW / 2}
-                    y={yErr}
-                    width={barW}
-                    height={Math.max(3, errH)}
-                    rx="3"
-                    fill="rgb(var(--color-danger))"
-                    fillOpacity={isSelected ? '0.95' : '0.8'}
-                  />
-                ) : null}
-                {showLabel ? (
-                  <text x={cx} y={height - 8} textAnchor="middle" fontSize="10" fill="rgb(var(--color-muted))">
-                    {item.label}
-                  </text>
-                ) : null}
-              </g>
+                <div
+                  className="bar-fill transition-opacity hover:opacity-85"
+                  style={{
+                    height: `${pct}%`,
+                    background: isLast ? 'var(--coffee)' : 'var(--ebony)',
+                  }}
+                  title={`${item.label}: ${item.total} permintaan (${formatCompactNumber(item.tokens)} token)`}
+                />
+                <small className="text-[11px] font-medium text-coffee">{item.label}</small>
+              </div>
             )
           })}
-        </svg>
-
-        <figcaption className="mt-2 flex flex-wrap items-center gap-4 text-[0.72rem] text-muted">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-success/80" aria-hidden="true" />
-            Permintaan berhasil
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-danger/80" aria-hidden="true" />
-            Galat atau batas kuota
-          </span>
+        </div>
+        <figcaption className="sr-only">
+          Distribusi penggunaan AI harian berdasarkan total permintaan dan token.
         </figcaption>
       </figure>
 
       {features.length ? (
-        <div className="mt-4 space-y-2 border-t border-line pt-3">
-          <p className="text-[0.72rem] font-semibold uppercase tracking-wider text-muted">
+        <div className="mt-4 space-y-2 border-t border-grullo/35 pt-3">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-coffee">
             Pemakaian per fitur AI
           </p>
-          {features.slice(0, 5).map((item) => {
-            const pct = Math.max(4, Math.round((item.total / featureMax) * 100))
+          {features.slice(0, 4).map((item) => {
+            const pct = Math.max(6, Math.round((item.total / featureMax) * 100))
             return (
               <div key={item.feature} className="space-y-1 text-xs">
                 <div className="flex justify-between">
-                  <span className="font-mono text-navy">{item.feature}</span>
-                  <span className="text-muted">
-                    <strong className="text-ocean">{item.total}</strong>x ({item.success} sukses)
+                  <span className="font-mono text-cafe-noir">{item.feature}</span>
+                  <span className="text-coffee">
+                    <strong className="text-ebony">{item.total}</strong>x ({item.success} sukses)
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-pill bg-subtle">
-                  <div className="h-full rounded-pill bg-ocean/80" style={{ width: `${pct}%` }} />
+                <div className="h-1.5 w-full overflow-hidden rounded-pill bg-grullo/25">
+                  <div className="h-full rounded-pill bg-ebony" style={{ width: `${pct}%` }} />
                 </div>
               </div>
             )
           })}
         </div>
       ) : null}
-    </section>
+    </DepthCard>
   )
 }

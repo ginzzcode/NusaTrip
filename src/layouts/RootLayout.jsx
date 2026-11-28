@@ -2,7 +2,7 @@ import { Suspense, useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import Header from '../components/navigation/Header'
 import Footer from '../components/navigation/Footer'
-import AmbientBackground from '../components/ui/AmbientBackground'
+import { useScrollReveal } from '../hooks/useScrollReveal'
 
 /** Kembalikan posisi gulir ke atas setiap kali berpindah halaman. */
 function ScrollToTop() {
@@ -22,19 +22,25 @@ function ScrollToTop() {
 
 export default function RootLayout() {
   const { pathname } = useLocation()
+  useScrollReveal(pathname)
   return (
-    <div className="site-layout relative isolate flex min-h-dvh flex-col">
-      <AmbientBackground />
+    <div className="app-shell" data-ai-component="AppShell">
       <ScrollToTop />
       <a
         href="#isi-utama"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-btn focus:border focus:border-action focus:bg-action focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-canvas focus:shadow-soft"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-pill focus:bg-cafe-noir focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-old-lace focus:shadow-soft"
       >
         Lompat ke isi utama
       </a>
       <Header />
-      <main id="isi-utama" tabIndex={-1} className="relative flex-1">
-        <Suspense fallback={<div role="status" className="shell min-h-[60vh] py-16 text-ivory-muted">Memuat halaman...</div>}>
+      <main id="isi-utama" tabIndex={-1} className="page-container">
+        <Suspense
+          fallback={
+            <div role="status" className="flex min-h-[55vh] items-center justify-center text-coffee">
+              Memuat halaman...
+            </div>
+          }
+        >
           <div key={pathname} className="route-entrance">
             <Outlet />
           </div>

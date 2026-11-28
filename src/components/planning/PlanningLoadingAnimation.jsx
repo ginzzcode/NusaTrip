@@ -67,38 +67,28 @@ export default function PlanningLoadingAnimation({ promptText = '', mode = 'ques
       : 'AI sedang membaca preferensi dan menyesuaikan pertanyaan perencanaan berdasarkan prompt kamu.'
 
   return (
-    <section
-      aria-labelledby="planning-loading-title"
-      className="rounded-panel border border-ocean/40 bg-paper p-6 shadow-panel sm:p-8 animate-rise"
-    >
+    <section aria-labelledby="planning-loading-title" className="py-2 animate-rise">
       <div className="flex flex-col items-center text-center">
         <div className="relative flex h-16 w-16 items-center justify-center">
-          <progress
-            className="planning-spinner"
-            aria-label={headingText}
-          />
-          <Compass
-            aria-hidden="true"
-            className="pointer-events-none absolute h-6 w-6 text-ocean"
-            strokeWidth={1.75}
-          />
+          <progress className="planning-spinner" aria-label={headingText} />
+          <Compass aria-hidden="true" className="pointer-events-none absolute h-6 w-6 text-ebony" strokeWidth={1.75} />
         </div>
 
-        <span className="mt-5 inline-flex items-center gap-1.5 rounded-pill border border-ocean/30 bg-ice px-3 py-1 text-[0.7rem] font-bold uppercase tracking-wider text-ocean">
+        <span className="badge mt-4">
           <Sparkles aria-hidden="true" className="h-3 w-3" />
           {badgeText}
         </span>
 
-        <h1 id="planning-loading-title" className="mt-3 font-display text-2xl leading-tight text-navy sm:text-3xl">
+        <h2 id="planning-loading-title" className="mt-3 text-2xl font-bold leading-tight text-cafe-noir sm:text-3xl">
           {headingText}
-        </h1>
+        </h2>
 
-        <p role="status" className="mt-2 max-w-lg text-sm text-body">
+        <p role="status" className="mt-2 max-w-lg text-sm text-coffee">
           {statusText}
         </p>
 
         {promptText ? (
-          <blockquote className="mt-4 max-w-xl rounded-input border border-line bg-ice px-4 py-2.5 text-xs italic text-navy sm:text-sm">
+          <blockquote className="mt-4 max-w-xl rounded-[14px] border border-grullo/50 bg-[#FAF9EC] px-4 py-2.5 text-xs italic text-cafe-noir sm:text-sm">
             &ldquo;{promptText}&rdquo;
           </blockquote>
         ) : null}
@@ -110,7 +100,7 @@ export default function PlanningLoadingAnimation({ promptText = '', mode = 'ques
             value={progressValue}
             aria-label="Kemajuan pembuatan rencana AI"
           />
-          <div className="mt-2 flex items-center justify-between text-[0.72rem] text-muted">
+          <div className="mt-2 flex items-center justify-between text-xs text-coffee">
             <span>Tahap {stageIndex + 1} dari {stages.length}</span>
             <span>{progressValue}%</span>
           </div>
@@ -124,51 +114,34 @@ export default function PlanningLoadingAnimation({ promptText = '', mode = 'ques
           return (
             <li
               key={stage.id}
-              className={`flex items-start gap-3 rounded-card border p-3.5 transition-colors duration-300 ${
+              className={`flex items-start gap-3 rounded-[16px] border p-3.5 transition-colors duration-300 ${
                 isCurrent
-                  ? 'planning-card-pulse border-ocean/60 bg-ice text-navy'
+                  ? 'border-ebony bg-[#EEF3EA] text-cafe-noir'
                   : isDone
-                    ? 'border-line bg-subtle text-navy'
-                    : 'border-line/60 bg-paper/60 text-muted'
+                    ? 'border-grullo/50 bg-old-lace text-cafe-noir'
+                    : 'border-grullo/35 bg-white/70 text-coffee'
               }`}
             >
               <span
                 aria-hidden="true"
                 className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-pill border text-xs font-bold ${
                   isDone
-                    ? 'border-success/50 bg-success-soft text-success'
+                    ? 'border-ebony bg-ebony text-old-lace'
                     : isCurrent
-                      ? 'border-ocean bg-ocean/20 text-ocean'
-                      : 'border-line bg-subtle text-muted'
+                      ? 'border-ebony bg-white text-ebony'
+                      : 'border-grullo/60 bg-old-lace text-coffee'
                 }`}
               >
                 {isDone ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : index + 1}
               </span>
               <div className="min-w-0 text-left">
-                <p className={`text-sm font-semibold ${isCurrent || isDone ? 'text-navy' : 'text-muted'}`}>
-                  {stage.title}
-                </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-body">{stage.detail}</p>
+                <p className="text-sm font-semibold text-cafe-noir">{stage.title}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-coffee">{stage.detail}</p>
               </div>
             </li>
           )
         })}
       </ol>
-
-      <div className="mt-6 grid grid-cols-2 gap-3 opacity-60 sm:grid-cols-3" aria-hidden="true">
-        <div className="h-12 rounded-card border border-line bg-subtle/60 p-3">
-          <div className="h-2.5 w-2/3 rounded-pill bg-ivory/15" />
-          <div className="mt-2 h-2 w-1/2 rounded-pill bg-ivory/10" />
-        </div>
-        <div className="h-12 rounded-card border border-line bg-subtle/60 p-3">
-          <div className="h-2.5 w-3/4 rounded-pill bg-ivory/15" />
-          <div className="mt-2 h-2 w-2/5 rounded-pill bg-ivory/10" />
-        </div>
-        <div className="hidden h-12 rounded-card border border-line bg-subtle/60 p-3 sm:block">
-          <div className="h-2.5 w-1/2 rounded-pill bg-ivory/15" />
-          <div className="mt-2 h-2 w-3/4 rounded-pill bg-ivory/10" />
-        </div>
-      </div>
     </section>
   )
 }

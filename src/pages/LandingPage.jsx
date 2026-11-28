@@ -1,93 +1,454 @@
-import { Link } from 'react-router-dom'
-import { ArrowUpRight, Compass } from 'lucide-react'
-import AmbientMarqueeCarousel from '../components/home/AmbientMarqueeCarousel'
-import UnifiedAiChatInput from '../components/home/UnifiedAiChatInput'
-import Hero3dPerspectiveShowcase from '../components/home/Hero3dPerspectiveShowcase'
-import TravelPartnerStrip from '../components/home/TravelPartnerStrip'
-import HomeBentoAboutSection from '../components/home/HomeBentoAboutSection'
+import { Suspense, lazy, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  ArrowRight,
+  Bot,
+  FileDown,
+  Map as MapIcon,
+  MapPin,
+  Mountain,
+  Palmtree,
+  Plane,
+  Ship,
+  SlidersHorizontal,
+  Sparkles,
+  Utensils,
+  Wallet,
+  X,
+} from 'lucide-react'
+import DepthCard from '../components/ui/DepthCard'
+import { destinationById } from '../data/destinations'
+import { useAuth } from '../features/auth/useAuth'
+import { formatRupiah } from '../lib/format'
+import { responsivePhoto } from '../lib/responsivePhoto'
+
+const Monas3D = lazy(() => import('../components/home/Monas3D'))
+
+const PROMPT_CHIPS = [
+  {
+    id: 'bali',
+    label: 'Bali 4H3M · Rp 2,5jt',
+    prompt: 'Liburan 4 hari 3 malam ke Bali dari Jakarta, budget Rp 2.500.000 untuk 2 orang suka pantai dan budaya',
+    icon: Palmtree,
+  },
+  {
+    id: 'bromo',
+    label: 'Bromo & Malang 3H2M',
+    prompt: 'Liburan 3 hari 2 malam ke Bromo dan Malang dari Surabaya untuk 2 orang suka gunung dan alam',
+    icon: Mountain,
+  },
+  {
+    id: 'bajo',
+    label: 'Labuan Bajo Sailing',
+    prompt: 'Sailing trip 4 hari ke Labuan Bajo dan Pulau Komodo dari Jakarta untuk 2 orang suka bahari',
+    icon: Ship,
+  },
+  {
+    id: 'bandung',
+    label: 'Wisata Kuliner Bandung',
+    prompt: 'Wisata kuliner 3 hari ke Bandung dari Jakarta untuk 2 orang budget 2 juta',
+    icon: Utensils,
+  },
+]
+
+const POPULAR_CITIES = [
+  {
+    id: 'prambanan',
+    region: 'DI Yogyakarta',
+    title: 'Yogyakarta',
+    blurb: 'Candi, seni batik, dan kuliner legendaris.',
+    fallbackPrice: 'Rp 850rb',
+  },
+  {
+    id: 'labuan-bajo',
+    region: 'NTT',
+    title: 'Labuan Bajo',
+    blurb: 'Pulau Padar, Komodo, dan Pink Beach.',
+    fallbackPrice: 'Rp 4,85jt',
+  },
+  {
+    id: 'bromo',
+    region: 'Jawa Timur',
+    title: 'Bromo & Malang',
+    blurb: 'Sunrise Penanjakan dan lautan pasir.',
+    fallbackPrice: 'Rp 1,25jt',
+  },
+  {
+    id: 'wayag',
+    region: 'Papua Barat Daya',
+    title: 'Raja Ampat',
+    blurb: 'Wayag, Piaynemo, dan snorkeling tropis.',
+    fallbackPrice: 'Rp 11,5jt',
+  },
+]
 
 export default function LandingPage() {
+  const heroRef = useRef(null)
+  const [prompt, setPrompt] = useState('')
+  const navigate = useNavigate()
+  const { user } = useAuth()
+
+  const clearSavedPlanPrompt = () => {
+    try {
+      window.sessionStorage.removeItem('nusatrip:builder-session')
+      window.sessionStorage.removeItem('nusatrip:onboarding-prefs')
+    } catch {
+      // Abaikan
+    }
+  }
+
+  const goToPlanWithAuth = (targetPath, promptText = '') => {
+    const trimmed = promptText.trim()
+    if (!trimmed) clearSavedPlanPrompt()
+
+    if (!user) {
+      if (trimmed) {
+        try {
+          window.sessionStorage.setItem('nusatrip:initial-prompt', trimmed)
+        } catch {
+          // Abaikan
+        }
+      }
+      navigate(`/login?returnTo=${encodeURIComponent(targetPath)}`)
+    } else {
+      navigate(targetPath, trimmed ? undefined : { state: { freshPlan: true } })
+    }
+  }
+
+  const handlePromptSubmit = (event) => {
+    event.preventDefault()
+    const trimmed = prompt.trim()
+    const target = trimmed ? `/rencana?prompt=${encodeURIComponent(trimmed)}` : '/rencana'
+    goToPlanWithAuth(target, trimmed)
+  }
+
+  const handleChipClick = (chipPrompt) => {
+    setPrompt(chipPrompt)
+    goToPlanWithAuth(`/rencana?prompt=${encodeURIComponent(chipPrompt)}`, chipPrompt)
+  }
+
+  const tanahLot = destinationById['tanah-lot']
+  const borobudur = destinationById['borobudur']
+  const wayag = destinationById['wayag']
+  const ubud = destinationById['ubud-sawah']
+
   return (
-    <div className="landing-page relative overflow-x-clip">
-      {/* 1. HERO SECTION */}
-      <section aria-labelledby="hero-title" className="relative pt-10 sm:pt-14 lg:pt-18 pb-6">
-        
-        {/* Atmospheric Ambient Radial Backgrounds */}
-        <div className="amber-radial-1 opacity-70 animate-glow-subtle" aria-hidden="true" />
-        <div className="amber-radial-2 opacity-50" aria-hidden="true" />
-        <div className="amber-radial-3 opacity-40" aria-hidden="true" />
+    <section className="page-view active" data-route="/" data-access="public" data-page-name="LandingPage">
+      {/* HERO SECTION WITH EXTRA-LARGE POP-UP 3D MONAS */}
+      <div className="hero-wrapper" id="heroSection" ref={heroRef} data-ai-component="HeroSection">
+        <div className="hero-top-typo">
+          <div className="hero-typo-left">
+            <p className="hero-eyebrow">Rencanakan Bersama</p>
+            <p className="display-word">NUSATRIP</p>
+          </div>
+          <div aria-hidden="true" />
+          <div className="hero-typo-right">
+            <p className="hero-eyebrow">
+              <span>Jelajahi</span>
+              <span className="hero-sparkle" aria-hidden="true">
+                <Sparkles className="h-7 w-7" />
+              </span>
+            </p>
+            <p className="display-word">NUSANTARA</p>
+          </div>
+        </div>
 
-        <div className="shell landing-entrance text-center relative z-10" style={{ '--entrance-delay': '50ms' }}>
-          
-          {/* Top Eyebrow */}
-          <div className="mb-5 inline-flex items-center gap-2 rounded-pill border border-line bg-paper/80 px-3.5 py-1.5 text-xs font-medium tracking-wide text-ocean backdrop-blur-sm">
-            <span>Perencana Perjalanan Kepulauan Nusantara</span>
+        <div className="hero-banner">
+          <div className="hero-blobs" aria-hidden="true">
+            <svg viewBox="0 0 1120 440" preserveAspectRatio="none">
+              <path d="M-40,140 C120,120 180,310 80,450 L-40,450 Z" fill="#677D56" opacity="0.52" />
+              <path d="M520,-20 C680,40 740,210 620,340 C500,450 430,220 520,-20 Z" fill="#3F4F33" opacity="0.48" />
+              <path d="M840,220 C960,150 1130,240 1150,450 L790,450 Z" fill="#677D56" opacity="0.52" />
+            </svg>
           </div>
 
-          {/* Main Headline */}
-          <h1
-            id="hero-title"
-            className="hero-title mx-auto max-w-4xl font-display text-[clamp(2.4rem,5.2vw,4.7rem)] leading-[1.09] tracking-[-0.03em] text-ivory"
+          {/* LEFT: Info about places in Indonesia */}
+          <div className="hero-left-info" data-ai-component="HeroIndonesiaInfo">
+            <div>
+              <div className="hero-kicker">
+                <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Asisten Perjalanan AI Indonesia</span>
+              </div>
+              <h1>
+                Pesona Alam &amp;<br />
+                Budaya Nusantara
+              </h1>
+              <p>
+                Dari pantai eksotis Bali, warisan candi Yogyakarta, hingga surga bawah laut Raja Ampat.
+                Susun rute liburan otomatis sesuai gaya dan anggaranmu.
+              </p>
+              <button
+                type="button"
+                className="hero-cta-btn"
+                onClick={() => goToPlanWithAuth('/onboarding')}
+              >
+                <span>Jelajahi Sekarang</span>
+                <span className="arrow-circle" aria-hidden="true">
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </button>
+            </div>
+
+            <DepthCard variant="plain" className="social-proof-pill">
+              <div className="avatar-stack">
+                <img
+                  className="avatar-img"
+                  src={tanahLot?.photo}
+                  {...responsivePhoto(tanahLot?.photo, '64px', 1)}
+                  alt="Bali"
+                />
+                <img
+                  className="avatar-img"
+                  src={borobudur?.photo}
+                  {...responsivePhoto(borobudur?.photo, '64px', 1)}
+                  alt="Borobudur"
+                />
+                <img
+                  className="avatar-img"
+                  src={wayag?.photo}
+                  {...responsivePhoto(wayag?.photo, '64px', 1)}
+                  alt="Raja Ampat"
+                />
+              </div>
+              <div className="text-[11.5px] leading-[1.3]">
+                <strong>38 Provinsi &amp; 500+ Destinasi</strong>
+                <br />
+                <span className="opacity-85">Dipercaya 20K+ Traveler</span>
+              </div>
+            </DepthCard>
+          </div>
+
+          {/* CENTER: EXTRA-LARGE PURE-CODE 3D POP-UP MONAS */}
+          <Suspense
+            fallback={
+              <div className="hero-monas-slot" aria-hidden="true">
+                <div className="monas-3d-stage">
+                  <div className="monas-back-glow" />
+                </div>
+              </div>
+            }
           >
-            Ke mana perjalananmu<br className="hidden sm:block" />{' '}
-            <span className="text-ocean">sesuai ritme dan anggaranmu.</span>
-          </h1>
+            <Monas3D heroRef={heroRef} />
+          </Suspense>
 
-          {/* Subtitle */}
-          <p className="mx-auto mt-5 max-w-xl text-[0.95rem] leading-relaxed text-body sm:text-base">
-            Tuliskan rencana liburanmu dengan bahasa sehari-hari. NusaTrip menyusun linimasa harian, pilihan destinasi Indonesia, dan perkiraan biaya dari kota asalmu.
-          </p>
+          {/* RIGHT: 3 Features + Recommended City Card */}
+          <div className="hero-right-col">
+            <div className="hero-mini-features">
+              <div className="mini-feat-item">
+                <div className="mini-feat-icon" aria-hidden="true">
+                  <Bot className="h-[17px] w-[17px]" />
+                </div>
+                <span>
+                  Itinerary
+                  <br />
+                  Otomatis
+                </span>
+              </div>
+              <div className="mini-feat-item">
+                <div className="mini-feat-icon" aria-hidden="true">
+                  <Wallet className="h-[17px] w-[17px]" />
+                </div>
+                <span>
+                  Estimasi
+                  <br />
+                  Budget
+                </span>
+              </div>
+              <div className="mini-feat-item">
+                <div className="mini-feat-icon" aria-hidden="true">
+                  <MapPin className="h-[17px] w-[17px]" />
+                </div>
+                <span>
+                  Rute Peta
+                  <br />
+                  Terpadu
+                </span>
+              </div>
+            </div>
 
-          {/* Fast CTA Action Buttons */}
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              to="/rencana"
-              state={{ freshPlan: true }}
-              className="pressable inline-flex min-h-[46px] items-center gap-2 rounded-btn border border-ocean/45 bg-ice px-6 py-2.5 text-sm font-semibold text-navy hover:border-ocean hover:bg-subtle"
-            >
-              <span>Mulai Susun Rencana</span>
-              <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-ocean" />
-            </Link>
-
-            <Link
-              to="/jelajah"
-              className="pressable inline-flex min-h-[46px] items-center gap-2 rounded-btn border border-line bg-paper/85 px-5 py-2.5 text-sm font-medium text-body hover:border-ocean/45 hover:bg-ice hover:text-navy"
-            >
-              <Compass aria-hidden="true" className="h-4 w-4 text-ocean" />
-              <span>Jelajahi Katalog</span>
-            </Link>
+            <div className="featured-city-wrap" data-ai-component="RecommendedCityCard">
+              <div className="featured-city-label">Kota Rekomendasi</div>
+              <DepthCard variant="plain" as="article" className="featured-city-card">
+                <div className="city-photo-box">
+                  <img
+                    src={ubud?.photo || tanahLot?.photo}
+                    {...responsivePhoto(ubud?.photo || tanahLot?.photo, '240px')}
+                    alt="Ubud dan Tanah Lot, Bali"
+                  />
+                </div>
+                <div className="city-card-title">Ubud &amp; Tanah Lot, Bali</div>
+                <div className="city-card-sub">Alam, Pantai &amp; Budaya · 4H3M</div>
+                <button
+                  type="button"
+                  className="city-price-pill"
+                  onClick={() =>
+                    goToPlanWithAuth(
+                      '/rekomendasi?asal=Jakarta&anggaran=1850000&hari=4&orang=2&transport=pesawat&minat=budaya,pantai&destinasi=ubud-sawah',
+                    )
+                  }
+                >
+                  <Plane aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>Mulai Rp 1.850.000</span>
+                </button>
+              </DepthCard>
+            </div>
           </div>
         </div>
+      </div>
 
-        {/* AI Unified Chat Input Bar */}
-        <div className="shell landing-entrance relative z-20 mt-8 sm:mt-10" style={{ '--entrance-delay': '160ms' }}>
-          <UnifiedAiChatInput />
+      {/* AI PROMPT INPUT BAR */}
+      <DepthCard variant="plain" reveal="soft" className="ai-prompt-box" data-ai-component="LandingAIPrompt">
+        <form onSubmit={handlePromptSubmit}>
+          <label
+            htmlFor="landing-ai-prompt"
+            className="mb-2.5 flex items-center gap-1.5 text-[13.5px] font-semibold text-ebony"
+          >
+            <Sparkles aria-hidden="true" className="h-[15px] w-[15px]" />
+            <span>Tanya Asisten AI NusaTrip — Tulis rencana liburan impianmu:</span>
+          </label>
+          <div className="ai-prompt-row">
+            <div className="relative flex-1">
+              <input
+                id="landing-ai-prompt"
+                name="prompt"
+                className="input pr-10"
+                type="text"
+                maxLength={2000}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                  }
+                }}
+                placeholder="Contoh: Liburan 4 hari ke Yogyakarta dari Bandung, budget 3 juta untuk 2 orang suka kuliner & sejarah..."
+              />
+              {prompt ? (
+                <button
+                  type="button"
+                  onClick={() => setPrompt('')}
+                  aria-label="Bersihkan input"
+                  className="absolute right-2 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-coffee hover:bg-old-lace hover:text-cafe-noir"
+                >
+                  <X aria-hidden="true" className="h-4 w-4" />
+                </button>
+              ) : null}
+            </div>
+            <button type="submit" className="btn btn-dark whitespace-nowrap">
+              <span>{user ? 'Buat Rencana' : 'Buat Rencana'}</span>
+              <ArrowRight aria-hidden="true" className="h-[15px] w-[15px]" />
+            </button>
+          </div>
+        </form>
+
+        <div className="ai-prompt-chips">
+          {PROMPT_CHIPS.map((chip) => {
+            const Icon = chip.icon
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                className="chip"
+                onClick={() => handleChipClick(chip.prompt)}
+              >
+                <Icon aria-hidden="true" className="h-[13px] w-[13px]" />
+                <span>{chip.label}</span>
+              </button>
+            )
+          })}
         </div>
+      </DepthCard>
 
-        {/* 3D Curved Perspective Carousel Arc (Directly from reference) */}
-        <div className="landing-entrance relative z-10 mt-6 sm:mt-8" style={{ '--entrance-delay': '240ms' }}>
-          <Hero3dPerspectiveShowcase />
+      {/* LAYANAN PINTAR */}
+      <div className="section-header" data-scroll-reveal="soft">
+        <div>
+          <span className="badge">Layanan Pintar</span>
+          <h2 className="section-title mt-2">
+            Semua Kebutuhan Perjalanan dalam <span>Satu Platform</span>
+          </h2>
         </div>
-      </section>
+      </div>
 
-      {/* 2. PARTNERS & REGIONS TICKER STRIP (Logoipsum strip in reference) */}
-      <TravelPartnerStrip />
+      <div className="grid-3 mb-[42px]">
+        <DepthCard as="article" reveal>
+          <div className="badge mb-3 p-2.5">
+            <SlidersHorizontal aria-hidden="true" className="h-5 w-5" />
+          </div>
+          <h3 className="mb-1.5 text-[16px] font-semibold text-cafe-noir">Onboarding Adaptif AI</h3>
+          <p className="muted">
+            AI menyesuaikan pertanyaan berdasarkan gaya liburan, durasi, peserta, dan anggaranmu.
+          </p>
+        </DepthCard>
 
-      {/* 3. ABOUT US & BENTO GRID SECTION (Bottom half of reference) */}
-      <HomeBentoAboutSection />
+        <DepthCard as="article" reveal>
+          <div className="badge mb-3 p-2.5">
+            <MapIcon aria-hidden="true" className="h-5 w-5" />
+          </div>
+          <h3 className="mb-1.5 text-[16px] font-semibold text-cafe-noir">Itinerary &amp; Peta Rute</h3>
+          <p className="muted">
+            Timeline aktivitas harian lengkap dengan estimasi biaya, penginapan, dan petunjuk jalan.
+          </p>
+        </DepthCard>
 
-      {/* 4. DESTINATION REEL / MARQUEE CAROUSEL */}
-      <section className="py-12 border-t border-line/50 bg-paper/30" aria-label="Destinasi Populer Nusantara">
-        <div className="shell mb-6 text-center">
-          <p className="eyebrow">Destinasi Unggulan</p>
-          <h3 className="mt-2 font-display text-2xl sm:text-3xl font-normal text-navy">
-            Jelajahi Pulau &amp; Keajaiban Nusantara
-          </h3>
+        <DepthCard as="article" reveal>
+          <div className="badge mb-3 p-2.5">
+            <FileDown aria-hidden="true" className="h-5 w-5" />
+          </div>
+          <h3 className="mb-1.5 text-[16px] font-semibold text-cafe-noir">Edit via AI &amp; Ekspor PDF</h3>
+          <p className="muted">
+            Ubah jadwal kapan saja lewat asisten AI lalu simpan atau unduh sebagai dokumen PDF.
+          </p>
+        </DepthCard>
+      </div>
+
+      {/* DESTINASI POPULER */}
+      <div className="section-header" data-scroll-reveal="soft">
+        <div>
+          <span className="badge">Destinasi Populer</span>
+          <h2 className="section-title mt-2">
+            Inspirasi Kota <span>Terfavorit</span>
+          </h2>
         </div>
-        <div className="landing-entrance pb-7 sm:pb-10" style={{ '--entrance-delay': '300ms' }}>
-          <AmbientMarqueeCarousel />
-        </div>
-      </section>
-    </div>
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          onClick={() => navigate('/jelajah')}
+        >
+          Lihat Semua Destinasi →
+        </button>
+      </div>
+
+      <div className="grid-4" data-ai-component="PopularDestinationsCarousel">
+        {POPULAR_CITIES.map((city) => {
+          const item = destinationById[city.id]
+          const priceLabel = item ? formatRupiah(item.budgetFrom, { compact: true }) : city.fallbackPrice
+          return (
+            <DepthCard key={city.id} as="article" reveal>
+              <div className="dest-photo">
+                <img
+                  src={item?.photo}
+                  {...responsivePhoto(item?.photo, '(min-width: 980px) 260px, 90vw')}
+                  alt={item?.alt || city.title}
+                  loading="lazy"
+                />
+                <span className="badge">{city.region}</span>
+              </div>
+              <h3 className="text-[16px] font-bold text-cafe-noir">{city.title}</h3>
+              <p className="muted my-1 mb-3">{city.blurb}</p>
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-[15px] text-cafe-noir">{priceLabel}</strong>
+                <button
+                  type="button"
+                  className="btn btn-ebony btn-sm"
+                  onClick={() => goToPlanWithAuth(`/rencana?destinasi=${city.id}`)}
+                >
+                  Pilih
+                </button>
+              </div>
+            </DepthCard>
+          )
+        })}
+      </div>
+    </section>
   )
 }

@@ -13,6 +13,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
+import DepthCard from '../components/ui/DepthCard'
 import InitialPromptGate from '../components/planning/InitialPromptGate'
 import PlanningLoadingAnimation from '../components/planning/PlanningLoadingAnimation'
 import PromptQuestionCard from '../components/planning/PromptQuestionCard'
@@ -155,7 +156,6 @@ export default function AdaptiveOnboardingPage() {
   const [buildingTimeline, setBuildingTimeline] = useState(false)
   const [timelineStage, setTimelineStage] = useState('recommending')
   const [buildError, setBuildError] = useState('')
-  const mainRef = useRef(null)
   const planControllerRef = useRef(null)
 
   useEffect(() => () => planControllerRef.current?.abort(), [])
@@ -286,6 +286,16 @@ export default function AdaptiveOnboardingPage() {
   }
 
   const totalSteps = Math.max(1, questions.length + 1)
+  const stepText = needsInitialPrompt
+    ? 'Prompt Awal Wajib'
+    : isPlanningLoading
+      ? 'Menyusun Rencana'
+      : editingReviewQuestion
+        ? 'Sunting Jawaban'
+        : isReviewScreen
+          ? `Tinjauan Akhir (${totalSteps} dari ${totalSteps})`
+          : `Langkah ${clampedStep + 1} dari ${totalSteps}`
+
   const progressPercent = needsInitialPrompt
     ? 8
     : isPlanningLoading
@@ -308,347 +318,337 @@ export default function AdaptiveOnboardingPage() {
         'Terbuka untuk Rekomendasi AI'
       : 'Belum ditentukan'
 
+  const standardSummary = buildStandardPrefs()
   const customAnswerItems = Object.values(customAnswerLabels).filter((item) => item?.answer?.trim())
 
   return (
-    <div className="amber-glow-container relative flex min-h-[calc(100dvh-65px)] flex-col justify-between px-4 py-6 sm:px-6 lg:px-8">
-      <div className="amber-radial-1 animate-glow-pulse" aria-hidden="true" />
-      <div className="amber-radial-2 animate-glow-pulse" aria-hidden="true" />
-      <div className="amber-radial-3" aria-hidden="true" />
-
-      <header className="relative z-20 mx-auto w-full max-w-2xl">
-        <div className="flex items-center justify-between gap-4 py-2">
-          <button
-            type="button"
-            onClick={handleBack}
-            disabled={isPlanningLoading}
-            className="pressable inline-flex min-h-11 items-center gap-1.5 rounded-btn border border-line bg-paper px-3.5 py-1.5 text-xs font-medium text-body hover:bg-ice hover:text-navy disabled:opacity-50"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>{!activePrompt && !isEditingPrompt ? 'Beranda' : 'Kembali'}</span>
-          </button>
-
-          <div className="flex items-center gap-2">
-            <span className="font-sans text-xs font-semibold uppercase tracking-wider text-ocean">
-              {needsInitialPrompt
-                ? 'Prompt Awal Wajib'
-                : isPlanningLoading
-                  ? 'Menyusun Rencana'
-                  : editingReviewQuestion
-                    ? 'Sunting Jawaban'
-                    : isReviewScreen
-                      ? 'Tinjauan Akhir'
-                      : `Pertanyaan ${clampedStep + 1} dari ${questions.length}`}
-            </span>
-          </div>
-
-          <Link
-            to="/"
-            className="pressable inline-flex min-h-11 items-center rounded-btn border border-line bg-paper px-3 py-1.5 text-xs text-muted hover:text-ocean"
-          >
-            Keluar
-          </Link>
+    <section
+      className="page-view active"
+      data-route="/onboarding"
+      data-access="protected"
+      data-page-name="OnboardingPage"
+    >
+      <div className="section-header">
+        <div>
+          <span className="badge">Protected · {stepText}</span>
+          <h1 className="section-title mt-2">
+            Preferensi Liburan <span>Adaptif AI</span>
+          </h1>
         </div>
+        <Link to="/rencana" className="btn btn-outline btn-sm">
+          Lewati ke Trip Builder
+        </Link>
+      </div>
 
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-line">
-          <div
-            className="h-full rounded-full bg-sky transition-[width] duration-300 ease-natural"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-      </header>
+      {/* Progress Bar */}
+      <div className="mb-6 h-2 w-full overflow-hidden rounded-full bg-grullo/30">
+        <div
+          className="h-full rounded-full bg-ebony transition-[width] duration-300 ease-natural"
+          style={{ width: `${progressPercent}%` }}
+        />
+      </div>
 
-      <div ref={mainRef} className="relative z-10 mx-auto my-auto w-full max-w-2xl py-8">
-        {needsInitialPrompt ? (
-          <InitialPromptGate
-            initialValue={activePrompt}
-            destinationId={presetDestination}
-            isSubmitting={status === 'loading'}
-            canCancel={Boolean(activePrompt)}
-            onCancel={() => setIsEditingPrompt(false)}
-            onSubmit={handlePromptSubmit}
-          />
-        ) : isPlanningLoading ? (
-          <PlanningLoadingAnimation
-            promptText={activePrompt}
-            mode={buildingTimeline ? 'timeline' : 'questions'}
-            liveStage={buildingTimeline ? timelineStage : ''}
-          />
-        ) : (
-          <>
-            <div className="mb-6 rounded-btn border border-line bg-ice p-3.5 text-xs text-body animate-rise">
-              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Sparkles className="h-4 w-4 shrink-0 text-ocean" />
-                  <span className="truncate">
-                    Rencana awal: <span className="italic text-navy">&ldquo;{activePrompt}&rdquo;</span>
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
-                  <span className="text-[0.7rem] font-medium uppercase tracking-wider text-ocean">
-                    Adaptif
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingPrompt(true)}
-                    className="pressable inline-flex min-h-[36px] items-center gap-1 rounded-control border border-line bg-paper px-2.5 py-1 text-[0.7rem] font-medium text-navy hover:border-ocean hover:text-ocean"
-                  >
-                    <Edit2 className="h-3 w-3" />
-                    <span>Ubah cerita</span>
-                  </button>
-                </div>
-              </div>
-              {aiQuestionBundle?.promptSummary ? (
-                <p className="mt-2 border-t border-line/70 pt-2 text-[0.78rem] text-body">
-                  {aiQuestionBundle.promptSummary}
-                </p>
-              ) : null}
-              {aiQuestionBundle?.detectedHighlights?.length ? (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {aiQuestionBundle.detectedHighlights.map((item) => (
-                    <span
-                      key={item}
-                      className="rounded-pill border border-ocean/25 bg-paper px-2.5 py-0.5 text-[0.7rem] text-navy"
-                    >
-                      {item}
+      <div className="grid-2 items-start">
+        {/* LEFT CARD: Interactive Adaptive Flow */}
+        <DepthCard className="flex flex-col gap-4">
+          {needsInitialPrompt ? (
+            <InitialPromptGate
+              initialValue={activePrompt}
+              destinationId={presetDestination}
+              isSubmitting={status === 'loading'}
+              canCancel={Boolean(activePrompt)}
+              onCancel={() => setIsEditingPrompt(false)}
+              onSubmit={handlePromptSubmit}
+            />
+          ) : isPlanningLoading ? (
+            <PlanningLoadingAnimation
+              promptText={activePrompt}
+              mode={buildingTimeline ? 'timeline' : 'questions'}
+              liveStage={buildingTimeline ? timelineStage : ''}
+            />
+          ) : (
+            <>
+              <div className="card-cream min-w-0 p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <Sparkles aria-hidden="true" className="h-4 w-4 shrink-0 text-ebony" />
+                    <span className="truncate font-medium text-cafe-noir">
+                      Rencana awal: <em className="not-italic font-semibold">&ldquo;{activePrompt}&rdquo;</em>
                     </span>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-
-            <PlanningExtractionStatus status={extractionStatusProp} error={aiError} retry={retry} />
-
-            {isReviewScreen ? (
-              <div className="space-y-6 animate-rise">
-                <div className="text-center">
-                  <span className="eyebrow mx-auto">Siap untuk petualangan</span>
-                  <h1 className="mt-2 font-display text-3xl font-normal text-navy sm:text-4xl">
-                    Periksa rencana perjalananmu
-                  </h1>
-                  <p className="mt-2 text-sm text-body">
-                    Pastikan seluruh preferensi hasil analisis ceritamu sudah sesuai sebelum kami menyusun rekomendasi terbaik.
-                  </p>
-                </div>
-
-                <div className="space-y-4 overflow-hidden rounded-panel border border-line bg-paper p-5 shadow-soft sm:p-7">
-                  <ReviewRow
-                    icon={Compass}
-                    label="Destinasi Pilihan"
-                    value={destinationLabel}
-                    onEdit={() => handleEditFromReview('destination')}
-                    editLabel="Ubah destinasi"
-                  />
-                  <ReviewRow
-                    icon={MapPin}
-                    label="Kota Keberangkatan"
-                    value={prefs.origin?.value?.trim() || 'Belum dipilih'}
-                    onEdit={() => handleEditFromReview('origin')}
-                    editLabel="Ubah kota keberangkatan"
-                  />
-                  <ReviewRow
-                    icon={Calendar}
-                    label="Durasi Perjalanan"
-                    value={`${prefs.duration?.value || 3} Hari`}
-                    onEdit={() => handleEditFromReview('duration')}
-                    editLabel="Ubah durasi"
-                  />
-                  <ReviewRow
-                    icon={Wallet}
-                    label="Estimasi Anggaran"
-                    value={
-                      prefs.budget?.value ? (
-                        <>
-                          {formatRupiah(prefs.budget.value)}
-                          <span className="ml-1.5 text-xs text-muted">
-                            (
-                            {prefs.budget.basis === 'per_person'
-                              ? `per orang · total ${formatRupiah(buildStandardPrefs().budget)}`
-                              : prefs.budget.basis === 'unknown'
-                                ? 'pilih basis total / per orang'
-                                : 'total perjalanan'}
-                            )
-                          </span>
-                        </>
-                      ) : (
-                        'Belum ditentukan'
-                      )
-                    }
-                    onEdit={() => handleEditFromReview('budget')}
-                    editLabel="Ubah anggaran"
-                  />
-                  <ReviewRow
-                    icon={Users}
-                    label="Rekan & Jumlah Peserta"
-                    value={`${prefs.travellers?.value || 1} orang${prefs.travelGroup?.value ? ` (${prefs.travelGroup.value})` : ''}`}
-                    onEdit={() => handleEditFromReview('companions')}
-                    editLabel="Ubah peserta"
-                  />
-                  <ReviewRow
-                    icon={Car}
-                    label="Moda Transportasi"
-                    value={
-                      transportModes.find((mode) => mode.id === prefs.transport?.value)?.label ||
-                      'Belum dipilih'
-                    }
-                    onEdit={() => handleEditFromReview('transport')}
-                    editLabel="Ubah transportasi"
-                  />
-
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-btn bg-ice text-ocean">
-                        <Heart className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted">Minat Wisata</p>
-                        <div className="mt-1 flex flex-wrap gap-1.5">
-                          {prefs.interests?.value?.length ? (
-                            prefs.interests.value.map((tag) => (
-                              <span
-                                key={tag}
-                                className="rounded-control border border-line bg-ice px-2.5 py-0.5 text-[0.7rem] font-medium capitalize text-ocean"
-                              >
-                                {interestOptions.find((o) => o.id === tag)?.label || tag}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-sm text-navy">Pantai & Alam</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="badge text-[11px]">Adaptif</span>
                     <button
                       type="button"
-                      onClick={() => handleEditFromReview('interests')}
-                      className="pressable min-h-11 min-w-11 p-1.5 text-xs text-ocean hover:text-navy"
-                      aria-label="Ubah minat"
+                      onClick={() => setIsEditingPrompt(true)}
+                      className="btn btn-outline btn-sm"
                     >
-                      <Edit2 className="h-4 w-4" />
+                      <Edit2 aria-hidden="true" className="h-3 w-3" />
+                      <span>Ubah cerita</span>
                     </button>
+                  </div>
+                </div>
+                {aiQuestionBundle?.promptSummary ? (
+                  <p className="mt-2 border-t border-grullo/35 pt-2 text-xs text-coffee">
+                    {aiQuestionBundle.promptSummary}
+                  </p>
+                ) : null}
+                {aiQuestionBundle?.detectedHighlights?.length ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {aiQuestionBundle.detectedHighlights.map((item) => (
+                      <span key={item} className="chip py-1 text-[11px]">
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+
+              <PlanningExtractionStatus status={extractionStatusProp} error={aiError} retry={retry} />
+
+              {isReviewScreen ? (
+                <div className="space-y-4 animate-rise">
+                  <div>
+                    <span className="badge">Siap untuk petualangan</span>
+                    <h2 className="mt-2 text-2xl font-bold text-cafe-noir">Periksa rencana perjalananmu</h2>
+                    <p className="muted mt-1">
+                      Pastikan seluruh preferensi sudah sesuai, atau klik tombol ubah di tiap baris sebelum menyusun timeline.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <ReviewEditRow
+                      icon={Compass}
+                      label="Destinasi Pilihan"
+                      value={destinationLabel}
+                      onEdit={() => handleEditFromReview('destination')}
+                      editLabel="Ubah destinasi"
+                    />
+                    <ReviewEditRow
+                      icon={MapPin}
+                      label="Kota Keberangkatan"
+                      value={prefs.origin?.value?.trim() || 'Belum dipilih'}
+                      onEdit={() => handleEditFromReview('origin')}
+                      editLabel="Ubah kota keberangkatan"
+                    />
+                    <ReviewEditRow
+                      icon={Calendar}
+                      label="Durasi Perjalanan"
+                      value={`${prefs.duration?.value || 3} Hari`}
+                      onEdit={() => handleEditFromReview('duration')}
+                      editLabel="Ubah durasi"
+                    />
+                    <ReviewEditRow
+                      icon={Wallet}
+                      label="Estimasi Anggaran"
+                      value={
+                        prefs.budget?.value
+                          ? `${formatRupiah(prefs.budget.value)} (${
+                              prefs.budget.basis === 'per_person'
+                                ? `per orang · total ${formatRupiah(standardSummary.budget)}`
+                                : prefs.budget.basis === 'unknown'
+                                  ? 'pilih basis'
+                                  : 'total'
+                            })`
+                          : 'Belum ditentukan'
+                      }
+                      onEdit={() => handleEditFromReview('budget')}
+                      editLabel="Ubah anggaran"
+                    />
+                    <ReviewEditRow
+                      icon={Users}
+                      label="Rekan & Jumlah Peserta"
+                      value={`${prefs.travellers?.value || 1} orang${prefs.travelGroup?.value ? ` (${prefs.travelGroup.value})` : ''}`}
+                      onEdit={() => handleEditFromReview('companions')}
+                      editLabel="Ubah peserta"
+                    />
+                    <ReviewEditRow
+                      icon={Car}
+                      label="Moda Transportasi"
+                      value={
+                        transportModes.find((mode) => mode.id === prefs.transport?.value)?.label || 'Belum dipilih'
+                      }
+                      onEdit={() => handleEditFromReview('transport')}
+                      editLabel="Ubah transportasi"
+                    />
+                    <ReviewEditRow
+                      icon={Heart}
+                      label="Minat Wisata"
+                      value={
+                        prefs.interests?.value?.length
+                          ? prefs.interests.value
+                              .map((tag) => interestOptions.find((o) => o.id === tag)?.label || tag)
+                              .join(', ')
+                          : 'Pantai & Alam'
+                      }
+                      onEdit={() => handleEditFromReview('interests')}
+                      editLabel="Ubah minat"
+                    />
                   </div>
 
                   {customAnswerItems.length > 0 ? (
-                    <div className="border-t border-line pt-4">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-muted mb-2">
+                    <div className="card-cream p-3.5">
+                      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-coffee">
                         Preferensi Tambahan dari Ceritamu
                       </p>
-                      <ul className="space-y-1.5 text-xs text-body">
+                      <ul className="space-y-1 text-xs text-coffee">
                         {customAnswerItems.map((item) => (
                           <li key={item.question}>
-                            <span className="text-muted">{item.question}:</span>{' '}
-                            <span className="font-medium text-navy">{item.answer}</span>
+                            <span>{item.question}:</span>{' '}
+                            <strong className="text-cafe-noir">{item.answer}</strong>
                           </li>
                         ))}
                       </ul>
                     </div>
                   ) : null}
-                </div>
 
-                <div className="space-y-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={handleFinalSubmit}
-                    className="pressable flex min-h-[52px] w-full items-center justify-center gap-2 rounded-btn bg-action px-6 py-3.5 text-base font-semibold text-canvas hover:bg-action-hover"
-                  >
-                    <span>Susun timeline lengkap</span>
-                    <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openManualRecommendations}
-                    className="pressable flex min-h-11 w-full items-center justify-center rounded-btn border border-line bg-paper px-4 py-2 text-xs font-medium text-body hover:border-ocean hover:text-ocean"
-                  >
-                    Atau pilih destinasi manual di /rekomendasi
-                  </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-grullo/35 pt-4">
+                    <button type="button" onClick={handleBack} className="btn btn-outline btn-sm">
+                      <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                      <span>Kembali</span>
+                    </button>
+                    <button type="button" onClick={handleFinalSubmit} className="btn btn-dark">
+                      <span>Susun timeline lengkap</span>
+                      <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                  </div>
                   {buildError ? <InlineError>{buildError}</InlineError> : null}
                 </div>
-              </div>
-            ) : currentQuestion ? (
-              <div className="rounded-panel border border-line bg-paper p-5 shadow-soft sm:p-7">
-                <PromptQuestionCard
-                  key={currentQuestion.id}
-                  question={currentQuestion}
-                  prefs={prefs}
-                  customAnswers={customAnswers}
-                  headingLevel="h1"
-                  onUpdateField={(field, updates) => {
-                    setStepError('')
-                    updateField(field, updates)
-                  }}
-                  onCustomAnswer={(qId, qTitle, val, lbl) => {
-                    setStepError('')
-                    updateCustomAnswer(qId, qTitle, val, lbl)
-                  }}
-                  error={stepError}
-                />
-              </div>
-            ) : null}
-          </>
-        )}
-      </div>
+              ) : currentQuestion ? (
+                <div>
+                  <PromptQuestionCard
+                    key={currentQuestion.id}
+                    question={currentQuestion}
+                    prefs={prefs}
+                    customAnswers={customAnswers}
+                    onUpdateField={(field, updates) => {
+                      setStepError('')
+                      updateField(field, updates)
+                    }}
+                    onCustomAnswer={(qId, qTitle, val, lbl) => {
+                      setStepError('')
+                      updateCustomAnswer(qId, qTitle, val, lbl)
+                    }}
+                    error={stepError}
+                  />
 
-      {!needsInitialPrompt && !isPlanningLoading && !isReviewScreen ? (
-        <footer className="relative z-20 mx-auto w-full max-w-2xl pt-4">
-          <div className="flex items-center justify-between gap-4 border-t border-line pt-4">
-            {!currentQuestion?.required && !editingReviewQuestion ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setStepError('')
-                  setCurrentStep(clampedStep + 1)
-                  window.scrollTo(0, 0)
-                }}
-                className="pressable min-h-11 text-xs font-medium text-muted hover:text-ocean sm:text-sm"
-              >
-                Lewati pertanyaan ini
-              </button>
-            ) : (
-              <span className="text-xs text-muted">
-                {editingReviewQuestion ? 'Perbarui pilihan lalu simpan' : '* Pertanyaan wajib'}
-              </span>
-            )}
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-grullo/35 pt-4">
+                    <button type="button" onClick={handleBack} className="btn btn-outline btn-sm">
+                      <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                      <span>Kembali</span>
+                    </button>
 
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {!currentQuestion.required && !editingReviewQuestion ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStepError('')
+                            setCurrentStep(clampedStep + 1)
+                            window.scrollTo(0, 0)
+                          }}
+                          className="btn btn-outline btn-sm"
+                        >
+                          Lewati pertanyaan ini
+                        </button>
+                      ) : null}
+                      <button type="button" onClick={handleNext} className="btn btn-ebony">
+                        <span>
+                          {editingReviewQuestion
+                            ? 'Simpan perubahan'
+                            : clampedStep >= questions.length - 1
+                              ? 'Lihat ringkasan'
+                              : 'Lanjut'}
+                        </span>
+                        <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </>
+          )}
+        </DepthCard>
+
+        {/* RIGHT CARD: Cream Summary Card matching Reference HTML */}
+        <DepthCard variant="cream" reveal="soft" className="flex flex-col justify-between gap-6">
+          <div>
+            <span className="badge">Tinjauan Preferensi</span>
+            <h2 className="my-3 text-xl font-semibold text-cafe-noir">
+              Ringkasan Sebelum Membuat Itinerary
+            </h2>
+            <ul className="space-y-2.5 text-sm text-cafe-noir">
+              <li>
+                <strong>Asal → Tujuan:</strong>{' '}
+                {prefs.origin?.value?.trim() || 'Belum dipilih'} → {destinationLabel}
+              </li>
+              <li>
+                <strong>Durasi:</strong> {standardSummary.days} Hari
+              </li>
+              <li>
+                <strong>Anggaran:</strong>{' '}
+                {standardSummary.budgetSpecified
+                  ? `${formatRupiah(standardSummary.budget)} (${standardSummary.travellers} Orang)`
+                  : 'Belum ditentukan'}
+              </li>
+              <li>
+                <strong>Transportasi:</strong>{' '}
+                {transportModes.find((m) => m.id === standardSummary.transport)?.label || 'Belum dipilih'}
+              </li>
+              <li>
+                <strong>Minat:</strong>{' '}
+                {prefs.interests?.value?.length
+                  ? prefs.interests.value
+                      .map((id) => interestOptions.find((item) => item.id === id)?.label ?? id)
+                      .join(', ')
+                  : 'Belum dipilih'}
+              </li>
+            </ul>
+          </div>
+
+          <div className="flex flex-col gap-2.5 sm:flex-row">
             <button
               type="button"
-              onClick={handleNext}
-              className="pressable inline-flex min-h-11 items-center gap-2 rounded-btn bg-action px-6 py-3 text-sm font-semibold text-canvas hover:bg-action-hover"
+              onClick={openManualRecommendations}
+              disabled={!activePrompt}
+              className="btn btn-ebony flex-1"
             >
-              <span>
-                {editingReviewQuestion
-                  ? 'Simpan perubahan'
-                  : clampedStep >= questions.length - 1
-                    ? 'Lihat ringkasan'
-                    : 'Lanjut'}
-              </span>
-              <ArrowRight className="h-4 w-4" />
+              Lihat Rekomendasi AI →
+            </button>
+            <button
+              type="button"
+              onClick={handleFinalSubmit}
+              disabled={!activePrompt || buildingTimeline}
+              className="btn btn-dark flex-1"
+            >
+              Langsung Itinerary
             </button>
           </div>
-        </footer>
-      ) : null}
-    </div>
+        </DepthCard>
+      </div>
+    </section>
   )
 }
 
-function ReviewRow({ icon: Icon, label, value, onEdit, editLabel }) {
+function ReviewEditRow({ icon: Icon, label, value, onEdit, editLabel }) {
   return (
-    <div className="flex items-center justify-between border-b border-line pb-3">
-      <div className="flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-btn bg-ice text-ocean">
-          <Icon className="h-4 w-4" />
+    <div className="flex items-center justify-between gap-3 rounded-[14px] border border-grullo/40 bg-[#FAF9EC] px-3.5 py-2.5">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[12px] bg-white text-ebony shadow-hair">
+          <Icon aria-hidden="true" className="h-4 w-4" />
         </div>
-        <div>
-          <p className="text-xs text-muted">{label}</p>
-          <p className="text-sm font-medium text-navy">{value}</p>
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium text-coffee">{label}</p>
+          <p className="truncate text-sm font-semibold text-cafe-noir">{value}</p>
         </div>
       </div>
       <button
         type="button"
         onClick={onEdit}
-        className="pressable min-h-11 min-w-11 p-1.5 text-xs text-ocean hover:text-navy"
+        className="btn btn-outline btn-sm shrink-0"
         aria-label={editLabel}
       >
-        <Edit2 className="h-4 w-4" />
+        <Edit2 aria-hidden="true" className="h-3.5 w-3.5" />
       </button>
     </div>
   )

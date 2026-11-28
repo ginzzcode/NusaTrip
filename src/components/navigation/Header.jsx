@@ -1,35 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Menu, X, User, LogOut, ShieldCheck } from 'lucide-react'
+import { Compass, LogOut, Menu, Search, ShieldCheck, User, X } from 'lucide-react'
 import { useAuth } from '../../features/auth/useAuth'
 import { isAdminUser, safeAvatarUrl } from '../../lib/authHelpers'
-import Button from '../ui/Button'
 
 const links = [
-  { to: '/jelajah', label: 'Jelajahi', ariaLabel: 'Jelajah Indonesia' },
-  { to: '/perjalanan', label: 'Perjalanan saya' },
-  { to: '/tentang-kami', label: 'Tentang kami' },
+  { to: '/', label: 'Beranda', end: true },
+  { to: '/jelajah', label: 'Jelajah', ariaLabel: 'Jelajah Indonesia' },
+  { to: '/rencana', label: 'Rencana AI', state: { freshPlan: true } },
+  { to: '/perjalanan', label: 'Perjalanan', ariaLabel: 'Perjalanan saya' },
+  { to: '/tentang-kami', label: 'Tentang Kami' },
 ]
-
-function Wordmark() {
-  return (
-    <span className="flex items-baseline gap-2">
-      <span className="font-display text-[1.3rem] leading-none tracking-tight text-ivory decoration-action decoration-[3px] underline underline-offset-4">
-        NusaTrip
-      </span>
-      <span className="rounded-control border border-action/40 bg-action/10 px-1.5 py-0.5 text-[0.6rem] font-bold tracking-[0.08em] text-ocean">
-        AI
-      </span>
-    </span>
-  )
-}
 
 export default function Header() {
   const [openPath, setOpenPath] = useState(null)
   const [failedAvatarUrl, setFailedAvatarUrl] = useState('')
   const location = useLocation()
   const open = openPath === location.pathname
-  const isHome = location.pathname === '/'
   const { user, signOut } = useAuth()
   const isAdmin = isAdminUser(user)
 
@@ -46,13 +33,6 @@ export default function Header() {
     }
   }, [open])
 
-  const linkClass = ({ isActive }) =>
-    `nav-link inline-flex min-h-[44px] items-center whitespace-nowrap rounded-btn px-3.5 text-[0.88rem] font-medium transition-colors duration-180 ease-natural ${
-      isActive
-        ? 'bg-action/12 text-ocean'
-        : 'text-body hover:bg-ice hover:text-navy'
-    }`
-
   const userDisplayName =
     user?.user_metadata?.full_name ||
     user?.user_metadata?.name ||
@@ -65,131 +45,135 @@ export default function Header() {
   const showAvatar = Boolean(avatarUrl && avatarUrl !== failedAvatarUrl)
 
   return (
-    <header className="site-header sticky top-0 z-40 border-b border-line bg-canvas transition-colors duration-180">
-      <div className="shell flex items-center justify-between gap-4 py-3">
+    <header className="navbar" data-ai-component="GlobalNavbar">
+      <nav className="nav-left" aria-label="Navigasi utama">
+        <ul>
+          {links.map((link) => (
+            <li key={link.to}>
+              <NavLink
+                to={link.to}
+                end={link.end}
+                state={link.state}
+                aria-label={link.ariaLabel || link.label}
+                className={({ isActive }) => (isActive ? 'active' : undefined)}
+                viewTransition
+              >
+                {link.label}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <Link
+        to="/"
+        aria-label="NusaTrip AI, kembali ke beranda"
+        className="nav-brand justify-self-start min-[981px]:justify-self-center"
+      >
+        NUSATRIP
+      </Link>
+
+      <div className="nav-right">
         <Link
-          to="/"
-          aria-label="NusaTrip AI, kembali ke beranda"
-          className="inline-flex min-h-[44px] items-center rounded-pill"
+          to="/jelajah"
+          className="icon-circle-btn max-[480px]:hidden"
+          title="Cari Destinasi"
+          aria-label="Cari Destinasi"
         >
-          <Wordmark />
+          <Search aria-hidden="true" className="h-4 w-4" />
         </Link>
 
-        {/* Desktop Navigation */}
-        <nav aria-label="Navigasi utama" className="hidden lg:block">
-          <ul className="flex items-center gap-1.5">
-            {links.map((link) => (
-              <li key={link.to}>
-                <NavLink
-                  to={link.to}
-                  aria-label={link.ariaLabel || link.label}
-                  className={linkClass}
-                  viewTransition
-                >
-                  {link.label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <Link
+          to="/perjalanan"
+          className="icon-circle-btn max-[480px]:hidden"
+          title="Perjalanan Saya"
+          aria-label="Perjalanan Saya"
+        >
+          <Compass aria-hidden="true" className="h-4 w-4" />
+        </Link>
 
-        {/* Action Controls & Auth Status */}
-        <div className="flex items-center gap-2.5">
-          {!isHome ? (
-            <Button
-              to={user ? '/rencana' : '/login?returnTo=/rencana'}
-              state={{ freshPlan: true }}
-              size="sm"
-              variant="outline"
-              className="hidden whitespace-nowrap lg:inline-flex"
-            >
-              {user ? 'Mulai susun rencana' : 'Login terlebih dahulu'}
-            </Button>
-          ) : null}
+        {user ? (
+          <div className="hidden min-[981px]:flex items-center gap-2">
+            <span className="inline-flex min-h-[38px] items-center gap-1.5 rounded-pill border border-grullo/60 bg-white px-3 py-1 text-xs font-semibold text-cafe-noir shadow-hair">
+              {showAvatar ? (
+                <img
+                  src={avatarUrl}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  onError={() => setFailedAvatarUrl(avatarUrl)}
+                  className="h-5 w-5 shrink-0 rounded-full object-cover"
+                />
+              ) : (
+                <User aria-hidden="true" className="h-3.5 w-3.5 text-ebony" />
+              )}
+              <span className="max-w-[110px] truncate">{userDisplayName}</span>
+            </span>
 
-          {/* User Auth Display */}
-          {user ? (
-            <div className="hidden lg:flex items-center gap-2 pl-1">
-              <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-ice px-3 py-1.5 text-xs text-navy">
-                {showAvatar ? (
-                  <img
-                    src={avatarUrl}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    onError={() => setFailedAvatarUrl(avatarUrl)}
-                    className="h-4 w-4 shrink-0 rounded-full object-cover"
-                  />
-                ) : (
-                  <User aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
-                )}
-                <span className="max-w-[120px] truncate">{userDisplayName}</span>
-              </span>
-              {isAdmin ? (
-                <Link
-                  to="/admin"
-                  className="pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-btn border border-ocean/40 bg-ice px-3 text-xs font-semibold text-ocean hover:border-ocean hover:text-navy"
-                  title="Panel Admin"
-                >
-                  <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Admin</span>
-                </Link>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => signOut()}
-                className="pressable inline-flex h-11 w-11 items-center justify-center rounded-btn border border-line bg-paper text-muted hover:bg-ice hover:text-navy"
-                title="Keluar"
-                aria-label="Keluar dari akun"
+            {isAdmin ? (
+              <Link
+                to="/admin"
+                className="btn btn-ebony btn-sm"
+                title="Panel Admin"
               >
-                <LogOut className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : (
-            <Link
-              to="/login"
-              className="pressable hidden lg:inline-flex min-h-[44px] items-center rounded-btn border border-line bg-paper px-5 text-xs font-semibold text-ocean hover:border-ocean hover:bg-ice"
-            >
-              Masuk
-            </Link>
-          )}
+                <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Admin</span>
+              </Link>
+            ) : null}
 
-          {/* Mobile Menu Toggle Button */}
-          <button
-            type="button"
-            id="tombol-nav"
-            onClick={() => setOpenPath((prev) => (prev === location.pathname ? null : location.pathname))}
-            aria-expanded={open}
-            aria-controls="nav-ponsel"
-            className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-btn border border-line bg-paper text-navy hover:border-ocean lg:hidden"
-          >
-            <span className="sr-only">{open ? 'Tutup menu' : 'Buka menu'}</span>
-            {open ? (
-              <X aria-hidden="true" className="h-5 w-5" strokeWidth={1.75} />
-            ) : (
-              <Menu aria-hidden="true" className="h-5 w-5" strokeWidth={1.75} />
-            )}
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="icon-circle-btn"
+              title="Keluar"
+              aria-label="Keluar dari akun"
+            >
+              <LogOut aria-hidden="true" className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <Link to="/login" className="btn btn-outline btn-sm hidden min-[981px]:inline-flex">
+            <User aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>Masuk</span>
+          </Link>
+        )}
+
+        <button
+          type="button"
+          id="tombol-nav"
+          onClick={() => setOpenPath((prev) => (prev === location.pathname ? null : location.pathname))}
+          aria-expanded={open}
+          aria-controls="nav-ponsel"
+          aria-label={open ? 'Tutup menu' : 'Buka menu'}
+          className="icon-circle-btn min-[981px]:hidden"
+        >
+          {open ? (
+            <X aria-hidden="true" className="h-5 w-5" strokeWidth={1.85} />
+          ) : (
+            <Menu aria-hidden="true" className="h-5 w-5" strokeWidth={1.85} />
+          )}
+        </button>
       </div>
 
-      {/* Mobile Drawer Menu */}
       {open ? (
         <nav
           id="nav-ponsel"
           aria-label="Navigasi ponsel"
-            className="drawer-scroll max-h-[calc(100dvh-64px)] animate-menu-in overflow-y-auto border-t border-line bg-canvas text-navy lg:hidden"
+          className="col-span-full mt-3 animate-menu-in rounded-[22px] border border-grullo/50 bg-white p-4 shadow-soft min-[981px]:hidden"
         >
-          <ul className="shell flex flex-col gap-1.5 py-4">
+          <ul className="flex flex-col gap-1.5">
             {links.map((link) => (
               <li key={link.to}>
                 <NavLink
                   to={link.to}
+                  end={link.end}
+                  state={link.state}
                   aria-label={link.ariaLabel || link.label}
+                  onClick={() => setOpenPath(null)}
                   className={({ isActive }) =>
-                    `flex min-h-[48px] items-center rounded-btn px-3.5 text-[0.98rem] transition-colors duration-180 ${
+                    `flex min-h-[46px] items-center rounded-pill px-4 text-[14.5px] transition-colors ${
                       isActive
-                        ? 'bg-action/12 font-semibold text-ocean'
-                        : 'text-body hover:bg-ice hover:text-navy'
+                        ? 'bg-ebony/15 font-semibold text-cafe-noir'
+                        : 'text-coffee hover:bg-old-lace hover:text-cafe-noir'
                     }`
                   }
                 >
@@ -204,34 +188,35 @@ export default function Header() {
                   to="/admin"
                   onClick={() => setOpenPath(null)}
                   className={({ isActive }) =>
-                    `flex min-h-[48px] items-center gap-2 rounded-btn px-3.5 text-[0.98rem] transition-colors duration-180 ${
-                      isActive ? 'bg-action/12 font-semibold text-ocean' : 'text-body hover:bg-ice hover:text-navy'
+                    `flex min-h-[46px] items-center gap-2 rounded-pill px-4 text-[14.5px] transition-colors ${
+                      isActive
+                        ? 'bg-ebony/15 font-semibold text-cafe-noir'
+                        : 'text-coffee hover:bg-old-lace hover:text-cafe-noir'
                     }`
                   }
                 >
-                  <ShieldCheck aria-hidden="true" className="h-4 w-4 text-ocean" />
+                  <ShieldCheck aria-hidden="true" className="h-4 w-4 text-ebony" />
                   <span>Panel Admin</span>
                 </NavLink>
               </li>
             ) : null}
 
-            {/* Mobile Auth Option */}
-            <li className="pt-2 border-t border-line">
+            <li className="mt-2 border-t border-grullo/35 pt-3">
               {user ? (
-                <div className="flex items-center justify-between p-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center justify-between gap-3 px-2">
+                  <div className="flex min-w-0 items-center gap-2">
                     {showAvatar ? (
                       <img
                         src={avatarUrl}
                         alt=""
                         referrerPolicy="no-referrer"
                         onError={() => setFailedAvatarUrl(avatarUrl)}
-                        className="h-5 w-5 shrink-0 rounded-full object-cover"
+                        className="h-6 w-6 shrink-0 rounded-full object-cover"
                       />
                     ) : (
-                      <User aria-hidden="true" className="h-4 w-4 text-ocean" />
+                      <User aria-hidden="true" className="h-4 w-4 text-ebony" />
                     )}
-                    <span className="text-xs text-navy truncate">{userDisplayName}</span>
+                    <span className="truncate text-sm font-semibold text-cafe-noir">{userDisplayName}</span>
                   </div>
                   <button
                     type="button"
@@ -239,7 +224,7 @@ export default function Header() {
                       signOut()
                       setOpenPath(null)
                     }}
-                    className="min-h-11 rounded-btn border border-line bg-paper px-3 py-1.5 text-xs text-body hover:text-ocean"
+                    className="btn btn-outline btn-sm"
                   >
                     Keluar
                   </button>
@@ -247,25 +232,14 @@ export default function Header() {
               ) : (
                 <Link
                   to="/login"
-                  className="flex min-h-[44px] items-center justify-center rounded-btn border border-line bg-paper text-sm font-medium text-ocean hover:bg-ice"
+                  onClick={() => setOpenPath(null)}
+                  className="btn btn-ebony w-full"
                 >
-                  Masuk ke Akun
+                  <User aria-hidden="true" className="h-4 w-4" />
+                  <span>Masuk ke Akun</span>
                 </Link>
               )}
             </li>
-
-            {!isHome ? (
-              <li className="pt-2">
-                <Button
-                  to={user ? '/rencana' : '/login?returnTo=/rencana'}
-                  state={{ freshPlan: true }}
-                  variant="outline"
-                  className="w-full"
-                >
-                  {user ? 'Mulai susun rencana' : 'Login terlebih dahulu'}
-                </Button>
-              </li>
-            ) : null}
           </ul>
         </nav>
       ) : null}

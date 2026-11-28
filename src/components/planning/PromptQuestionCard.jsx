@@ -33,6 +33,13 @@ export default function PromptQuestionCard({
   const field = question.targetField
   const hasError = Boolean(error)
 
+  const optionBtnClass = (active) =>
+    `pressable flex items-center justify-between gap-2 rounded-[16px] border p-3.5 text-left transition-all ${
+      active
+        ? 'border-2 border-ebony bg-[#EEF3EA] text-cafe-noir shadow-hair'
+        : 'border-grullo/55 bg-white text-coffee hover:border-ebony hover:text-cafe-noir'
+    }`
+
   const renderControl = () => {
     if (field === 'origin' || question.inputType === 'origin') {
       const cities = question.options?.length
@@ -49,23 +56,19 @@ export default function PromptQuestionCard({
                   type="button"
                   aria-pressed={active}
                   onClick={() => onUpdateField('origin', { value: city, status: 'known' })}
-                  className={`pressable flex items-center justify-between rounded-btn border p-3 text-left transition-all ${
-                    active
-                      ? 'border-ocean bg-ice text-navy'
-                      : 'border-line bg-paper text-body hover:border-ocean hover:text-navy'
-                  }`}
+                  className={optionBtnClass(active)}
                 >
-                  <span className="text-xs font-medium sm:text-sm">{city}</span>
-                  {active ? <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ocean" /> : null}
+                  <span className="text-xs font-semibold text-cafe-noir sm:text-sm">{city}</span>
+                  {active ? <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ebony" /> : null}
                 </button>
               )
             })}
           </div>
           <div>
-            <label htmlFor={originInputId} className="mb-1 block text-xs font-medium text-navy">
-              Atau tulis kota keberangkatan lainnya <span className="text-muted">(wajib diisi)</span>
+            <label htmlFor={originInputId} className="mb-1 block text-xs font-semibold text-cafe-noir">
+              Atau tulis kota keberangkatan lainnya <span className="text-coffee">(wajib diisi)</span>
             </label>
-            <p id={originHintId} className="mb-1.5 text-[0.75rem] text-muted">
+            <p id={originHintId} className="mb-1.5 text-[12px] text-coffee">
               Dipakai sebagai titik awal rute dan estimasi perjalanan di peta.
             </p>
             <input
@@ -84,7 +87,7 @@ export default function PromptQuestionCard({
                   status: raw.trim() ? 'known' : 'unknown',
                 })
               }}
-              className={`field ${hasError ? 'field-error' : ''}`}
+              className={`input ${hasError ? 'field-error' : ''}`}
             />
           </div>
         </div>
@@ -121,25 +124,21 @@ export default function PromptQuestionCard({
                   status: 'known',
                 })
               }}
-              className={`pressable flex w-full items-center justify-between rounded-card border p-4 text-left transition-all ${
-                prefs.destination?.value === null && prefs.destination?.status === 'known'
-                  ? 'border-ocean bg-ice text-navy'
-                  : 'border-line bg-paper text-body hover:border-ocean hover:text-navy'
-              }`}
+              className={`${optionBtnClass(prefs.destination?.value === null && prefs.destination?.status === 'known')} w-full`}
             >
               <div>
-                <p className="text-sm font-medium text-navy sm:text-base">{openOpt.label}</p>
-                {openOpt.description ? <p className="mt-0.5 text-xs text-muted">{openOpt.description}</p> : null}
+                <p className="text-sm font-semibold text-cafe-noir sm:text-base">{openOpt.label}</p>
+                {openOpt.description ? <p className="mt-0.5 text-xs text-coffee">{openOpt.description}</p> : null}
               </div>
               {prefs.destination?.value === null && prefs.destination?.status === 'known' ? (
-                <Check aria-hidden="true" className="h-5 w-5 shrink-0 text-ocean" />
+                <Check aria-hidden="true" className="h-5 w-5 shrink-0 text-ebony" />
               ) : null}
             </button>
           ) : null}
 
           {destOpts.length ? (
             <>
-              <p className="pt-1 text-xs font-medium uppercase tracking-wider text-muted">
+              <p className="pt-1 text-xs font-semibold uppercase tracking-wider text-coffee">
                 Pilihan destinasi sesuai rencanamu:
               </p>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -163,17 +162,13 @@ export default function PromptQuestionCard({
                           status: 'known',
                         })
                       }}
-                      className={`pressable flex items-center justify-between gap-2 rounded-btn border p-3.5 text-left transition-all ${
-                        active
-                          ? 'border-ocean bg-ice text-navy'
-                          : 'border-line bg-paper text-body hover:border-ocean hover:text-navy'
-                      }`}
+                      className={optionBtnClass(active)}
                     >
                       <div className="min-w-0">
-                        <span className="block text-sm font-semibold text-navy">{item.label}</span>
-                        {item.description ? <span className="mt-0.5 block text-xs text-muted">{item.description}</span> : null}
+                        <span className="block text-sm font-semibold text-cafe-noir">{item.label}</span>
+                        {item.description ? <span className="mt-0.5 block text-xs text-coffee">{item.description}</span> : null}
                       </div>
-                      {active ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-ocean" /> : null}
+                      {active ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-ebony" /> : null}
                     </button>
                   )
                 })}
@@ -182,10 +177,10 @@ export default function PromptQuestionCard({
           ) : null}
 
           <div>
-            <label htmlFor={destInputId} className="mb-1 block text-xs font-medium text-navy">
+            <label htmlFor={destInputId} className="mb-1 block text-xs font-semibold text-cafe-noir">
               Atau tulis kota / destinasi keinginanmu
             </label>
-            <p id={destHintId} className="mb-1.5 text-[0.75rem] text-muted">
+            <p id={destHintId} className="mb-1.5 text-[12px] text-coffee">
               Bisa kota mana saja di Indonesia, misalnya Bandung, Malang, Dieng, Karimunjawa, atau Solo.
             </p>
             <input
@@ -229,7 +224,7 @@ export default function PromptQuestionCard({
                   })
                 }
               }}
-              className={`field ${hasError ? 'field-error' : ''}`}
+              className={`input ${hasError ? 'field-error' : ''}`}
             />
           </div>
         </div>
@@ -258,24 +253,20 @@ export default function PromptQuestionCard({
                   type="button"
                   aria-pressed={active}
                   onClick={() => onUpdateField('duration', { value: days })}
-                  className={`pressable flex flex-col justify-between rounded-card border p-4 text-left transition-all ${
-                    active
-                      ? 'border-ocean bg-ice text-navy'
-                      : 'border-line bg-paper text-body hover:border-ocean hover:text-navy'
-                  }`}
+                  className={`${optionBtnClass(active)} flex-col items-stretch`}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="text-base font-semibold text-navy">{opt.label}</span>
-                    {active ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-ocean" /> : null}
+                    <span className="text-base font-semibold text-cafe-noir">{opt.label}</span>
+                    {active ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-ebony" /> : null}
                   </div>
-                  {opt.description ? <p className="mt-1 text-xs text-muted">{opt.description}</p> : null}
+                  {opt.description ? <p className="mt-1 text-xs text-coffee">{opt.description}</p> : null}
                 </button>
               )
             })}
           </div>
-          <div className="rounded-card border border-line bg-subtle p-3.5">
-            <label htmlFor={daysInputId} className="block text-xs font-semibold text-body">
-              Atur tepat jumlah hari: <strong className="text-ocean">{prefs.duration?.value || 3} hari</strong>
+          <div className="card-cream p-3.5">
+            <label htmlFor={daysInputId} className="block text-xs font-semibold text-coffee">
+              Atur tepat jumlah hari: <strong className="text-ebony">{prefs.duration?.value || 3} hari</strong>
             </label>
             <input
               id={daysInputId}
@@ -301,12 +292,17 @@ export default function PromptQuestionCard({
             { value: '15000000', label: '> Rp 10 Juta', description: 'Eksklusif & resort mewah' },
           ]
 
-      const travellersCount = Math.max(1, prefs.travellers?.value || (prefs.travelGroup?.value === 'pasangan' ? 2 : 1))
+      const travellersCount = Math.max(
+        1,
+        prefs.travellers?.value || (prefs.travelGroup?.value === 'pasangan' ? 2 : 1),
+      )
       const currentBudgetVal = Number(prefs.budget?.value) || 0
       const currentBasis = prefs.budget?.basis && prefs.budget.basis !== 'unknown' ? prefs.budget.basis : 'unknown'
       const previewTotal =
         currentBudgetVal > 0 && currentBasis !== 'unknown'
-          ? currentBudgetVal * (currentBasis.includes('per_person') ? travellersCount : 1) * (currentBasis.includes('per_day') ? Math.max(1, prefs.duration?.value || 3) : 1)
+          ? currentBudgetVal *
+            (currentBasis.includes('per_person') ? travellersCount : 1) *
+            (currentBasis.includes('per_day') ? Math.max(1, prefs.duration?.value || 3) : 1)
           : 0
 
       return (
@@ -327,28 +323,24 @@ export default function PromptQuestionCard({
                       status: 'known',
                     })
                   }
-                  className={`pressable flex flex-col justify-between rounded-card border p-4 text-left transition-all ${
-                    active
-                      ? 'border-ocean bg-ice text-navy'
-                      : 'border-line bg-paper text-body hover:border-ocean hover:text-navy'
-                  }`}
+                  className={`${optionBtnClass(active)} flex-col items-stretch`}
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="text-base font-semibold text-navy">{opt.label}</span>
-                    {active ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-ocean" /> : null}
+                    <span className="text-base font-semibold text-cafe-noir">{opt.label}</span>
+                    {active ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-ebony" /> : null}
                   </div>
-                  {opt.description ? <p className="mt-1 text-xs text-muted">{opt.description}</p> : null}
+                  {opt.description ? <p className="mt-1 text-xs text-coffee">{opt.description}</p> : null}
                 </button>
               )
             })}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-card border border-line bg-subtle p-3">
-              <label htmlFor={budgetInputId} className="mb-1 block text-xs font-medium text-navy">
+            <div className="card-cream p-3.5">
+              <label htmlFor={budgetInputId} className="mb-1 block text-xs font-semibold text-cafe-noir">
                 Atau tulis nominal anggaran persis (Rp)
               </label>
-              <p id={budgetHintId} className="mb-1.5 text-[0.72rem] text-muted">
+              <p id={budgetHintId} className="mb-1.5 text-[11.5px] text-coffee">
                 Ketik angka tanpa titik/huruf, misalnya 1500000 atau 5000000.
               </p>
               <input
@@ -377,20 +369,20 @@ export default function PromptQuestionCard({
                     status: val > 0 ? 'known' : 'unknown',
                   })
                 }}
-                className={`field min-h-[42px] py-2 text-sm ${hasError ? 'field-error' : ''}`}
+                className={`input min-h-[42px] py-2 text-sm ${hasError ? 'field-error' : ''}`}
               />
             </div>
 
-            <div className="flex flex-col justify-between gap-2 rounded-card border border-line bg-subtle p-3">
+            <div className="card-cream flex flex-col justify-between gap-2 p-3.5">
               <div>
-                <span className="block text-xs font-medium text-navy">Hitung anggaran sebagai:</span>
+                <span className="block text-xs font-semibold text-cafe-noir">Hitung anggaran sebagai:</span>
                 {currentBudgetVal > 0 && currentBasis === 'unknown' ? (
-                  <p className="mt-0.5 text-[0.72rem] font-medium text-ocean">
+                  <p className="mt-0.5 text-[11.5px] font-semibold text-ebony">
                     Pilih apakah nominal {formatRupiah(currentBudgetVal)} untuk total semua atau per orang.
                   </p>
                 ) : previewTotal > 0 ? (
-                  <p className="mt-0.5 text-[0.72rem] text-muted">
-                    Total biaya rencana: <strong className="text-navy">{formatRupiah(previewTotal)}</strong>
+                  <p className="mt-0.5 text-[11.5px] text-coffee">
+                    Total biaya rencana: <strong className="text-cafe-noir">{formatRupiah(previewTotal)}</strong>
                   </p>
                 ) : null}
               </div>
@@ -404,11 +396,7 @@ export default function PromptQuestionCard({
                       status: currentBudgetVal > 0 ? 'known' : prefs.budget?.status || 'unknown',
                     })
                   }
-                  className={`min-h-[40px] rounded-pill px-3 py-1 text-xs font-semibold transition-all ${
-                    currentBasis === 'total'
-                      ? 'border border-ocean bg-ice text-ocean'
-                      : 'border border-line bg-paper text-body hover:text-ocean'
-                  }`}
+                  className={`chip ${currentBasis === 'total' ? 'active' : ''}`}
                 >
                   Total Perjalanan
                 </button>
@@ -421,11 +409,7 @@ export default function PromptQuestionCard({
                       status: currentBudgetVal > 0 ? 'known' : prefs.budget?.status || 'unknown',
                     })
                   }
-                  className={`min-h-[40px] rounded-pill px-3 py-1 text-xs font-semibold transition-all ${
-                    currentBasis === 'per_person'
-                      ? 'border border-ocean bg-ice text-ocean'
-                      : 'border border-line bg-paper text-body hover:text-ocean'
-                  }`}
+                  className={`chip ${currentBasis === 'per_person' ? 'active' : ''}`}
                 >
                   Per Orang
                 </button>
@@ -452,17 +436,27 @@ export default function PromptQuestionCard({
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {options.map((item) => {
               const lower = item.value.toLowerCase()
-              const normalizedGroup = lower.includes('sendiri') || lower.includes('solo')
-                ? 'sendiri'
-                : lower.includes('pasang')
-                  ? 'pasangan'
-                  : lower.includes('keluarga')
-                    ? 'keluarga'
-                    : lower.includes('rombongan') || lower.includes('grup')
-                      ? 'rombongan'
-                      : 'teman'
+              const normalizedGroup =
+                lower.includes('sendiri') || lower.includes('solo')
+                  ? 'sendiri'
+                  : lower.includes('pasang')
+                    ? 'pasangan'
+                    : lower.includes('keluarga')
+                      ? 'keluarga'
+                      : lower.includes('rombongan') || lower.includes('grup')
+                        ? 'rombongan'
+                        : 'teman'
               const active = prefs.travelGroup?.value === normalizedGroup
-              const defaultPax = normalizedGroup === 'sendiri' ? 1 : normalizedGroup === 'pasangan' ? 2 : normalizedGroup === 'keluarga' ? 4 : normalizedGroup === 'rombongan' ? 8 : 3
+              const defaultPax =
+                normalizedGroup === 'sendiri'
+                  ? 1
+                  : normalizedGroup === 'pasangan'
+                    ? 2
+                    : normalizedGroup === 'keluarga'
+                      ? 4
+                      : normalizedGroup === 'rombongan'
+                        ? 8
+                        : 3
               return (
                 <button
                   key={`${item.value}-${item.label}`}
@@ -474,26 +468,22 @@ export default function PromptQuestionCard({
                     else if (normalizedGroup === 'pasangan') onUpdateField('travellers', { value: 2 })
                     else if (!prefs.travellers?.value) onUpdateField('travellers', { value: defaultPax })
                   }}
-                  className={`pressable flex items-center justify-between gap-2 rounded-card border p-3.5 text-left transition-all ${
-                    active
-                      ? 'border-ocean bg-ice text-navy'
-                      : 'border-line bg-paper text-body hover:border-ocean hover:text-navy'
-                  }`}
+                  className={optionBtnClass(active)}
                 >
                   <div>
-                    <span className="block text-sm font-medium text-navy">{item.label}</span>
-                    {item.description ? <span className="mt-0.5 block text-[0.72rem] text-muted">{item.description}</span> : null}
+                    <span className="block text-sm font-semibold text-cafe-noir">{item.label}</span>
+                    {item.description ? <span className="mt-0.5 block text-[11.5px] text-coffee">{item.description}</span> : null}
                   </div>
-                  {active ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-ocean" /> : null}
+                  {active ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-ebony" /> : null}
                 </button>
               )
             })}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-paper p-4">
+          <div className="card-cream flex flex-wrap items-center justify-between gap-4 p-4">
             <div>
-              <p className="text-sm font-medium text-navy">Jumlah peserta yang berangkat</p>
-              <p className="text-xs text-muted">Total peserta termasuk kamu</p>
+              <p className="text-sm font-semibold text-cafe-noir">Jumlah peserta yang berangkat</p>
+              <p className="text-xs text-coffee">Total peserta termasuk kamu</p>
             </div>
             <div className="flex items-center gap-3">
               <button
@@ -502,12 +492,12 @@ export default function PromptQuestionCard({
                   const cur = prefs.travellers?.value || 2
                   if (cur > 1) onUpdateField('travellers', { value: cur - 1 })
                 }}
-                className="pressable flex h-11 w-11 items-center justify-center rounded-btn border border-line bg-paper text-ocean hover:bg-ice"
+                className="icon-circle-btn"
                 aria-label="Kurangi jumlah orang"
               >
                 <Minus className="h-3.5 w-3.5" />
               </button>
-              <span className="w-8 text-center text-sm font-bold text-ocean">
+              <span className="w-8 text-center text-sm font-bold text-ebony">
                 {prefs.travellers?.value || 1}
               </span>
               <button
@@ -516,7 +506,7 @@ export default function PromptQuestionCard({
                   const cur = prefs.travellers?.value || 1
                   if (cur < 15) onUpdateField('travellers', { value: cur + 1 })
                 }}
-                className="pressable flex h-11 w-11 items-center justify-center rounded-btn border border-line bg-paper text-ocean hover:bg-ice"
+                className="icon-circle-btn"
                 aria-label="Tambah jumlah orang"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -530,8 +520,10 @@ export default function PromptQuestionCard({
     if (field === 'interests' || question.inputType === 'multi') {
       const isCustom = field === 'custom'
       const currentValues = isCustom
-        ? (Array.isArray(customAnswers[question.id]) ? customAnswers[question.id] : [])
-        : (prefs.interests?.value || [])
+        ? Array.isArray(customAnswers[question.id])
+          ? customAnswers[question.id]
+          : []
+        : prefs.interests?.value || []
 
       return (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -550,17 +542,13 @@ export default function PromptQuestionCard({
                     onUpdateField('interests', { value: next })
                   }
                 }}
-                className={`pressable flex flex-col justify-between rounded-card border p-3.5 text-left transition-all ${
-                  active
-                    ? 'border-ocean bg-ice text-navy'
-                    : 'border-line bg-paper text-body hover:border-ocean hover:text-navy'
-                }`}
+                className={`${optionBtnClass(active)} flex-col items-stretch`}
               >
                 <div className="flex w-full items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-navy">{opt.label}</span>
-                  {active ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-ocean" /> : null}
+                  <span className="text-sm font-semibold text-cafe-noir">{opt.label}</span>
+                  {active ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-ebony" /> : null}
                 </div>
-                {opt.description ? <span className="mt-1 text-[0.72rem] text-muted">{opt.description}</span> : null}
+                {opt.description ? <span className="mt-1 text-[11.5px] text-coffee">{opt.description}</span> : null}
               </button>
             )
           })}
@@ -579,11 +567,7 @@ export default function PromptQuestionCard({
                   key={opt.value}
                   type="button"
                   onClick={() => onCustomAnswer(question.id, question.title, opt.label)}
-                  className={`pressable rounded-pill border px-3 py-1.5 text-xs transition-all ${
-                    value === opt.label
-                      ? 'border-ocean bg-ice text-ocean'
-                      : 'border-line bg-paper text-body hover:border-ocean hover:text-navy'
-                  }`}
+                  className={`chip ${value === opt.label ? 'active' : ''}`}
                 >
                   {opt.label}
                 </button>
@@ -600,14 +584,13 @@ export default function PromptQuestionCard({
               value={value}
               placeholder={question.placeholder || 'Tuliskan jawaban singkatmu di sini...'}
               onChange={(event) => onCustomAnswer(question.id, question.title, event.target.value)}
-              className="field resize-y text-sm"
+              className="textarea resize-y text-sm"
             />
           </div>
         </div>
       )
     }
 
-    // Single select (travelStyle, transport, accommodation, or custom single)
     const isCustom = field === 'custom'
     const fieldKey = field === 'travelStyle' ? 'travelStyle' : field
     const currentSingle = isCustom ? customAnswers[question.id] : prefs[fieldKey]?.value
@@ -628,17 +611,13 @@ export default function PromptQuestionCard({
                   onUpdateField(fieldKey, { value: opt.value })
                 }
               }}
-              className={`pressable flex w-full items-center justify-between rounded-card border p-4 text-left transition-all ${
-                active
-                  ? 'border-ocean bg-ice text-navy'
-                  : 'border-line bg-paper text-body hover:border-ocean hover:text-navy'
-              }`}
+              className={`${optionBtnClass(active)} w-full`}
             >
               <div className="min-w-0">
-                <span className="block text-sm font-semibold text-navy sm:text-base">{opt.label}</span>
-                {opt.description ? <p className="mt-0.5 text-xs text-muted">{opt.description}</p> : null}
+                <span className="block text-sm font-semibold text-cafe-noir sm:text-base">{opt.label}</span>
+                {opt.description ? <p className="mt-0.5 text-xs text-coffee">{opt.description}</p> : null}
               </div>
-              {active ? <Check aria-hidden="true" className="ml-3 h-5 w-5 shrink-0 text-ocean" /> : null}
+              {active ? <Check aria-hidden="true" className="ml-3 h-5 w-5 shrink-0 text-ebony" /> : null}
             </button>
           )
         })}
@@ -649,19 +628,19 @@ export default function PromptQuestionCard({
   const HeadingTag = headingLevel === 'h1' ? 'h1' : 'h2'
 
   return (
-    <fieldset className="space-y-6 animate-rise">
+    <fieldset className="space-y-5 animate-rise">
       <legend className="sr-only">{question.title}</legend>
-      <div className="text-center sm:text-left">
+      <div>
         {question.contextReason ? (
-          <p className="inline-flex items-center gap-1.5 rounded-pill border border-ocean/25 bg-ice px-3 py-1 text-[0.72rem] font-medium text-ocean">
+          <p className="badge mb-2">
             <Sparkles aria-hidden="true" className="h-3 w-3" />
             <span>{question.contextReason}</span>
           </p>
         ) : null}
-        <HeadingTag className="mt-3 font-display text-2xl font-normal leading-tight text-navy sm:text-3xl">
+        <HeadingTag className="text-xl font-bold leading-tight text-cafe-noir sm:text-2xl">
           {question.title}
         </HeadingTag>
-        <p className="mt-2 text-sm leading-relaxed text-body sm:text-base">{question.subtitle}</p>
+        <p className="mt-1.5 text-sm leading-relaxed text-coffee">{question.subtitle}</p>
       </div>
 
       <div>{renderControl()}</div>

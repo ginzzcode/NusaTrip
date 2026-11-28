@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, ShieldCheck } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
+import DepthCard from '../components/ui/DepthCard'
 import { useAuth } from '../features/auth/useAuth'
 import { authService } from '../services/authService'
 import { extractOAuthCallbackParams, formatGoogleAuthError, sanitizeReturnTo } from '../lib/authHelpers'
@@ -20,7 +21,6 @@ export default function AuthCallbackPage() {
   useEffect(() => {
     const callbackParams = extractOAuthCallbackParams(location.search, location.hash)
 
-    // 1. Jika Google atau Supabase mengembalikan galat OAuth di URL callback
     if (callbackParams.error || callbackParams.errorCode || callbackParams.errorDescription) {
       authService.clearOAuthReturnTo()
       navigate(`/login?returnTo=${encodeURIComponent(returnTarget)}`, {
@@ -30,14 +30,12 @@ export default function AuthCallbackPage() {
       return undefined
     }
 
-    // 2. Sesi aktif berhasil terbentuk (oleh PKCE exchange / AuthContext)
     if (!loading && user) {
       authService.clearOAuthReturnTo()
       navigate(returnTarget, { replace: true })
       return undefined
     }
 
-    // 3. Jika inisialisasi AuthContext selesai tanpa user, tunggu PKCE token exchange selesai lalu tampilkan error yang jelas
     if (!loading && !user) {
       const hasTokenHints = Boolean(callbackParams.code || callbackParams.accessToken)
       const waitMs = hasTokenHints ? 6500 : 1200
@@ -46,7 +44,7 @@ export default function AuthCallbackPage() {
         setErrorMessage(
           hasTokenHints
             ? 'Gagal menyelesaikan verifikasi akun Google. Pastikan tautan callback valid dan dibuka pada peramban yang sama.'
-            : 'Tautan autentikasi tidak ditemukan atau sudah kedaluwarsa. Silakan masuk ulang melalui halaman login.'
+            : 'Tautan autentikasi tidak ditemukan atau sudah kedaluwarsa. Silakan masuk ulang melalui halaman login.',
         )
       }, waitMs)
       return () => window.clearTimeout(timer)
@@ -56,60 +54,60 @@ export default function AuthCallbackPage() {
   }, [loading, location.hash, location.search, navigate, returnTarget, user])
 
   return (
-    <div className="amber-glow-container relative flex min-h-[calc(100dvh-65px)] flex-col items-center justify-center px-4 py-12">
-      <div className="amber-radial-1 animate-glow-pulse" aria-hidden="true" />
-      <div className="amber-radial-2 animate-glow-pulse" aria-hidden="true" />
+    <section
+      className="page-view active"
+      data-route="/auth/callback"
+      data-access="public"
+      data-page-name="AuthCallbackPage"
+    >
+      <DepthCard className="mx-auto my-12 max-w-[520px] p-10 text-center">
+        <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-[20px] bg-ebony/15 text-ebony">
+          <KeyRound aria-hidden="true" className="h-7 w-7" />
+        </div>
 
-      <div className="relative z-10 w-full max-w-md rounded-panel border border-line bg-paper p-7 shadow-panel">
+        <span className="badge">Google OAuth Callback</span>
+
         {errorMessage ? (
-          <div className="space-y-5">
-            <div className="flex items-start gap-3 rounded-btn border border-danger/30 bg-danger-soft p-4 text-sm text-danger" role="alert">
-              <AlertCircle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
-              <div>
-                <h1 className="font-display text-xl font-normal text-ivory">
-                  Autentikasi Google tidak selesai
-                </h1>
-                <p className="mt-1.5 text-xs leading-relaxed text-danger">
-                  {errorMessage}
-                </p>
-              </div>
+          <div className="mt-4">
+            <h1 className="text-2xl font-semibold text-cafe-noir">Autentikasi Google Gagal</h1>
+            <div
+              role="alert"
+              className="card-cream mt-5 border-[#C26D53] text-left"
+              data-ai-state="auth-error"
+            >
+              <strong className="text-[13px] text-[#8B3422]">Verifikasi Autentikasi Tidak Selesai</strong>
+              <p className="mt-1 text-xs leading-relaxed text-coffee">{errorMessage}</p>
             </div>
-
-            <div className="flex flex-col gap-2.5 sm:flex-row">
+            <div className="mt-5 flex flex-wrap justify-center gap-2.5">
               <Link
                 to={`/login?returnTo=${encodeURIComponent(returnTarget)}`}
-                className="pressable inline-flex min-h-[44px] flex-1 items-center justify-center rounded-btn bg-action px-4 py-2.5 text-sm font-semibold text-canvas hover:bg-action-hover"
+                className="btn btn-ebony btn-sm"
               >
-                Kembali ke halaman masuk
+                Kembali ke Login
               </Link>
-              <Link
-                to="/"
-                className="pressable inline-flex min-h-[44px] items-center justify-center gap-2 rounded-btn border border-line bg-canvas px-4 py-2.5 text-sm font-medium text-body hover:border-ocean hover:text-ivory"
-              >
-                <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-                <span>Beranda</span>
+              <Link to="/" className="btn btn-outline btn-sm">
+                Kembali ke Beranda
               </Link>
             </div>
           </div>
         ) : (
-          <div className="flex flex-col items-center text-center" role="status" aria-live="polite">
+          <div role="status" aria-live="polite" className="mt-4">
+            <h1 className="text-2xl font-semibold text-cafe-noir">Memverifikasi Autentikasi...</h1>
+            <p className="muted mt-2 mb-6">
+              Sedang memproses sesi Google OAuth kamu. Kamu akan diarahkan otomatis ke halaman tujuan.
+            </p>
             <progress
-              className="planning-spinner h-10 w-10"
+              className="planning-spinner mx-auto"
               aria-label="Memverifikasi sesi Google Anda"
             />
-            <div className="mt-4 inline-flex items-center gap-1.5 rounded-pill border border-ocean/30 bg-ice px-3 py-1 text-[0.72rem] font-semibold text-ocean">
-              <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Verifikasi Google OAuth</span>
+            <div className="mt-6 flex justify-center gap-2.5">
+              <Link to="/login" className="btn btn-outline btn-sm">
+                Kembali ke Login
+              </Link>
             </div>
-            <h1 className="mt-3 font-display text-2xl font-normal text-ivory">
-              Menyelesaikan masuk dengan Google...
-            </h1>
-            <p className="mt-2 text-xs leading-relaxed text-body">
-              Mohon tunggu sebentar, kami sedang menyiapkan sesi NusaTrip AI Anda.
-            </p>
           </div>
         )}
-      </div>
-    </div>
+      </DepthCard>
+    </section>
   )
 }

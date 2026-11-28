@@ -7,10 +7,10 @@ export default function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="amber-glow-container flex min-h-[60vh] items-center justify-center">
+      <div className="flex min-h-[55vh] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-ocean" />
-          <p className="font-sans text-xs uppercase tracking-widest text-muted">Memeriksa sesi...</p>
+          <progress className="planning-spinner" aria-label="Memeriksa sesi pengguna" />
+          <p className="text-xs font-semibold uppercase tracking-widest text-coffee">Memeriksa sesi...</p>
         </div>
       </div>
     )

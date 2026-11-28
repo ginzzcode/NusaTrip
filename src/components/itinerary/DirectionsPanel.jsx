@@ -18,27 +18,27 @@ import { formatDistanceLabel, formatDurationLabel } from '../../services/routing
 function ManeuverIcon({ maneuver }) {
   const value = String(maneuver || '').toLowerCase()
   if (value.includes('flight') || value.includes('plane')) {
-    return <Plane aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
+    return <Plane aria-hidden="true" className="h-3.5 w-3.5 text-ebony" />
   }
   if (value.includes('ship') || value.includes('ferry') || value.includes('sea')) {
-    return <Ship aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
+    return <Ship aria-hidden="true" className="h-3.5 w-3.5 text-ebony" />
   }
   if (value.includes('roundabout') || value.includes('rotary') || value.includes('uturn')) {
-    return <RotateCw aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
+    return <RotateCw aria-hidden="true" className="h-3.5 w-3.5 text-ebony" />
   }
   if (value.includes('left')) {
-    return <CornerUpLeft aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
+    return <CornerUpLeft aria-hidden="true" className="h-3.5 w-3.5 text-ebony" />
   }
   if (value.includes('right')) {
-    return <CornerUpRight aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
+    return <CornerUpRight aria-hidden="true" className="h-3.5 w-3.5 text-ebony" />
   }
   if (value.includes('arrive')) {
     return <Flag aria-hidden="true" className="h-3.5 w-3.5 text-success" />
   }
   if (value.includes('depart')) {
-    return <Navigation aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
+    return <Navigation aria-hidden="true" className="h-3.5 w-3.5 text-ebony" />
   }
-  return <ArrowUp aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
+  return <ArrowUp aria-hidden="true" className="h-3.5 w-3.5 text-ebony" />
 }
 
 export default function DirectionsPanel({
@@ -66,19 +66,16 @@ export default function DirectionsPanel({
             : 'Estimasi Darat'
 
   return (
-    <section
-      aria-labelledby="judul-petunjuk-jalan"
-      className="mt-3 border-t border-line pt-3"
-    >
+    <section aria-labelledby="judul-petunjuk-jalan" className="mt-3.5 border-t border-grullo/35 pt-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="judul-petunjuk-jalan" className="font-sans text-[0.84rem] font-bold text-navy">
+        <h3 id="judul-petunjuk-jalan" className="text-sm font-bold text-cafe-noir">
           Petunjuk jalan &amp; segmen rute ({legs.length})
         </h3>
         <button
           type="button"
           onClick={() => setStepsExpanded((prev) => !prev)}
           aria-expanded={stepsExpanded}
-          className="inline-flex min-h-[30px] items-center gap-1 rounded-control border border-line bg-canvas px-2 py-0.5 text-[0.7rem] font-medium text-ocean hover:border-ocean"
+          className="btn btn-outline btn-sm"
         >
           <span>{stepsExpanded ? 'Ringkas' : 'Lihat langkah'}</span>
           {stepsExpanded ? (
@@ -89,9 +86,8 @@ export default function DirectionsPanel({
         </button>
       </div>
 
-      {/* Tab Segmen Horizontal (tidak menumpuk ke bawah) */}
       {legs.length > 1 ? (
-        <div className="mt-2 flex flex-wrap gap-1" role="tablist" aria-label="Pilih segmen perjalanan">
+        <div className="mt-2.5 flex flex-wrap gap-1.5" role="tablist" aria-label="Pilih segmen perjalanan">
           {legs.map((item, idx) => {
             const active = idx === safeIndex
             return (
@@ -101,17 +97,12 @@ export default function DirectionsPanel({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectLeg?.(idx, true)}
-                className={`pressable inline-flex min-h-[30px] items-center gap-1 rounded-control border px-2 py-0.5 text-[0.7rem] transition-colors ${
-                  active
-                    ? 'border-ocean bg-ice font-semibold text-navy'
-                    : 'border-line bg-canvas text-body hover:border-ocean/50 hover:text-navy'
-                }`}
+                className={`chip ${active ? 'active' : ''}`}
               >
-                <span className="inline-flex h-4 w-4 items-center justify-center rounded-pill bg-paper text-[0.64rem] font-bold text-ocean">
-                  {idx + 1}
-                </span>
+                <span className="font-bold">{idx + 1}.</span>
                 <span className="max-w-[9.5rem] truncate">
-                  {item.from.type === 'origin' ? item.from.label : item.from.area || item.from.label} → {item.to.area || item.to.label}
+                  {item.from.type === 'origin' ? item.from.label : item.from.area || item.from.label} →{' '}
+                  {item.to.area || item.to.label}
                 </span>
               </button>
             )
@@ -119,18 +110,15 @@ export default function DirectionsPanel({
         </div>
       ) : null}
 
-      {/* Kartu Ringkas Segmen Aktif */}
-      <div className="mt-2 rounded-card border border-ocean/45 bg-subtle/45 p-2.5 text-xs">
+      <div className="card-cream mt-2.5 p-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold text-navy">
+            <p className="truncate font-bold text-cafe-noir">
               {leg.from.type === 'origin' ? `Dari ${leg.from.label}` : leg.from.label} → {leg.to.label}
             </p>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.7rem] text-muted">
-              <span className="rounded-control border border-ocean/30 bg-paper px-1.5 py-0.5 font-medium text-ocean">
-                {sourceLabel}
-              </span>
-              <span className="font-medium text-navy">
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-coffee">
+              <span className="badge text-[10.5px]">{sourceLabel}</span>
+              <span className="font-semibold text-cafe-noir">
                 {formatDistanceLabel(leg.distanceMeters)} · {formatDurationLabel(leg.durationSeconds)}
               </span>
               <span>· {leg.steps.length} langkah</span>
@@ -141,9 +129,9 @@ export default function DirectionsPanel({
             <button
               type="button"
               onClick={() => onSelectLeg?.(safeIndex, true)}
-              className="pressable inline-flex min-h-[32px] items-center gap-1 rounded-control border border-line bg-paper px-2 py-1 text-[0.7rem] font-medium text-navy hover:border-ocean hover:text-ocean"
+              className="btn btn-outline btn-sm"
             >
-              <MapPin aria-hidden="true" className="h-3 w-3 text-ocean" />
+              <MapPin aria-hidden="true" className="h-3 w-3 text-ebony" />
               <span>Fokus peta</span>
             </button>
             {leg.googleMapsUrl ? (
@@ -151,7 +139,7 @@ export default function DirectionsPanel({
                 href={leg.googleMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="pressable inline-flex min-h-[32px] items-center gap-1 rounded-control border border-ocean/40 bg-paper px-2 py-1 text-[0.7rem] font-semibold text-ocean hover:bg-ice"
+                className="btn btn-ebony btn-sm"
               >
                 <span>Google Maps</span>
                 <ExternalLink aria-hidden="true" className="h-3 w-3" />
@@ -160,10 +148,9 @@ export default function DirectionsPanel({
           </div>
         </div>
 
-        {/* Daftar Langkah Gulir Rapi & Terbatas Tingginya */}
         {stepsExpanded ? (
           <ol
-            className="mt-2 max-h-[140px] space-y-1 overflow-y-auto border-t border-line/70 pt-2 pr-1"
+            className="mt-2.5 max-h-[160px] space-y-1.5 overflow-y-auto border-t border-grullo/35 pt-2.5 pr-1"
             aria-label={`Langkah petunjuk jalan segmen ${safeIndex + 1}`}
           >
             {leg.steps.map((step, sIdx) => {
@@ -173,20 +160,20 @@ export default function DirectionsPanel({
                   <button
                     type="button"
                     onClick={() => onSelectStep?.(safeIndex, step)}
-                    className={`flex w-full items-center gap-2 rounded-input px-2 py-1.5 text-left transition-colors ${
+                    className={`flex w-full items-center gap-2 rounded-[12px] border px-2.5 py-2 text-left transition-colors ${
                       selected
-                        ? 'bg-paper ring-1 ring-ocean text-navy'
-                        : 'hover:bg-paper/70 text-body'
+                        ? 'border-ebony bg-white text-cafe-noir shadow-hair'
+                        : 'border-transparent bg-white/70 text-coffee hover:bg-white hover:text-cafe-noir'
                     }`}
                   >
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-pill border border-line bg-canvas">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-grullo/50 bg-old-lace">
                       <ManeuverIcon maneuver={step.maneuver} />
                     </span>
-                    <span className="min-w-0 flex-1 text-[0.76rem] font-medium leading-snug text-navy">
+                    <span className="min-w-0 flex-1 text-xs font-medium leading-snug text-cafe-noir">
                       {step.instruction}
                     </span>
                     {(step.distanceText || step.durationText) ? (
-                      <span className="shrink-0 whitespace-nowrap rounded-control bg-canvas/80 px-1.5 py-0.5 text-[0.66rem] text-muted">
+                      <span className="shrink-0 whitespace-nowrap rounded-pill bg-old-lace px-2 py-0.5 text-[10.5px] font-medium text-coffee">
                         {step.distanceText || step.durationText}
                       </span>
                     ) : null}

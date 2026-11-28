@@ -1,11 +1,43 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Mail, Sparkles } from 'lucide-react'
+import DepthCard from '../components/ui/DepthCard'
 import { aboutService } from '../services/aboutService'
 import { team as defaultTeam } from '../data/team'
 
-const profileLabels = { github: 'GitHub', linkedin: 'LinkedIn', portfolio: 'Portofolio' }
+const DEFAULT_MEMBERS = [
+  {
+    id: 'default-1',
+    initials: 'AA',
+    bg: 'var(--ebony)',
+    name: 'Lead Product & Frontend',
+    role: 'UI/UX & React Engineer',
+    bio: 'Merancang pengalaman visual editorial dan integrasi asisten perjalanan interaktif.',
+    links: {},
+  },
+  {
+    id: 'default-2',
+    initials: 'AI',
+    bg: 'var(--coffee)',
+    name: 'AI & Backend Architect',
+    role: 'LLM & Routing Engine',
+    bio: 'Membangun pipeline prompt adaptif, estimasi biaya, dan optimasi rute wisata.',
+    links: {},
+  },
+  {
+    id: 'default-3',
+    initials: 'DS',
+    bg: 'var(--cafe-noir)',
+    name: 'Data & Curated Travel',
+    role: 'Destination Curator',
+    bio: 'Mengkurasi data destinasi lokal, kuliner tersembunyi, dan akomodasi ramah budget.',
+    links: {},
+  },
+]
 
-function profileUrl(value) {
+const LINK_LABELS = { github: 'GitHub', linkedin: 'LinkedIn', portfolio: 'Portofolio' }
+
+function safeProfileUrl(value) {
   try {
     const url = new URL(value)
     return ['https:', 'http:'].includes(url.protocol) ? url.href : null
@@ -19,80 +51,18 @@ function safePortraitSrc(value) {
   const trimmed = value.trim()
   if (!trimmed) return ''
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed
-  return profileUrl(trimmed) || ''
+  return safeProfileUrl(trimmed) || ''
 }
 
-function MemberPortrait({ member }) {
-  const [failed, setFailed] = useState(false)
-  const src = safePortraitSrc(member.photo)
-
-  return (
-    <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-card border border-line bg-ice sm:aspect-square">
-      {src && !failed ? (
-        <img
-          src={src}
-          alt={`Foto ${member.name || 'anggota tim'}`}
-          loading="lazy"
-          decoding="async"
-          className="h-full w-full object-cover"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <div className="px-6 text-center">
-          <span
-            aria-hidden="true"
-            className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-sky font-display text-3xl text-ocean"
-          >
-            {member.name ? member.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('') : '?'}
-          </span>
-          <p className="mt-5 text-sm text-body">
-            {failed ? 'Foto belum dapat ditampilkan' : 'Foto belum ditambahkan'}
-          </p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function MemberProfile({ member }) {
-  const links = Object.entries(member.links || {}).flatMap(([type, value]) => {
-    const href = profileUrl(value)
-    return href ? [{ type, href }] : []
-  })
-
-  return (
-    <article className="grid gap-7 border-t border-line py-8 sm:grid-cols-[13rem_1fr] sm:gap-10 lg:grid-cols-[16rem_1fr] lg:gap-14 lg:py-10">
-      <MemberPortrait key={member.photo} member={member} />
-      <div className="flex min-w-0 flex-col justify-center">
-        <p className="text-sm text-ocean">{member.role || '[Peran dalam tim]'}</p>
-        <h3 className="mt-2 break-words font-display text-3xl text-ivory sm:text-4xl">
-          {member.name || '[Nama pembuat]'}
-        </h3>
-        <p className="mt-5 max-w-xl whitespace-pre-line break-words text-[0.95rem] leading-relaxed text-body">
-          {member.bio || '[Tulis bio singkat, bidang yang ditekuni, dan kontribusi dalam pembuatan NusaTrip.]'}
-        </p>
-        {links.length ? (
-          <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-1" aria-label={`Profil ${member.name || 'anggota tim'}`}>
-            {links.map(({ type, href }) => (
-              <li key={type}>
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="link-subtle inline-flex min-h-11 items-center text-sm text-ocean underline decoration-ocean/40 underline-offset-4 hover:text-navy"
-                >
-                  {profileLabels[type] || type}
-                  <span className="sr-only"> (tab baru)</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-6 text-xs text-muted">Tautan profil belum ditambahkan.</p>
-        )}
-      </div>
-    </article>
-  )
+function getInitials(name, fallback = 'NT') {
+  if (!name?.trim()) return fallback
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase()
 }
 
 export default function AboutPage() {
@@ -108,57 +78,136 @@ export default function AboutPage() {
     }
   }, [])
 
-  const isTemplate = !team.name && !team.introduction
+  const hasCustomMembers = Boolean(
+    team.members?.some((m) => m.name?.trim() || m.role?.trim() || m.bio?.trim() || m.photo?.trim()),
+  )
+  const displayMembers = hasCustomMembers ? team.members : DEFAULT_MEMBERS
   const email = (team.email || '').trim()
   const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 
   return (
-    <div className="shell py-12 sm:py-16 lg:py-20">
-      <section aria-labelledby="about-title" className="grid items-end gap-8 border-b border-line pb-12 lg:grid-cols-[1.5fr_1fr] lg:gap-20 lg:pb-16">
-        <div>
-          <p className="text-sm font-medium text-ocean">Tentang kami</p>
-          <h1 id="about-title" className="mt-5 max-w-3xl font-display text-[clamp(2.75rem,5vw,4.75rem)] leading-[1.08] tracking-[-0.03em] text-ivory">
-            Di balik setiap<br className="hidden sm:block" /> <span className="italic text-ocean">rencana perjalanan.</span>
-          </h1>
-          <p className="mt-6 max-w-xl text-base leading-relaxed text-body">Kenali pembuat NusaTrip, perencana perjalanan Indonesia berdasarkan anggaran, waktu, dan minat.</p>
-        </div>
-        {isTemplate ? (
-          <aside className="rounded-card border border-dashed border-sky bg-ice p-6 text-sm leading-relaxed text-body" aria-label="Status halaman">
-            <p className="font-semibold text-ocean">Template profil tim</p>
-            <p className="mt-2">Data pembuat belum diisi. Bagian dalam tanda kurung siku adalah tempat untuk informasi tim, bukan profil sebenarnya.</p>
-          </aside>
+    <section
+      className="page-view active"
+      data-route="/tentang-kami"
+      data-access="public"
+      data-page-name="AboutPage"
+    >
+      <DepthCard
+        variant="plain"
+        className="mb-7 rounded-[28px] p-9 text-old-lace shadow-soft"
+        style={{ background: 'linear-gradient(145deg, #5B6F4B, #465739)' }}
+      >
+        <span className="badge badge-light">
+          <Sparkles aria-hidden="true" className="h-[13px] w-[13px]" />
+          <span>Tentang NusaTrip</span>
+        </span>
+        <h1 className="my-3 text-[34px] font-semibold leading-[1.15] text-old-lace">
+          Menghubungkan Teknologi AI dengan Keindahan Indonesia
+        </h1>
+        <p className="max-w-[720px] whitespace-pre-line text-[14.5px] font-light leading-relaxed text-old-lace/90">
+          {team.introduction?.trim() ||
+            'NusaTrip lahir dari visi mempermudah siapa saja untuk menjelajahi 17.000+ pulau di Indonesia tanpa pusing menyusun jadwal, riset transportasi, dan menghitung estimasi anggaran secara manual.'}
+        </p>
+        {team.story?.trim() ? (
+          <p className="mt-3 max-w-[720px] whitespace-pre-line text-[13.5px] font-light leading-relaxed text-old-lace/85">
+            {team.story}
+          </p>
         ) : null}
-      </section>
+      </DepthCard>
 
-      <section aria-labelledby="team-story-title" className="grid gap-6 py-12 lg:grid-cols-[1fr_2fr] lg:gap-16 lg:py-16">
-        <h2 id="team-story-title" className="font-display text-3xl text-ivory">Cerita di balik NusaTrip</h2>
-        <div className="max-w-2xl">
-          <p className="text-sm text-ocean">{team.name || '[Nama tim / kelompok]'}</p>
-          <p className="mt-4 whitespace-pre-line break-words text-lg leading-relaxed text-navy">{team.introduction || '[Perkenalkan tim kalian: siapa kalian, latar belakang, dan hal yang mempertemukan kalian dalam proyek ini.]'}</p>
-          <p className="mt-5 whitespace-pre-line break-words text-[0.95rem] leading-relaxed text-body">{team.story || '[Ceritakan alasan membuat NusaTrip, masalah perjalanan yang ingin dibantu, dan proses pengembangannya.]'}</p>
-        </div>
-      </section>
-
-      <section aria-labelledby="creators-title" className="pb-8 sm:pb-12">
-        <div className="mb-6 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 id="creators-title" className="font-display text-3xl text-ivory sm:text-4xl">Orang di balik layar</h2>
-          <p className="text-sm text-muted">Tim pembuat NusaTrip</p>
-        </div>
-        {team.members?.length ? team.members.map((member) => <MemberProfile key={member.id} member={member} />) : (
-          <p className="border-t border-line py-10 text-body">Profil pembuat belum ditambahkan.</p>
-        )}
-      </section>
-
-      <section aria-labelledby="contact-title" className="flex flex-col gap-6 border-t border-line pt-10 sm:flex-row sm:items-center sm:justify-between">
+      <div className="section-header" data-scroll-reveal="soft">
         <div>
-          <h2 id="contact-title" className="font-display text-2xl text-ivory">Kenalan lebih dekat.</h2>
-          <p className="mt-2 text-sm text-body">{hasEmail ? 'Hubungi tim melalui email untuk membicarakan proyek ini.' : 'Kontak tim belum ditambahkan.'}</p>
+          {team.name?.trim() ? <span className="badge mb-2">{team.name}</span> : null}
+          <h2 className="section-title">
+            Tim Pengembang <span>NusaTrip</span>
+          </h2>
         </div>
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          {hasEmail ? <a href={`mailto:${email}`} className="link-subtle inline-flex min-h-11 items-center break-all text-sm text-ocean underline underline-offset-4">{email}</a> : null}
-          <Link to="/jelajah" className="link-subtle inline-flex min-h-11 items-center text-sm text-ocean underline decoration-ocean/40 underline-offset-4 hover:text-navy">Lihat destinasi Indonesia</Link>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {hasEmail ? (
+            <a href={`mailto:${email}`} className="btn btn-outline btn-sm">
+              <Mail aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>{email}</span>
+            </a>
+          ) : null}
+          <Link to="/jelajah" className="btn btn-ebony btn-sm">
+            Lihat destinasi Indonesia
+          </Link>
         </div>
-      </section>
-    </div>
+      </div>
+
+      <div className="grid-3">
+        {displayMembers.map((member, idx) => {
+          const portrait = safePortraitSrc(member.photo)
+          const initials = member.initials || getInitials(member.name, `T${idx + 1}`)
+          const bgColors = ['var(--ebony)', 'var(--coffee)', 'var(--cafe-noir)']
+          const badgeBg = member.bg || bgColors[idx % bgColors.length]
+          const links = Object.entries(member.links || {}).flatMap(([key, val]) => {
+            const href = safeProfileUrl(val)
+            return href ? [{ key, label: LINK_LABELS[key] || key, href }] : []
+          })
+
+          return (
+            <DepthCard key={member.id || idx} as="article" reveal className="flex flex-col justify-between">
+              <div>
+                {portrait ? (
+                  <div className="mb-3.5 h-16 w-16 overflow-hidden rounded-[16px] border border-grullo/50">
+                    <img
+                      src={portrait}
+                      alt={`Foto ${member.name || 'anggota tim'}`}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className="mb-3.5 grid h-[52px] w-[52px] place-items-center rounded-[16px] font-bold text-old-lace"
+                    style={{ background: badgeBg }}
+                    aria-hidden="true"
+                  >
+                    {initials}
+                  </div>
+                )}
+
+                <h3 className="text-[17px] font-bold text-cafe-noir">
+                  {member.name?.trim() || 'Anggota Tim NusaTrip'}
+                </h3>
+                <span className="badge badge-coffee my-2">
+                  {member.role?.trim() || 'Kontributor NusaTrip'}
+                </span>
+                <p className="muted mb-3.5 whitespace-pre-line">
+                  {member.bio?.trim() || 'Mengembangkan fitur perencanaan perjalanan adaptif di NusaTrip.'}
+                </p>
+              </div>
+
+              {links.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {links.map((item) => (
+                    <a
+                      key={item.key}
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="chip"
+                    >
+                      {item.label}
+                      <span className="sr-only"> (tab baru)</span>
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <Link to="/jelajah" className="chip">
+                    Eksplor Katalog
+                  </Link>
+                  <Link to="/rencana" state={{ freshPlan: true }} className="chip">
+                    Rencana AI
+                  </Link>
+                </div>
+              )}
+            </DepthCard>
+          )
+        })}
+      </div>
+    </section>
   )
 }

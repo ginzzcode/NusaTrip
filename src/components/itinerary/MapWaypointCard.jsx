@@ -20,17 +20,17 @@ export default function MapWaypointCard({
       {activeStop ? (
         <article
           aria-label="Overlay detail titik terpilih"
-          className="mt-2 rounded-card border border-ocean/40 bg-subtle/60 px-3 py-2 shadow-hair"
+          className="card-cream mt-2.5 px-3.5 py-2.5 shadow-hair"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <p className="flex items-center gap-1 truncate text-[0.68rem] font-bold uppercase tracking-wider text-ocean">
+              <p className="flex items-center gap-1 truncate text-[11px] font-bold uppercase tracking-wider text-ebony">
                 <MapPin aria-hidden="true" className="h-3 w-3 shrink-0" />
                 <span>
                   Titik {activeStopIndex >= 0 ? activeStopIndex + 1 : 1} · {activeStop.area}, {activeStop.province}
                 </span>
               </p>
-              <p className="truncate font-display text-[0.94rem] leading-snug text-ivory">
+              <p className="truncate text-[15px] font-bold leading-snug text-cafe-noir">
                 {activeStop.destination?.name || activeStop.name}
               </p>
             </div>
@@ -40,27 +40,27 @@ export default function MapWaypointCard({
                 href={activeStopMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="pressable inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-control border border-ocean/50 bg-paper px-2 py-1 text-[0.68rem] font-semibold text-ocean hover:bg-ice"
+                className="btn btn-outline btn-sm shrink-0"
               >
                 <span>Maps</span>
-                <ExternalLink aria-hidden="true" className="h-2.5 w-2.5" />
+                <ExternalLink aria-hidden="true" className="h-3 w-3" />
               </a>
             ) : null}
           </div>
 
           {(activeLeg || firstActivity) ? (
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.68rem] text-body">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] text-coffee">
               {activeLeg ? (
                 <span className="inline-flex items-center gap-1">
-                  <Navigation aria-hidden="true" className="h-3 w-3 text-ocean" />
+                  <Navigation aria-hidden="true" className="h-3 w-3 text-ebony" />
                   Dari {activeLeg.from.type === 'origin' ? activeLeg.from.label : activeLeg.from.area}:{' '}
-                  <strong className="text-navy">{formatDistanceLabel(activeLeg.distanceMeters)}</strong> (
+                  <strong className="text-cafe-noir">{formatDistanceLabel(activeLeg.distanceMeters)}</strong> (
                   {formatDurationLabel(activeLeg.durationSeconds)})
                 </span>
               ) : null}
               {firstActivity ? (
-                <span className="inline-flex items-center gap-1 truncate text-muted">
-                  <Clock aria-hidden="true" className="h-3 w-3 text-ocean" />
+                <span className="inline-flex items-center gap-1 truncate">
+                  <Clock aria-hidden="true" className="h-3 w-3 text-ebony" />
                   {firstActivity.startTime || '08:00'} · {firstActivity.title}
                 </span>
               ) : null}
@@ -70,7 +70,7 @@ export default function MapWaypointCard({
       ) : null}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
-        <ol className="flex flex-wrap gap-1.5 text-[0.76rem] text-body">
+        <ol className="flex flex-wrap gap-1.5 text-xs text-coffee">
           {stops.map((stop, index) => {
             const isSelected = selectedStopId === stop.id
             const label = stop.destination?.name ?? stop.name
@@ -82,15 +82,11 @@ export default function MapWaypointCard({
                   aria-label={`Pilih ${index + 1}. ${label}`}
                   aria-pressed={isSelected}
                   onClick={() => onSelectStop(stop, legIndex >= 0 ? legIndex : null)}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-control border px-2.5 py-1 text-left transition-colors ${
-                    isSelected
-                      ? 'border-ocean bg-ice font-bold text-ocean'
-                      : 'border-line bg-paper hover:border-ocean/50 hover:text-ocean'
-                  }`}
+                  className={`chip ${isSelected ? 'active' : ''}`}
                 >
                   <span
-                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-pill text-[0.68rem] font-bold transition-colors ${
-                      isSelected ? 'bg-action text-canvas' : 'bg-ice text-ocean'
+                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-pill text-[11px] font-bold ${
+                      isSelected ? 'bg-old-lace text-ebony' : 'bg-ebony/15 text-ebony'
                     }`}
                   >
                     {index + 1}
@@ -102,13 +98,13 @@ export default function MapWaypointCard({
           })}
         </ol>
 
-        <div className="flex items-center gap-1.5 text-[0.74rem] text-body">
+        <div className="flex items-center gap-1.5 text-xs text-coffee">
           <button
             type="button"
             aria-label="Perbesar peta"
             disabled={zoomPercent >= 200}
             onClick={onZoomIn}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-line bg-paper text-ocean hover:bg-ice disabled:opacity-40"
+            className="icon-circle-btn"
           >
             <Plus aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
           </button>
@@ -117,15 +113,15 @@ export default function MapWaypointCard({
             aria-label="Perkecil peta"
             disabled={zoomPercent <= 100}
             onClick={onZoomOut}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-control border border-line bg-paper text-ocean hover:bg-ice disabled:opacity-40"
+            className="icon-circle-btn"
           >
             <Minus aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
           </button>
-          <span className="ml-1 whitespace-nowrap">Zoom {zoomPercent}%</span>
+          <span className="ml-1 whitespace-nowrap font-medium">Zoom {zoomPercent}%</span>
         </div>
       </div>
 
-      <p role="status" className="mt-2 text-xs text-muted">
+      <p role="status" className="mt-2 text-xs text-coffee">
         {activeStop
           ? `Dipilih: ${activeStopIndex >= 0 ? activeStopIndex + 1 : 1}. ${activeStop.destination?.name || activeStop.name}`
           : 'Pilih nomor untuk menyorot destinasi.'}

@@ -47,17 +47,17 @@ export function ToastProvider({ children }) {
         {messages.map((item) => (
           <div
             key={item.id}
-            className={`pointer-events-auto flex w-full max-w-sm animate-menu-in items-start gap-3 rounded-panel border px-4 py-3 text-[0.86rem] shadow-panel ${
+            className={`pointer-events-auto flex w-full max-w-sm animate-menu-in items-start gap-3 rounded-[18px] border px-4 py-3 text-[0.86rem] shadow-soft ${
               item.tone === 'error'
-                ? 'border-danger/40 bg-danger-soft text-danger'
-                : 'border-sky bg-ice text-navy'
+                ? 'border-[#C26D53] bg-[#FAEDEA] text-danger'
+                : 'border-ebony/45 bg-white text-cafe-noir'
             }`}
           >
-            <p className="flex-1 leading-relaxed">{item.message}</p>
+            <p className="flex-1 font-medium leading-relaxed">{item.message}</p>
             <button
               type="button"
               onClick={() => dismiss(item.id)}
-              className="pressable -mr-1 -mt-0.5 rounded-control p-1 opacity-70 hover:opacity-100"
+              className="pressable -mr-1 -mt-0.5 rounded-control p-1 text-coffee hover:text-cafe-noir"
               aria-label="Tutup pemberitahuan"
             >
               <X aria-hidden="true" className="h-4 w-4" strokeWidth={2} />

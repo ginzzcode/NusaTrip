@@ -73,7 +73,7 @@ test('alur utama tanpa destinasi: rencana, rekomendasi, itinerary, simpan', asyn
   await expect(page.getByText('Sedang membuat rencana sesuai ceritamu...')).toBeVisible()
 
   // Menjawab pertanyaan yang disusun sesuai prompt (destinasi, asal, anggaran, minat)
-  await expect(page.getByRole('heading', { level: 1, name: /Pertanyaan lanjutan/ })).toBeVisible({ timeout: 10000 })
+  await expect(page.getByText(/Pertanyaan \d+ dari \d+/)).toBeVisible({ timeout: 10000 })
 
   for (let i = 0; i < 10; i++) {
     const nextBtn = page.getByRole('button', { name: /Lanjut|Susun timeline lengkap/ })
@@ -82,8 +82,8 @@ test('alur utama tanpa destinasi: rencana, rekomendasi, itinerary, simpan', asyn
     if (await openDest.isVisible().catch(() => false)) await openDest.click()
     const jakartaBtn = page.getByRole('button', { name: 'Jakarta', exact: true })
     if (await jakartaBtn.isVisible().catch(() => false)) await jakartaBtn.click()
-    const budgetBtn = page.getByRole('button', { name: /Rp 7 – 12 Juta/ })
-    if (await budgetBtn.isVisible().catch(() => false)) await budgetBtn.click()
+    const budgetBtn = page.getByRole('button', { name: /Rp 5|Rp 7/ })
+    if (await budgetBtn.isVisible().catch(() => false)) await budgetBtn.first().click()
     const temanBtn = page.getByRole('button', { name: /Teman \/ Sahabat/ })
     if (await temanBtn.isVisible().catch(() => false)) await temanBtn.click()
     const bahariBtn = page.getByRole('button', { name: /Menyelam dan bahari/ })
@@ -101,11 +101,11 @@ test('alur utama tanpa destinasi: rencana, rekomendasi, itinerary, simpan', asyn
   await expect(page).toHaveURL(/\/itinerary\//, { timeout: 15000 })
   await expect(page.getByRole('heading', { name: 'Linimasa hari' })).toBeVisible()
   await expect(page.locator('time').first()).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Peta rute' })).toBeVisible()
+  await expect(page.getByRole('region', { name: /Peta Rute & Petunjuk Jalan/ })).toBeVisible()
   await expect(page.getByRole('article', { name: 'Overlay detail titik terpilih' })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible({ timeout: 10000 })
 
-  const panel = page.locator('section').filter({ hasText: 'Ubah dengan bahasa sehari-hari' })
+  const panel = page.locator('section').filter({ hasText: 'Edit Itinerary via Asisten AI' })
   await panel.getByRole('button', { name: 'Turunkan biaya sekitar 15 persen' }).click()
   // A browser-only demo session must never produce a fake provider success.
   await expect(panel.getByText('Silakan masuk ke Supabase untuk menggunakan AI.')).toBeVisible()
@@ -116,8 +116,9 @@ test('alur utama tanpa destinasi: rencana, rekomendasi, itinerary, simpan', asyn
 
   await page.getByRole('link', { name: 'Semua perjalanan' }).click()
   await expect(page).toHaveURL(/\/perjalanan/)
-  await expect(page.getByRole('heading', { name: 'Perjalanan tersimpan' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Masih berupa draf' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Perjalanan Saya' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Tersimpan \(1\)/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Draft \(0\)/ })).toBeVisible()
 
   expect(errors).toEqual([])
 })
@@ -128,7 +129,7 @@ test('itinerary bisa disunting: urutan diubah dan destinasi dihapus', async ({ p
   await page.goto('/rencana')
   await page.getByLabel(/Prompt rencana perjalanan/i).fill('Liburan 5 hari gunung dan pantai dari Jakarta, budget 12 juta berdua')
   await page.getByRole('button', { name: 'Susun Pertanyaan & Rencana' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: /Pertanyaan lanjutan/ })).toBeVisible({ timeout: 10000 })
+  await expect(page.getByText(/Pertanyaan \d+ dari \d+/)).toBeVisible({ timeout: 10000 })
 
   for (let i = 0; i < 8; i++) {
     const nextBtn = page.getByRole('button', { name: /Lanjut|Susun timeline lengkap/ })
@@ -149,11 +150,11 @@ test('itinerary bisa disunting: urutan diubah dan destinasi dihapus', async ({ p
   expect(countBefore).toBeGreaterThan(1)
 
   // Turunkan urutan destinasi pertama, lalu pastikan urutan berubah.
-  await page.getByRole('button', { name: new RegExp(`^Turunkan ${firstBefore}`) }).click()
+  await page.getByRole('button', { name: 'Pindahkan urutan' }).first().click()
   await expect(order.first()).not.toHaveText(firstBefore)
 
   // Hapus satu destinasi dari rute.
-  await page.getByRole('button', { name: /^Hapus / }).first().click()
+  await page.getByRole('button', { name: 'Hapus dari rute' }).first().click()
   await expect(order).toHaveCount(countBefore - 1)
 
   // Total biaya tetap angka rupiah yang masuk akal, bukan kosong.
@@ -167,31 +168,18 @@ test('input berbeda menghasilkan rekomendasi berbeda', async ({ page }) => {
   const run = async (promptText) => {
     await injectAuthSession(page)
     await page.goto('/')
-    await page.getByLabel('Tuliskan rencana perjalanan yang kamu impikan').fill(promptText)
-    await page.getByRole('button', { name: 'Mulai susun rencana' }).click()
+    await page.getByLabel(/Tanya Asisten AI NusaTrip/).fill(promptText)
+    await page.getByRole('button', { name: 'Buat Rencana', exact: true }).click()
     await expect(page).toHaveURL(/\/rencana\?prompt=/)
-    await expect(page.getByRole('heading', { level: 1, name: /Pertanyaan lanjutan/ })).toBeVisible({ timeout: 10000 })
-    for (let i = 0; i < 8; i++) {
-      const nextBtn = page.getByRole('button', { name: /Lanjut|Susun timeline lengkap/ })
-      const btnText = await nextBtn.innerText()
-      const openDest = page.getByRole('button', { name: /Belum menentukan, carikan rekomendasi AI/ })
-      if (await openDest.isVisible().catch(() => false)) await openDest.click()
-      const transportBtn = page.getByRole('button', { name: /Sewa kendaraan|Pesawat|Kapal dan feri|Kereta dan darat/i }).first()
-      if (await transportBtn.isVisible().catch(() => false)) await transportBtn.click()
-      if (btnText.includes('Susun timeline lengkap')) {
-        await page.getByRole('button', { name: /Atau pilih destinasi manual dulu/ }).click()
-        break
-      }
-      await nextBtn.click()
+    await expect(page.getByText(/Pertanyaan \d+ dari \d+|Rencana siap disusun/)).toBeVisible({ timeout: 10000 })
+    await page.getByRole('button', { name: /Dapatkan Rekomendasi Destinasi/ }).click()
+    await expect(page.getByText(/#1 Paling Cocok/)).toBeVisible()
+    const total = await page.locator('article h2').count()
+    const names = []
+    for (let index = 0; index < Math.min(total, 5); index += 1) {
+      names.push(await page.locator('article h2').nth(index).innerText())
     }
-    await expect(page.getByText(/^Peringkat 1$/)).toBeVisible()
-    return page.getByText(/^Peringkat \d+$/).count().then(async (total) => {
-      const names = []
-      for (let index = 1; index <= Math.min(total, 5); index += 1) {
-        names.push(await page.locator('li h2').nth(index - 1).innerText())
-      }
-      return names
-    })
+    return names
   }
 
   const bahari = await run('Trip bahari dan menyelam 5 hari berdua dari Denpasar budget 12 juta')
@@ -203,16 +191,9 @@ test('jelajah: pencarian, filter kategori, dan keadaan kosong', async ({ page })
   const errors = collectErrors(page)
   await page.goto('/jelajah')
 
-  await expect(page.getByRole('heading', { name: /Cari tempat berdasarkan/ })).toBeVisible()
-
-  // Di layar kecil, panel filter tersembunyi di balik tombol Filter.
-  const filterToggle = page.getByRole('button', { name: 'Filter', exact: true })
-  if (await filterToggle.isVisible().catch(() => false)) {
-    await filterToggle.click()
-  }
-
+  await expect(page.getByRole('heading', { name: /Jelajah Destinasi Nusantara/ })).toBeVisible()
   await expect(page.getByLabel('Kata kunci')).toBeVisible()
-  await expect(page.getByText(/17 destinasi/).first()).toBeAttached()
+  await expect(page.getByText(/\d+ destinasi ditemukan/).first()).toBeVisible()
 
   const search = page.getByLabel('Kata kunci')
   await search.fill('komodo')
@@ -220,7 +201,7 @@ test('jelajah: pencarian, filter kategori, dan keadaan kosong', async ({ page })
   await expect(page.getByRole('heading', { name: 'Bukit Padar' })).toHaveCount(0)
 
   await search.fill('')
-  await page.getByRole('button', { name: 'Gunung', exact: true }).first().click()
+  await page.getByLabel('Kategori').selectOption('gunung')
   await expect(page.getByRole('heading', { name: 'Bromo dan Tengger' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Ubud dan Terasering Tegallalang' })).toHaveCount(0)
 
@@ -229,7 +210,7 @@ test('jelajah: pencarian, filter kategori, dan keadaan kosong', async ({ page })
   await page.getByRole('button', { name: 'Setel ulang filter' }).first().click()
   await expect(page.getByRole('heading', { name: 'Ubud dan Terasering Tegallalang' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Lihat detail' }).first().click()
+  await page.getByRole('button', { name: 'Detail' }).first().click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -298,12 +279,12 @@ test('CTA utama homepage mengarahkan pengguna belum login ke login page', async 
   const errors = collectErrors(page)
   await page.goto('/')
 
-  const cta = page.getByRole('button', { name: /Login terlebih dahulu|Mulai (rencanakan|susun rencana)/ }).first()
+  const cta = page.getByRole('button', { name: /Jelajahi Sekarang/ }).first()
   await expect(cta).toBeVisible()
   await cta.click()
 
   await expect(page).toHaveURL(/\/login\?returnTo=/)
-  await expect(page.getByRole('heading', { name: 'Mulai perjalananmu.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Mulai Petualangan Nusantara Bersama AI/ })).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -312,34 +293,25 @@ test('prompt preview meneruskan input dan mengisi preferensi di Trip Builder', a
   await injectAuthSession(page)
   await page.goto('/rencana?prompt=Liburan%20santai%203%20hari%20di%20Bali%2C%20budget%20Rp2%2C5%20juta')
 
-  await expect(page.getByText('Preferensi terisi dari cerita Anda:')).toBeVisible()
-  await expect(page.getByText('3 hari', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Asisten NusaTrip:/)).toBeVisible()
+  await expect(page.getByText('Durasi: 3 hari', { exact: true })).toBeVisible()
 
   expect(errors).toEqual([])
 })
 
-test('destination carousel interaktif: navigasi keyboard dan aksi rencanakan', async ({ page }) => {
+test('destinasi populer homepage interaktif: fokus keyboard dan aksi pilih destinasi', async ({ page }) => {
   const errors = collectErrors(page)
   await injectAuthSession(page)
   await page.goto('/')
 
-  const carousel = page.getByLabel('Koleksi destinasi unggulan Indonesia')
-  await expect(carousel).toBeVisible()
+  const grid = page.locator('[data-ai-component="PopularDestinationsCarousel"]')
+  await expect(grid).toBeVisible()
 
-  // Kartu destinasi di dalam carousel
-  const carouselCards = carousel.locator('article')
-  const count = await carouselCards.count()
-  expect(count).toBeGreaterThanOrEqual(6)
+  const popularCards = grid.locator('article')
+  await expect(popularCards).toHaveCount(4)
 
-  const viewport = carousel.locator('.destination-viewport')
-  await viewport.focus()
-  await page.keyboard.press('ArrowRight')
-  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(100)
-
-  // Klik kartu destinasi untuk memulai perencanaan
-  const planBtn = carouselCards.first().getByRole('link', { name: /Rencanakan/ })
+  const planBtn = popularCards.first().getByRole('button', { name: 'Pilih', exact: true })
   await expect(planBtn).toBeVisible()
-  await carousel.locator('.destination-viewport').evaluate((element) => { element.scrollLeft = 0 })
   await planBtn.click()
 
   await expect(page).toHaveURL(/\/rencana\?destinasi=/)
@@ -349,18 +321,14 @@ test('destination carousel interaktif: navigasi keyboard dan aksi rencanakan', a
   expect(errors).toEqual([])
 })
 
-test('menghormati prefers-reduced-motion pada carousel dan animasi glow', async ({ page }) => {
+test('menghormati prefers-reduced-motion pada animasi hero dan transisi halaman', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
 
-  const marqueeTrack = page.locator('.destination-track')
-  await expect(marqueeTrack).toBeVisible()
-
-  // Pastikan durasi animasi disetel ke nilai minimal untuk reduced motion
-  const duration = await marqueeTrack.evaluate((el) => {
-    return window.getComputedStyle(el).getPropertyValue('animation-duration')
-  })
-  expect(parseFloat(duration)).toBeLessThanOrEqual(0.01)
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'paused')
+  const sparkle = page.locator('.hero-sparkle')
+  await expect(sparkle).toBeVisible()
+  expect(await sparkle.evaluate((el) => window.getComputedStyle(el).animationName)).toBe('none')
 })
 
 test('auth: protected routes tidak bisa diakses tanpa autentikasi', async ({ page }) => {
@@ -368,20 +336,20 @@ test('auth: protected routes tidak bisa diakses tanpa autentikasi', async ({ pag
   await page.goto('/onboarding')
 
   await expect(page).toHaveURL(/\/login\?returnTo=/)
-  await expect(page.getByRole('heading', { name: 'Mulai perjalananmu.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Mulai Petualangan Nusantara Bersama AI/ })).toBeVisible()
   expect(errors).toEqual([])
 })
 
-test('auth: pengguna yang sudah login langsung masuk Trip Builder dari CTA homepage', async ({ page }) => {
+test('auth: pengguna yang sudah login langsung masuk Onboarding dari CTA homepage', async ({ page }) => {
   const errors = collectErrors(page)
   await injectAuthSession(page)
   await page.goto('/')
 
-  const cta = page.getByRole('button', { name: 'Mulai susun rencana' }).first()
+  const cta = page.getByRole('button', { name: /Jelajahi Sekarang/ }).first()
   await expect(cta).toBeVisible()
   await cta.click()
 
-  await expect(page).toHaveURL(/\/rencana/)
+  await expect(page).toHaveURL(/\/onboarding/)
   await expect(page.getByRole('heading', { name: 'Ceritakan rencana liburanmu terlebih dahulu' })).toBeVisible()
   expect(errors).toEqual([])
 })
@@ -392,7 +360,7 @@ test('auth: login page menangani error validasi form', async ({ page }) => {
 
   await page.locator('#email').fill('email-tidak-valid')
   await page.locator('#password').fill('123')
-  await page.getByRole('button', { name: 'Masuk sekarang' }).click()
+  await page.getByRole('button', { name: /Masuk ke NusaTrip/ }).click()
 
   // Validasi HTML5 atau inline alert
   const hasError = await page.evaluate(() => {
@@ -407,10 +375,10 @@ test('auth: login demo berhasil dan meneruskan prompt yang tersimpan ke Trip Bui
   const errors = collectErrors(page)
   await page.goto('/')
 
-  const input = page.getByPlaceholder(/Aku ingin liburan/)
+  const input = page.getByLabel(/Tanya Asisten AI NusaTrip/)
   await input.fill('Liburan 3 hari ke Raja Ampat')
 
-  const submit = page.getByRole('button', { name: /Login terlebih dahulu|Mulai susun rencana/ }).first()
+  const submit = page.getByRole('button', { name: 'Buat Rencana', exact: true })
   await submit.click()
 
   // Terarah ke halaman login dengan returnTo
@@ -421,8 +389,8 @@ test('auth: login demo berhasil dan meneruskan prompt yang tersimpan ke Trip Bui
 
   // Otomatis terarah ke trip builder dengan prompt yang dipertahankan
   await expect(page).toHaveURL(/\/rencana\?prompt=/)
-  await expect(page.getByText('Preferensi terisi dari cerita Anda:')).toBeVisible()
-  await expect(page.getByText('3 hari', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Asisten NusaTrip:/)).toBeVisible()
+  await expect(page.getByText('Durasi: 3 hari', { exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -447,13 +415,13 @@ test('adaptive onboarding: melewati pertanyaan destinasi dan durasi yang sudah a
   )
 
   // Banner adaptif mendeteksi prompt awal
-  await expect(page.getByText('Adaptif')).toBeVisible()
+  await expect(page.getByText('Adaptif', { exact: true })).toBeVisible()
 
   // Pertanyaan yang muncul BUKAN 'Sudah punya tujuan perjalanan?' atau 'Berapa lama kamu ingin bepergian?'
   // Melainkan pertanyaan yang masih belum diketahui: asal atau jumlah peserta keluarga
-  const headingText = await page.locator('h1').innerText()
-  expect(headingText).not.toContain('Sudah punya tujuan perjalanan')
-  expect(headingText).not.toContain('Berapa lama kamu ingin bepergian')
+  const questionHeading = await page.locator('h2').first().innerText()
+  expect(questionHeading).not.toContain('Sudah punya tujuan perjalanan')
+  expect(questionHeading).not.toContain('Berapa lama kamu ingin bepergian')
 
   expect(errors).toEqual([])
 })
@@ -480,7 +448,7 @@ test('adaptive onboarding: bisa memilih jawaban, lanjut hingga review, dan terus
   await page.getByLabel(/Prompt rencana perjalanan/i).fill('Liburan 3 hari berdua ke Bali dari Jakarta budget 6 juta suka pantai')
   await page.getByRole('button', { name: 'Susun Pertanyaan & Rencana' }).click()
   await expect(page.getByText('Sedang membuat rencana sesuai ceritamu...')).toBeVisible()
-  await expect(page.getByText('Adaptif')).toBeVisible({ timeout: 10000 })
+  await expect(page.getByText('Adaptif', { exact: true })).toBeVisible({ timeout: 10000 })
 
   // Klik Lanjut / Lewati beberapa kali hingga mencapai layar Review
   for (let i = 0; i < 10; i++) {
@@ -508,15 +476,14 @@ test('adaptive onboarding: bisa memilih jawaban, lanjut hingga review, dan terus
   expect(errors).toEqual([])
 })
 
-test('visual consistency: seluruh halaman menggunakan charcoal travel canvas', async ({ page }) => {
+test('visual consistency: seluruh halaman menggunakan Old Lace editorial palette', async ({ page }) => {
   await injectAuthSession(page)
   const routes = ['/', '/login', '/jelajah', '/rencana', '/perjalanan']
   for (const route of routes) {
     await page.goto(route)
-    const bgColor = await page.evaluate(() => {
-      return window.getComputedStyle(document.body).backgroundColor
-    })
-    expect(bgColor).toBe('rgb(22, 21, 19)')
+    const bgColor = await page.evaluate(() => window.getComputedStyle(document.body).backgroundColor)
+    expect(bgColor).toBe('rgb(234, 230, 206)')
+    await expect(page.locator('.app-shell')).toHaveCSS('background-color', 'rgb(247, 246, 227)')
   }
 })
 
@@ -529,7 +496,7 @@ test.describe('ANONYMOUS USER ACCESS RULES', () => {
     const errors = collectErrors(page)
     await page.goto('/')
     await expect(page).toHaveURL('/')
-    await expect(page.locator('h1')).toHaveText(/Ke mana perjalananmu/i)
+    await expect(page.locator('h1')).toHaveText(/Pesona Alam &\s*Budaya Nusantara/i)
     expect(errors).toEqual([])
   })
 
@@ -537,7 +504,7 @@ test.describe('ANONYMOUS USER ACCESS RULES', () => {
     const errors = collectErrors(page)
     await page.goto('/jelajah')
     await expect(page).toHaveURL(/\/jelajah/)
-    await expect(page.locator('h1')).toHaveText(/Cari tempat berdasarkan suasana/i)
+    await expect(page.locator('h1')).toHaveText(/Jelajah Destinasi Nusantara/i)
     expect(errors).toEqual([])
   })
 
@@ -545,7 +512,7 @@ test.describe('ANONYMOUS USER ACCESS RULES', () => {
     const errors = collectErrors(page)
     await page.goto('/perjalanan')
     await expect(page).toHaveURL(/\/login\?returnTo=%2Fperjalanan/)
-    await expect(page.getByRole('heading', { name: 'Mulai perjalananmu.' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Mulai Petualangan Nusantara Bersama AI/ })).toBeVisible()
     expect(errors).toEqual([])
   })
 
@@ -553,7 +520,7 @@ test.describe('ANONYMOUS USER ACCESS RULES', () => {
     const errors = collectErrors(page)
     await page.goto('/onboarding')
     await expect(page).toHaveURL(/\/login\?returnTo=%2Fonboarding/)
-    await expect(page.getByRole('heading', { name: 'Mulai perjalananmu.' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Mulai Petualangan Nusantara Bersama AI/ })).toBeVisible()
     expect(errors).toEqual([])
   })
 
@@ -561,7 +528,7 @@ test.describe('ANONYMOUS USER ACCESS RULES', () => {
     const errors = collectErrors(page)
     await page.goto('/rencana')
     await expect(page).toHaveURL(/\/login\?returnTo=%2Frencana/)
-    await expect(page.getByRole('heading', { name: 'Mulai perjalananmu.' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Mulai Petualangan Nusantara Bersama AI/ })).toBeVisible()
     expect(errors).toEqual([])
   })
 
@@ -569,7 +536,7 @@ test.describe('ANONYMOUS USER ACCESS RULES', () => {
     const errors = collectErrors(page)
     await page.goto('/rekomendasi')
     await expect(page).toHaveURL(/\/login\?returnTo=%2Frekomendasi/)
-    await expect(page.getByRole('heading', { name: 'Mulai perjalananmu.' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Mulai Petualangan Nusantara Bersama AI/ })).toBeVisible()
     expect(errors).toEqual([])
   })
 
@@ -577,15 +544,17 @@ test.describe('ANONYMOUS USER ACCESS RULES', () => {
     const errors = collectErrors(page)
     await page.goto('/itinerary/trip-protected-test')
     await expect(page).toHaveURL(/\/login\?returnTo=%2Fitinerary%2Ftrip-protected-test/)
-    await expect(page.getByRole('heading', { name: 'Mulai perjalananmu.' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Mulai Petualangan Nusantara Bersama AI/ })).toBeVisible()
     expect(errors).toEqual([])
   })
 
-  test('8. CTA landing menampilkan "Login terlebih dahulu"', async ({ page }) => {
+  test('8. CTA landing menampilkan "Jelajahi Sekarang" dan mengarahkan anon ke login', async ({ page }) => {
     const errors = collectErrors(page)
     await page.goto('/')
-    const cta = page.getByRole('button', { name: 'Login terlebih dahulu' })
+    const cta = page.getByRole('button', { name: /Jelajahi Sekarang/ })
     await expect(cta).toBeVisible()
+    await cta.click()
+    await expect(page).toHaveURL(/\/login\?returnTo=/)
     expect(errors).toEqual([])
   })
 
@@ -610,12 +579,14 @@ test.describe('ANONYMOUS USER ACCESS RULES', () => {
 })
 
 test.describe('AUTHENTICATED USER ACCESS RULES', () => {
-  test('11. Landing CTA menampilkan "Mulai susun rencana"', async ({ page }) => {
+  test('11. Landing CTA menampilkan "Jelajahi Sekarang" dan langsung membuka onboarding saat login', async ({ page }) => {
     const errors = collectErrors(page)
     await injectAuthSession(page)
     await page.goto('/')
-    const cta = page.getByRole('button', { name: 'Mulai susun rencana' })
+    const cta = page.getByRole('button', { name: /Jelajahi Sekarang/ })
     await expect(cta).toBeVisible()
+    await cta.click()
+    await expect(page).toHaveURL(/\/onboarding/)
     expect(errors).toEqual([])
   })
 
@@ -624,7 +595,7 @@ test.describe('AUTHENTICATED USER ACCESS RULES', () => {
     await injectAuthSession(page)
     await page.goto('/perjalanan')
     await expect(page).toHaveURL('/perjalanan')
-    await expect(page.getByRole('heading', { name: 'Semua rencana tersimpan di peramban ini' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Perjalanan Saya' })).toBeVisible()
     expect(errors).toEqual([])
   })
 
@@ -633,7 +604,7 @@ test.describe('AUTHENTICATED USER ACCESS RULES', () => {
     await injectAuthSession(page)
     await page.goto('/onboarding')
     await expect(page).toHaveURL('/onboarding')
-    await expect(page.getByText('Prompt Awal Wajib')).toBeVisible()
+    await expect(page.getByText('Protected · Prompt Awal Wajib')).toBeVisible()
     expect(errors).toEqual([])
   })
 
@@ -644,7 +615,7 @@ test.describe('AUTHENTICATED USER ACCESS RULES', () => {
     await expect(page).toHaveURL('/perjalanan')
     await page.reload()
     await expect(page).toHaveURL('/perjalanan')
-    await expect(page.getByRole('heading', { name: 'Semua rencana tersimpan di peramban ini' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Perjalanan Saya' })).toBeVisible()
     expect(errors).toEqual([])
   })
 
@@ -686,15 +657,15 @@ test.describe('STATE PRESERVATION', () => {
     const errors = collectErrors(page)
     await page.goto('/')
 
-    const input = page.getByPlaceholder(/Aku ingin liburan/)
+    const input = page.getByLabel(/Tanya Asisten AI NusaTrip/)
     await input.fill('Liburan 3 hari ke Raja Ampat')
 
-    await page.getByRole('button', { name: 'Login terlebih dahulu' }).click()
+    await page.getByRole('button', { name: 'Buat Rencana', exact: true }).click()
     await expect(page).toHaveURL(/\/login\?returnTo=/)
 
     await page.getByRole('button', { name: 'Gunakan Akun Demo Pengujian Cepat' }).click()
     await expect(page).toHaveURL(/\/rencana\?prompt=/)
-    await expect(page.getByText('Preferensi terisi dari cerita Anda:')).toBeVisible()
+    await expect(page.getByText(/Asisten NusaTrip:/)).toBeVisible()
     expect(errors).toEqual([])
   })
 
@@ -705,14 +676,14 @@ test.describe('STATE PRESERVATION', () => {
 
     await page.getByLabel(/Prompt rencana perjalanan/i).fill('Liburan 4 hari ke Bali dari Jakarta')
     await page.getByRole('button', { name: 'Susun Pertanyaan & Rencana' }).click()
-    await expect(page.getByText('Adaptif')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByText('Adaptif', { exact: true })).toBeVisible({ timeout: 10000 })
 
     // Verifikasi tersimpan di sessionStorage
     await expect.poll(() => page.evaluate(() => window.sessionStorage.getItem('nusatrip:onboarding-prefs'))).toContain('ubud-sawah')
 
     // Refresh halaman
     await page.reload()
-    await expect(page.getByText(/Pertanyaan \d+ dari \d+|Tinjauan Akhir/)).toBeVisible()
+    await expect(page.getByText(/Langkah \d+ dari \d+|Pertanyaan \d+ dari \d+|Tinjauan Akhir/)).toBeVisible()
     expect(errors).toEqual([])
   })
 

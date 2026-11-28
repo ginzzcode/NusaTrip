@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, Edit2, Sparkles } from 'lucide-react'
-import Button from '../components/ui/Button'
-import Notice from '../components/ui/Notice'
+import DepthCard from '../components/ui/DepthCard'
 import { InlineError } from '../components/ui/States'
+import Notice from '../components/ui/Notice'
 import InitialPromptGate from '../components/planning/InitialPromptGate'
 import PlanningLoadingAnimation from '../components/planning/PlanningLoadingAnimation'
 import PromptQuestionCard from '../components/planning/PromptQuestionCard'
@@ -211,9 +211,7 @@ export default function TripBuilderPage() {
     }
   }
 
-  const progress = questions.length
-    ? ((clampedIndex + 1) / questions.length) * 100
-    : 100
+  const progress = questions.length ? ((clampedIndex + 1) / questions.length) * 100 : 100
 
   const extractionStatusProp = isRetrying
     ? 'loading'
@@ -223,13 +221,33 @@ export default function TripBuilderPage() {
         ? 'error'
         : 'idle'
 
-  return (
-    <div className="amber-glow-container min-h-[calc(100dvh-65px)] py-10 lg:py-14">
-      <div className="amber-radial-1 opacity-60" aria-hidden="true" />
-      <div className="amber-radial-2 opacity-50" aria-hidden="true" />
+  const destinationSummaryValue =
+    prefs.destination?.status === 'known'
+      ? destinationById[prefs.destination?.destinationId || prefs.destination?.value]?.name ||
+        prefs.destination.destinationText ||
+        prefs.destination.label ||
+        'Rekomendasi AI'
+      : 'Belum ditentukan'
 
-      <div className="shell relative z-10 grid gap-10 lg:grid-cols-[1fr_20rem] lg:gap-14">
+  return (
+    <section
+      className="page-view active"
+      data-route="/rencana"
+      data-access="protected"
+      data-page-name="TripBuilderPage"
+    >
+      <div className="section-header">
         <div>
+          <span className="badge">Protected · AI Trip Builder</span>
+          <h1 className="section-title mt-2">
+            Susun Rencana <span>Bersama AI</span>
+          </h1>
+        </div>
+      </div>
+
+      <div className="grid gap-[22px] lg:grid-cols-[1.5fr_1fr] items-start">
+        {/* LEFT CARD: Chat & Adaptive Builder */}
+        <DepthCard className="flex min-h-[420px] flex-col justify-between gap-4">
           {needsInitialPrompt ? (
             <InitialPromptGate
               initialValue={activePrompt}
@@ -246,152 +264,118 @@ export default function TripBuilderPage() {
               liveStage={buildingTimeline ? timelineStage : ''}
             />
           ) : (
-            <>
-              <p className="eyebrow">Bangun rencana</p>
-              <h1 className="mt-4 font-display text-[2rem] leading-tight tracking-[-0.025em] text-navy sm:text-[2.6rem]">
-                {hasNoPendingQuestions
-                  ? 'Semua preferensi sudah terbaca dari ceritamu'
-                  : 'Pertanyaan lanjutan sesuai ceritamu'}
-              </h1>
-
-              <div className="mt-4 rounded-input border border-sky bg-ice px-4 py-3 text-[0.86rem] leading-relaxed text-body">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-semibold text-ocean">Preferensi terisi dari cerita Anda:</p>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingPrompt(true)}
-                    className="pressable inline-flex min-h-[36px] items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-1 text-xs font-medium text-navy hover:border-ocean hover:text-ocean"
-                  >
-                    <Edit2 className="h-3 w-3" />
-                    <span>Ubah cerita</span>
-                  </button>
+            <div className="flex flex-1 flex-col justify-between gap-4">
+              <div>
+                {/* User Prompt Bubble */}
+                <div className="chat-bubble chat-user">
+                  <div className="flex items-start justify-between gap-3">
+                    <span>&ldquo;{activePrompt}&rdquo;</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingPrompt(true)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-pill border border-old-lace/40 bg-old-lace/15 px-2.5 py-1 text-[11px] font-semibold text-old-lace hover:bg-old-lace/25"
+                    >
+                      <Edit2 aria-hidden="true" className="h-3 w-3" />
+                      <span>Ubah cerita</span>
+                    </button>
+                  </div>
                 </div>
-                <p className="mt-1 italic text-navy">&ldquo;{activePrompt}&rdquo;</p>
-                {aiQuestionBundle?.promptSummary ? (
-                  <p className="mt-1 text-[0.8rem] text-body">{aiQuestionBundle.promptSummary}</p>
-                ) : null}
-                {aiQuestionBundle?.detectedHighlights?.length ? (
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {aiQuestionBundle.detectedHighlights.map((highlight) => (
-                      <span
-                        key={highlight}
-                        className="rounded-pill border border-ocean/25 bg-paper px-2.5 py-0.5 text-[0.72rem] font-medium text-navy"
-                      >
-                        {highlight}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
 
-              <PlanningExtractionStatus status={extractionStatusProp} error={aiError} retry={retry} />
-
-              {hasNoPendingQuestions ? (
-                <div className="mt-6 rounded-panel border border-line bg-paper p-6 shadow-soft sm:p-8 animate-rise">
-                  <div className="flex items-center gap-2 text-ocean">
-                    <Sparkles className="h-4 w-4" />
-                    <span className="text-xs font-bold uppercase tracking-wider">Rencana siap disusun</span>
-                  </div>
-                  <p className="mt-3 text-sm leading-relaxed text-body">
-                    Cerita awalmu sudah memuat destinasi, kota keberangkatan, durasi, anggaran, peserta, dan minat yang cukup lengkap. Periksa ringkasan sementara di samping atau ubah cerita jika ada yang ingin ditambah.
+                {/* AI Summary Bubble */}
+                <div className="chat-bubble chat-ai">
+                  <p>
+                    <strong>Asisten NusaTrip:</strong>{' '}
+                    {aiQuestionBundle?.promptSummary ||
+                      'Preferensi ceritamu sudah saya baca. Lengkapi detail di bawah untuk menyusun rute dan anggaran.'}
                   </p>
-                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                    <Button variant="ghost" onClick={() => setIsEditingPrompt(true)}>
-                      <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-                      Ubah cerita awal
-                    </Button>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={openManualRecommendations}
-                        className="pressable min-h-[44px] px-3 text-xs font-medium text-muted underline underline-offset-4 hover:text-ocean"
-                      >
-                        Pilih destinasi manual
-                      </button>
-                      <Button variant="accent" onClick={finishAndNavigate}>
-                        Susun timeline lengkap
-                        <ArrowRight aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                      </Button>
-                    </div>
-                  </div>
-                  {buildError ? (
-                    <div className="mt-4">
-                      <InlineError>{buildError}</InlineError>
+                  {aiQuestionBundle?.detectedHighlights?.length ? (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {aiQuestionBundle.detectedHighlights.map((highlight) => (
+                        <span key={highlight} className="chip py-1 text-[11px]">
+                          {highlight}
+                        </span>
+                      ))}
                     </div>
                   ) : null}
                 </div>
-              ) : (
-                <>
-                  <nav aria-label="Langkah penyusunan" className="mt-8">
-                    <ol className="flex flex-wrap gap-x-5 gap-y-2">
-                      {questions.map((item, index) => {
-                        const state = index < clampedIndex ? 'done' : index === clampedIndex ? 'current' : 'upcoming'
-                        return (
-                          <li key={item.id}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (index <= clampedIndex) {
-                                  setStepError('')
-                                  setStepIndex(index)
-                                }
-                              }}
-                              disabled={index > clampedIndex}
-                              aria-current={state === 'current' ? 'step' : undefined}
-                              className={`inline-flex min-h-[40px] items-center gap-2 rounded-pill pr-3 text-[0.82rem] font-semibold transition-colors duration-180 ${
-                                state === 'current'
-                                  ? 'text-navy'
-                                  : state === 'done'
-                                    ? 'text-body hover:text-ocean'
-                                    : 'text-muted'
-                              }`}
-                            >
-                              <span
-                                className={`inline-flex h-6 w-6 items-center justify-center rounded-pill border text-[0.7rem] transition-colors duration-180 ${
-                                  state === 'done'
-                                    ? 'border-action bg-action text-canvas'
-                                    : state === 'current'
-                                      ? 'border-ocean bg-ice text-ocean'
-                                      : 'border-line bg-paper text-muted'
-                                }`}
-                              >
-                                {state === 'done' ? (
-                                  <Check aria-hidden="true" className="h-3 w-3" strokeWidth={3} />
-                                ) : (
-                                  index + 1
-                                )}
-                              </span>
-                              <span className="max-w-[14rem] truncate">{item.title}</span>
-                            </button>
-                          </li>
-                        )
-                      })}
-                    </ol>
-                    <div
-                      className="mt-4 h-1.5 w-full overflow-hidden rounded-pill bg-line"
-                      role="progressbar"
-                      aria-valuenow={Math.round(progress)}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-label="Kemajuan pengisian"
-                    >
-                      <div
-                        className="h-full rounded-pill bg-sky transition-all duration-300 ease-natural"
-                        style={{ width: `${progress}%` }}
-                      />
-                    </div>
-                  </nav>
 
-                  <form
-                    className="mt-8"
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      goNext()
-                    }}
-                    noValidate
-                  >
-                    <div className="rounded-panel border border-line bg-paper p-6 shadow-soft sm:p-8">
-                      <p className="mb-3 text-[0.74rem] font-bold uppercase tracking-[0.1em] text-ocean">
+                <PlanningExtractionStatus status={extractionStatusProp} error={aiError} retry={retry} />
+
+                {hasNoPendingQuestions ? (
+                  <div className="card-cream mt-4 space-y-4 p-5 animate-rise">
+                    <div className="flex items-center gap-2 text-ebony">
+                      <Sparkles aria-hidden="true" className="h-4 w-4" />
+                      <span className="text-xs font-bold uppercase tracking-wider">Rencana siap disusun</span>
+                    </div>
+                    <p className="text-sm leading-relaxed text-coffee">
+                      Cerita awalmu sudah memuat destinasi, kota keberangkatan, durasi, anggaran, peserta, dan minat yang cukup lengkap. Periksa parameter di sebelah kanan atau langsung susun timeline lengkap.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                      <button type="button" onClick={() => setIsEditingPrompt(true)} className="btn btn-outline btn-sm">
+                        <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                        <span>Ubah cerita awal</span>
+                      </button>
+                      <button type="button" onClick={finishAndNavigate} className="btn btn-dark">
+                        <span>Susun timeline lengkap</span>
+                        <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {buildError ? <InlineError>{buildError}</InlineError> : null}
+                  </div>
+                ) : (
+                  <div className="mt-4">
+                    {/* Step Pills */}
+                    <nav aria-label="Langkah penyusunan" className="mb-4">
+                      <ol className="flex flex-wrap gap-2">
+                        {questions.map((item, index) => {
+                          const state =
+                            index < clampedIndex ? 'done' : index === clampedIndex ? 'current' : 'upcoming'
+                          return (
+                            <li key={item.id}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (index <= clampedIndex) {
+                                    setStepError('')
+                                    setStepIndex(index)
+                                  }
+                                }}
+                                disabled={index > clampedIndex}
+                                aria-current={state === 'current' ? 'step' : undefined}
+                                className={`chip ${state === 'current' ? 'active' : ''}`}
+                              >
+                                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold">
+                                  {state === 'done' ? <Check aria-hidden="true" className="h-3 w-3" /> : index + 1}
+                                </span>
+                                <span className="max-w-[12rem] truncate">{item.title}</span>
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ol>
+                      <div
+                        className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-grullo/30"
+                        role="progressbar"
+                        aria-valuenow={Math.round(progress)}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label="Kemajuan pengisian"
+                      >
+                        <div
+                          className="h-full rounded-full bg-ebony transition-all duration-300"
+                          style={{ width: `${progress}%` }}
+                        />
+                      </div>
+                    </nav>
+
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        goNext()
+                      }}
+                      noValidate
+                    >
+                      <p className="mb-2 text-xs font-bold uppercase tracking-wider text-ebony">
                         Pertanyaan {clampedIndex + 1} dari {questions.length}
                       </p>
 
@@ -410,122 +394,116 @@ export default function TripBuilderPage() {
                         }}
                         error={stepError}
                       />
-                    </div>
 
-                    <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-                      <Button variant="ghost" onClick={goBack}>
-                        <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                        {clampedIndex === 0 ? 'Ubah cerita awal' : 'Kembali'}
-                      </Button>
-                      <div className="flex flex-wrap items-center gap-3">
-                        {!currentQuestion.required && clampedIndex < questions.length - 1 ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStepError('')
-                              setStepIndex(clampedIndex + 1)
-                              window.scrollTo(0, 0)
-                            }}
-                            className="pressable min-h-[44px] px-3 text-xs font-medium text-muted hover:text-ocean"
-                          >
-                            Lewati
-                          </button>
-                        ) : null}
-                        <Button type="submit" variant="accent">
-                          {clampedIndex === questions.length - 1 ? 'Susun timeline lengkap' : 'Lanjut'}
-                          <ArrowRight aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                        </Button>
-                      </div>
-                    </div>
-                    {clampedIndex === questions.length - 1 ? (
-                      <div className="mt-3 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={openManualRecommendations}
-                          className="pressable min-h-[44px] px-2 text-xs font-medium text-muted underline underline-offset-4 hover:text-ocean"
-                        >
-                          Atau pilih destinasi manual dulu di /rekomendasi
+                      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-grullo/35 pt-4">
+                        <button type="button" onClick={goBack} className="btn btn-outline btn-sm">
+                          <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                          <span>{clampedIndex === 0 ? 'Ubah cerita awal' : 'Kembali'}</span>
                         </button>
-                      </div>
-                    ) : null}
-                    {buildError ? (
-                      <div className="mt-4">
-                        <InlineError>{buildError}</InlineError>
-                      </div>
-                    ) : null}
-                  </form>
-                </>
-              )}
-            </>
-          )}
-        </div>
 
-        <aside className="lg:pt-2">
-          <div className="rounded-panel border border-line bg-ice p-6 lg:sticky lg:top-24">
-            <h2 className="font-sans text-[0.95rem] font-bold text-navy">Ringkasan sementara</h2>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          {!currentQuestion.required && clampedIndex < questions.length - 1 ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStepError('')
+                                setStepIndex(clampedIndex + 1)
+                                window.scrollTo(0, 0)
+                              }}
+                              className="btn btn-outline btn-sm"
+                            >
+                              Lewati
+                            </button>
+                          ) : null}
+                          <button type="submit" className="btn btn-dark">
+                            <span>
+                              {clampedIndex === questions.length - 1 ? 'Susun timeline lengkap' : 'Lanjut'}
+                            </span>
+                            <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {buildError ? (
+                        <div className="mt-4">
+                          <InlineError>{buildError}</InlineError>
+                        </div>
+                      ) : null}
+                    </form>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </DepthCard>
+
+        {/* RIGHT CARD: Live Parameter Summary */}
+        <DepthCard variant="cream" reveal="soft" className="flex flex-col justify-between gap-5">
+          <div>
+            <span className="badge">Ringkasan Langsung</span>
+            <h2 className="my-3 text-xl font-semibold text-cafe-noir">Parameter Perjalanan</h2>
+
             {!activePrompt ? (
-              <p className="mt-3 text-[0.84rem] leading-relaxed text-body">
-                Isi prompt awal terlebih dahulu. AI akan mengekstrak preferensi dan menyesuaikan daftar pertanyaan sesuai rencana Anda.
+              <p className="muted">
+                Isi prompt awal terlebih dahulu. AI akan mengekstrak preferensi dan menyesuaikan parameter secara otomatis.
               </p>
             ) : (
-              <dl className="mt-4 space-y-3 text-[0.88rem]">
-                <Row label="Dari" value={prefs.origin?.value?.trim() || 'Belum dipilih'} />
-                <Row
-                  label="Destinasi"
-                  value={
-                    prefs.destination?.status === 'known'
-                      ? destinationById[prefs.destination?.destinationId || prefs.destination?.value]?.name ||
-                        prefs.destination.destinationText ||
-                        prefs.destination.label ||
-                        'Rekomendasi AI'
-                      : 'Belum ditentukan'
-                  }
-                />
-                <Row
-                  label="Anggaran total"
-                  value={
-                    standardSummary.budgetSpecified
-                      ? formatRupiah(standardSummary.budget)
-                      : 'Belum ditentukan'
-                  }
-                />
-                <Row
-                  label="Setara per orang"
-                  value={standardSummary.budgetSpecified ? budgetPerPersonNote : '-'}
-                />
-                <Row label="Durasi" value={`${standardSummary.days} hari`} />
-                <Row label="Peserta" value={`${standardSummary.travellers} orang`} />
-                <Row
-                  label="Transportasi"
-                  value={transportModes.find((item) => item.id === standardSummary.transport)?.label ?? '-'}
-                />
-                <Row
-                  label="Minat"
-                  value={
-                    prefs.interests?.value?.length
-                      ? prefs.interests.value
-                          .map((id) => interestOptions.find((item) => item.id === id)?.label ?? id)
-                          .join(', ')
-                      : 'Belum dipilih'
-                  }
-                />
-              </dl>
+              <div className="flex flex-col gap-2.5 text-sm">
+                <div className="card px-3.5 py-3">
+                  <strong>Destinasi:</strong> {destinationSummaryValue}
+                </div>
+                <div className="card px-3.5 py-3">
+                  <strong>Dari:</strong> {prefs.origin?.value?.trim() || 'Belum dipilih'}
+                </div>
+                <div className="card px-3.5 py-3">
+                  <strong>Anggaran:</strong>{' '}
+                  {standardSummary.budgetSpecified ? formatRupiah(standardSummary.budget) : 'Belum ditentukan'}
+                  {standardSummary.budgetSpecified ? (
+                    <span className="ml-1.5 text-xs text-coffee">({budgetPerPersonNote} / org)</span>
+                  ) : null}
+                </div>
+                <div className="card px-3.5 py-3">
+                  <strong>Durasi &amp; Peserta:</strong> {standardSummary.days} hari · {standardSummary.travellers} Orang
+                </div>
+                <div className="card px-3.5 py-3">
+                  <strong>Transportasi:</strong>{' '}
+                  {transportModes.find((item) => item.id === standardSummary.transport)?.label ?? '-'}
+                </div>
+                <div className="card px-3.5 py-3">
+                  <strong>Minat:</strong>{' '}
+                  {prefs.interests?.value?.length
+                    ? prefs.interests.value
+                        .map((id) => interestOptions.find((item) => item.id === id)?.label ?? id)
+                        .join(', ')
+                    : 'Belum dipilih'}
+                </div>
+              </div>
             )}
-            <div className="mt-5 border-t border-line pt-4">
-              <Notice>Draf tersimpan otomatis di peramban ini. {NOTICE.budget}</Notice>
+          </div>
+
+          <div className="space-y-3">
+            <Notice>{NOTICE.budget}</Notice>
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={openManualRecommendations}
+                disabled={!activePrompt}
+                className="btn btn-ebony w-full"
+              >
+                Dapatkan Rekomendasi Destinasi →
+              </button>
+              <button
+                type="button"
+                onClick={finishAndNavigate}
+                disabled={!activePrompt || buildingTimeline}
+                className="btn btn-dark w-full"
+              >
+                Generate Itinerary Sekarang
+              </button>
             </div>
           </div>
-        </aside>
+        </DepthCard>
       </div>
-    </div>
-  )
-}
-
-function Row({ label, value }) {
-  return (
-    <div className="flex justify-between gap-4 border-b border-line pb-2">
-      <dt className="text-body">{label}</dt>
-      <dd className="text-right font-medium text-navy">{value}</dd>
-    </div>
+    </section>
   )
 }

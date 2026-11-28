@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { MapPin, Sparkles, ArrowRight } from 'lucide-react'
+import { ArrowRight, MapPin, Sparkles } from 'lucide-react'
 import { InlineError } from '../ui/States'
 import { destinationById } from '../../data/destinations'
 
@@ -58,37 +58,34 @@ export default function InitialPromptGate({
   const describedBy = error ? `${helpId} ${errorId}` : helpId
 
   return (
-    <section
-      aria-labelledby="initial-prompt-heading"
-      className="rounded-panel border border-ocean/35 bg-paper p-5 shadow-panel sm:p-8 animate-rise"
-    >
+    <section aria-labelledby="initial-prompt-heading" className="animate-rise">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="eyebrow">Langkah Awal Wajib · Prompt AI</span>
-        <span className="inline-flex items-center gap-1.5 rounded-pill border border-ocean/30 bg-ice px-2.5 py-1 text-[0.7rem] font-bold uppercase tracking-wider text-ocean">
+        <span className="badge">Langkah Awal Wajib · Prompt AI</span>
+        <span className="badge badge-coffee">
           <Sparkles aria-hidden="true" className="h-3 w-3" />
           AI Adaptive Planner
         </span>
       </div>
 
-      <h1 id="initial-prompt-heading" className="mt-4 font-display text-2xl leading-tight text-navy sm:text-4xl">
+      <h2 id="initial-prompt-heading" className="mt-3.5 text-2xl font-bold leading-tight text-cafe-noir sm:text-3xl">
         Ceritakan rencana liburanmu terlebih dahulu
-      </h1>
-      <p id={helpId} className="mt-2.5 text-sm leading-relaxed text-body">
+      </h2>
+      <p id={helpId} className="mt-2 text-sm leading-relaxed text-coffee">
         Sebelum menyusun rencana, tulis keinginan liburanmu di bawah ini. Asisten AI NusaTrip akan menganalisis ceritamu dan menyesuaikan seluruh pertanyaan lanjutan agar relevan dengan rencanamu.
       </p>
 
       {preselectedDestination ? (
-        <div className="mt-4 inline-flex items-center gap-2 rounded-pill border border-sky/50 bg-ice px-3.5 py-1.5 text-xs font-medium text-navy">
-          <MapPin aria-hidden="true" className="h-3.5 w-3.5 text-ocean" />
+        <div className="mt-4 inline-flex items-center gap-2 rounded-pill border border-ebony/35 bg-[#FAF9EC] px-3.5 py-1.5 text-xs font-medium text-cafe-noir">
+          <MapPin aria-hidden="true" className="h-3.5 w-3.5 text-ebony" />
           <span>
-            Destinasi pilihan: <strong className="text-ocean">{preselectedDestination.name}</strong> ({preselectedDestination.province})
+            Destinasi pilihan: <strong className="text-ebony">{preselectedDestination.name}</strong> ({preselectedDestination.province})
           </span>
         </div>
       ) : null}
 
       <form onSubmit={handleSubmit} noValidate className="mt-5">
-        <label htmlFor={inputId} className="block text-xs font-semibold uppercase tracking-wider text-navy mb-2">
-          Prompt rencana perjalanan <span aria-hidden="true" className="text-ocean">*</span>
+        <label htmlFor={inputId} className="mb-2 block text-[13px] font-semibold text-cafe-noir">
+          Prompt rencana perjalanan <span aria-hidden="true" className="text-ebony">*</span>
         </label>
         <textarea
           ref={textareaRef}
@@ -110,7 +107,7 @@ export default function InitialPromptGate({
             }
           }}
           placeholder="Contoh: Aku ingin liburan 4 hari ke Bali bareng keluarga 4 orang dari Jakarta dengan budget 8 juta, suka pantai dan kuliner..."
-          className={`field resize-y text-sm sm:text-base w-full ${error ? 'field-error' : ''}`}
+          className={`textarea resize-y ${error ? 'field-error' : ''}`}
         />
 
         {error ? (
@@ -120,17 +117,17 @@ export default function InitialPromptGate({
         ) : null}
 
         <div className="mt-4">
-          <p className="text-[0.72rem] font-semibold uppercase tracking-wider text-muted mb-2">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-coffee">
             Atau mulai cepat dengan contoh prompt:
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="ai-prompt-chips">
             {inspirations.map((chip) => (
               <button
                 key={chip}
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => handleSelectChip(chip)}
-                className="pressable rounded-pill border border-line bg-ice px-3 py-1.5 text-left text-xs text-body transition-colors hover:border-ocean hover:text-navy disabled:opacity-50"
+                className="chip text-left"
               >
                 {chip}
               </button>
@@ -138,24 +135,20 @@ export default function InitialPromptGate({
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-          <span className="text-xs text-muted">{text.length}/2000 karakter</span>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-grullo/35 pt-4">
+          <span className="text-xs text-coffee">{text.length}/2000 karakter</span>
           <div className="flex flex-wrap items-center gap-2.5">
             {canCancel && onCancel ? (
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={onCancel}
-                className="pressable inline-flex min-h-[44px] items-center rounded-btn border border-line bg-paper px-4 text-xs font-semibold text-body hover:border-ocean hover:text-navy"
+                className="btn btn-outline btn-sm"
               >
                 Batal
               </button>
             ) : null}
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="pressable inline-flex min-h-[48px] items-center justify-center gap-2 rounded-btn bg-action px-6 py-3 text-sm font-bold text-canvas hover:bg-action-hover disabled:opacity-60"
-            >
+            <button type="submit" disabled={isSubmitting} className="btn btn-dark">
               <Sparkles aria-hidden="true" className="h-4 w-4" />
               <span>{isSubmitting ? 'Menyiapkan perencanaan...' : 'Susun Pertanyaan & Rencana'}</span>
               <ArrowRight aria-hidden="true" className="h-4 w-4" />

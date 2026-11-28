@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Compass, Download, Navigation, SlidersHorizontal, Users, Wallet } from 'lucide-react'
+import { ArrowLeft, Compass, FileDown, Save, SlidersHorizontal } from 'lucide-react'
+import DepthCard from '../components/ui/DepthCard'
 import Button from '../components/ui/Button'
 import Notice from '../components/ui/Notice'
 import { EmptyState, ErrorState } from '../components/ui/States'
@@ -62,7 +63,9 @@ export default function ItineraryPage() {
         setSavedAt(new Date())
         if (savedRecord?.remoteId && savedRecord.remoteId !== next.remoteId) {
           setState((current) =>
-            current.itinerary ? { ...current, itinerary: { ...current.itinerary, remoteId: savedRecord.remoteId } } : current,
+            current.itinerary
+              ? { ...current, itinerary: { ...current.itinerary, remoteId: savedRecord.remoteId } }
+              : current,
           )
         }
         if (message) push(message)
@@ -78,7 +81,7 @@ export default function ItineraryPage() {
 
   if (state.status === 'loading') {
     return (
-      <div className="amber-glow-container min-h-[calc(100dvh-65px)] flex items-center justify-center py-20">
+      <div className="flex min-h-[55vh] items-center justify-center py-20">
         <Spinner label="Memuat itinerary" />
       </div>
     )
@@ -86,27 +89,31 @@ export default function ItineraryPage() {
 
   if (state.status === 'missing') {
     return (
-      <div className="amber-glow-container min-h-[calc(100dvh-65px)] flex items-center justify-center py-16">
-        <div className="shell max-w-xl">
-          <EmptyState
-            title="Itinerary tidak ditemukan"
-            message="Tautan mungkin sudah tidak berlaku, atau data peramban dibersihkan. Anda bisa mulai menyusun rencana baru."
-            action={<Button to="/onboarding" state={{ freshPlan: true }} variant="amber">Susun rencana baru</Button>}
-          />
-        </div>
+      <div className="mx-auto max-w-xl py-12">
+        <EmptyState
+          title="Itinerary tidak ditemukan"
+          message="Tautan mungkin sudah tidak berlaku, atau data peramban dibersihkan. Anda bisa mulai menyusun rencana baru."
+          action={
+            <Button to="/onboarding" state={{ freshPlan: true }} variant="dark">
+              Susun rencana baru
+            </Button>
+          }
+        />
       </div>
     )
   }
 
   if (state.status === 'error') {
     return (
-      <div className="amber-glow-container min-h-[calc(100dvh-65px)] flex items-center justify-center py-16">
-        <div className="shell max-w-xl">
-          <ErrorState
-            message={state.error}
-            action={<Button onClick={() => navigate(0)} variant="outline">Coba muat ulang</Button>}
-          />
-        </div>
+      <div className="mx-auto max-w-xl py-12">
+        <ErrorState
+          message={state.error}
+          action={
+            <Button onClick={() => navigate(0)} variant="outline">
+              Coba muat ulang
+            </Button>
+          }
+        />
       </div>
     )
   }
@@ -124,106 +131,86 @@ export default function ItineraryPage() {
       ? stopsWithDestination
       : stopsWithDestination.filter((stop) => stop.id === effectiveFilter)
 
-  return (
-    <div className="amber-glow-container min-h-[calc(100dvh-65px)] py-3 lg:py-4">
-      {/* Ambient Radial Glow Layers */}
-      <div className="amber-radial-1 opacity-60" aria-hidden="true" />
-      <div className="amber-radial-2 opacity-50" aria-hidden="true" />
+  const transportLabel =
+    transportModes.find((m) => m.id === itinerary.prefs?.transport)?.label ||
+    itinerary.prefs?.transport ||
+    'Pesawat'
 
-      <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-7">
-        <header className="rounded-panel border border-line bg-paper/90 px-4 py-3 shadow-soft backdrop-blur">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-2 text-xs">
-            <div className="flex flex-wrap items-center gap-3">
-              <Link
-                to="/perjalanan"
-                className="link-subtle inline-flex min-h-[32px] items-center gap-1.5 font-semibold text-body hover:text-ocean"
-              >
-                <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-                Semua perjalanan
-              </Link>
-              <span className="rounded-pill border border-ocean/35 bg-ice px-2.5 py-0.5 text-[0.66rem] font-bold uppercase tracking-wider text-ocean">
-                Dashboard Perjalanan
-              </span>
-              <span
-                className={`rounded-pill border px-2.5 py-0.5 text-[0.66rem] font-semibold ${
-                  itinerary.status !== 'draft'
-                    ? 'border-success/40 bg-success-soft text-success'
-                    : 'border-line bg-subtle text-muted'
-                }`}
-              >
-                {itinerary.status !== 'draft' ? 'Tersimpan' : 'Draf'}
-              </span>
-            </div>
+  return (
+    <section
+      className="page-view active"
+      data-route="/itinerary/:id"
+      data-access="protected"
+      data-page-name="ItineraryDetailPage"
+    >
+      {/* SECTION HEADER */}
+      <div className="section-header">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/perjalanan" className="btn btn-outline btn-sm no-print">
+              <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>Semua perjalanan</span>
+            </Link>
+            <span className="badge">Protected · Itinerary #{String(itinerary.id).slice(0, 8)}</span>
+            <span className={`badge ${itinerary.status !== 'draft' ? '' : 'badge-coffee'}`}>
+              {itinerary.status !== 'draft' ? 'Tersimpan' : 'Draf'}
+            </span>
             {savedAt ? (
-              <p className="text-[0.74rem] text-muted">
-                Diperbarui {savedAt.toLocaleTimeString('id-ID')}
-              </p>
+              <span className="text-xs text-coffee">Diperbarui {savedAt.toLocaleTimeString('id-ID')}</span>
             ) : null}
           </div>
 
-          <div className="mt-2.5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="min-w-0 flex-1">
-              <h1 className="font-display text-[1.35rem] leading-tight tracking-[-0.02em] text-navy sm:text-[1.65rem]">
-                {itinerary.title}
-              </h1>
-              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.8rem] text-body">
-                <span>
-                  {formatDate(itinerary.startDate)} – {formatDate(itinerary.endDate)}
-                </span>
-                <span aria-hidden="true" className="text-muted">·</span>
-                <span>{formatDays(itinerary.totalDays)}</span>
-                <span aria-hidden="true" className="text-muted">·</span>
-                <span>berangkat dari {itinerary.prefs.origin || 'titik awal'}</span>
-              </p>
-              {itinerary.prefs?.promptText ? (
-                <p className="mt-1.5 inline-block max-w-full truncate rounded-control border border-line bg-ice px-2.5 py-0.5 text-[0.72rem] italic text-navy" title={itinerary.prefs.promptText}>
-                  &ldquo;{itinerary.prefs.promptText}&rdquo;
-                </p>
-              ) : null}
-            </div>
+          <h1 className="section-title mt-3">{itinerary.title}</h1>
+          <p className="muted mt-1">
+            {formatDate(itinerary.startDate)} – {formatDate(itinerary.endDate)} · {formatDays(itinerary.totalDays)} ·
+            berangkat dari {itinerary.prefs.origin || 'titik awal'}
+          </p>
+        </div>
 
-            <div className="flex shrink-0 flex-wrap gap-2 lg:justify-end">
-              <Button
-                variant="accent"
-                size="sm"
-                onClick={async () => {
-                  const updated = setItinerary({ ...itinerary, status: 'saved' })
-                  await persist(updated, 'Itinerary disimpan.')
-                }}
-              >
-                Simpan perubahan
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setPlanDraft({
-                    title: itinerary.title || '',
-                    origin: itinerary.prefs?.origin || '',
-                    startDate: itinerary.startDate || new Date().toISOString().slice(0, 10),
-                    travellers: Number(itinerary.prefs?.travellers) || 1,
-                    budget: Number(itinerary.prefs?.budget) || 0,
-                    transport: itinerary.prefs?.transport || 'pesawat',
-                  })
-                  setEditingPlan((prev) => !prev)
-                }}
-              >
-                <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-                Sunting detail rencana
-              </Button>
-              <Button variant="outline" size="sm" to="/rekomendasi">
-                <Compass aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-                Ganti destinasi
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => window.print()}>
-                <Download aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-                Cetak atau simpan PDF
-              </Button>
-            </div>
-          </div>
-        </header>
+        <div className="no-print flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            className="btn btn-ebony btn-sm"
+            onClick={async () => {
+              const updated = setItinerary({ ...itinerary, status: 'saved' })
+              await persist(updated, 'Itinerary disimpan.')
+            }}
+          >
+            <Save aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>Simpan perubahan</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => {
+              setPlanDraft({
+                title: itinerary.title || '',
+                origin: itinerary.prefs?.origin || '',
+                startDate: itinerary.startDate || new Date().toISOString().slice(0, 10),
+                travellers: Number(itinerary.prefs?.travellers) || 1,
+                budget: Number(itinerary.prefs?.budget) || 0,
+                transport: itinerary.prefs?.transport || 'pesawat',
+              })
+              setEditingPlan((prev) => !prev)
+            }}
+          >
+            <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>Sunting detail rencana</span>
+          </button>
+          <Link to="/rekomendasi" className="btn btn-outline btn-sm">
+            <Compass aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>Ganti destinasi</span>
+          </Link>
+          <button type="button" className="btn btn-dark btn-sm" onClick={() => window.print()}>
+            <FileDown aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>Ekspor PDF</span>
+          </button>
+        </div>
+      </div>
 
-        {editingPlan && planDraft ? (
+      {/* INLINE PLAN EDIT FORM */}
+      {editingPlan && planDraft ? (
+        <DepthCard className="mb-6">
           <form
             onSubmit={(event) => {
               event.preventDefault()
@@ -256,21 +243,22 @@ export default function ItineraryPage() {
               setEditingPlan(false)
               persist(updated, 'Detail rencana perjalanan diperbarui.')
             }}
-            className="mt-6 rounded-panel border border-ocean/45 bg-paper p-5 shadow-soft sm:p-6"
+            className="space-y-4"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-sans text-[0.95rem] font-bold text-navy">Ubah parameter perjalanan</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-cafe-noir">Ubah parameter perjalanan</h2>
               <button
                 type="button"
                 onClick={() => setEditingPlan(false)}
-                className="text-xs text-muted hover:text-navy"
+                className="text-xs font-semibold text-coffee hover:text-cafe-noir"
               >
                 Tutup
               </button>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="sm:col-span-2 lg:col-span-2">
-                <label htmlFor={`${editFormId}-title`} className="mb-1 block text-xs text-muted">
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label htmlFor={`${editFormId}-title`} className="mb-1 block text-xs font-medium text-coffee">
                   Judul rencana
                 </label>
                 <input
@@ -279,11 +267,11 @@ export default function ItineraryPage() {
                   required
                   value={planDraft.title}
                   onChange={(e) => setPlanDraft((d) => ({ ...d, title: e.target.value }))}
-                  className="field min-h-[40px] py-1.5 text-sm"
+                  className="input min-h-[40px] py-1.5 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor={`${editFormId}-origin`} className="mb-1 block text-xs text-muted">
+                <label htmlFor={`${editFormId}-origin`} className="mb-1 block text-xs font-medium text-coffee">
                   Kota keberangkatan
                 </label>
                 <input
@@ -292,11 +280,11 @@ export default function ItineraryPage() {
                   value={planDraft.origin}
                   onChange={(e) => setPlanDraft((d) => ({ ...d, origin: e.target.value }))}
                   placeholder="Contoh: Surabaya"
-                  className="field min-h-[40px] py-1.5 text-sm"
+                  className="input min-h-[40px] py-1.5 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor={`${editFormId}-start`} className="mb-1 block text-xs text-muted">
+                <label htmlFor={`${editFormId}-start`} className="mb-1 block text-xs font-medium text-coffee">
                   Tanggal berangkat
                 </label>
                 <input
@@ -304,11 +292,11 @@ export default function ItineraryPage() {
                   type="date"
                   value={planDraft.startDate}
                   onChange={(e) => setPlanDraft((d) => ({ ...d, startDate: e.target.value }))}
-                  className="field min-h-[40px] py-1.5 text-sm"
+                  className="input min-h-[40px] py-1.5 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor={`${editFormId}-travellers`} className="mb-1 block text-xs text-muted">
+                <label htmlFor={`${editFormId}-travellers`} className="mb-1 block text-xs font-medium text-coffee">
                   Jumlah peserta
                 </label>
                 <input
@@ -318,11 +306,11 @@ export default function ItineraryPage() {
                   max="50"
                   value={planDraft.travellers}
                   onChange={(e) => setPlanDraft((d) => ({ ...d, travellers: e.target.value }))}
-                  className="field min-h-[40px] py-1.5 text-sm"
+                  className="input min-h-[40px] py-1.5 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor={`${editFormId}-budget`} className="mb-1 block text-xs text-muted">
+                <label htmlFor={`${editFormId}-budget`} className="mb-1 block text-xs font-medium text-coffee">
                   Target anggaran total (Rp)
                 </label>
                 <input
@@ -332,18 +320,18 @@ export default function ItineraryPage() {
                   value={planDraft.budget || ''}
                   onChange={(e) => setPlanDraft((d) => ({ ...d, budget: e.target.value.replace(/\D/g, '') }))}
                   placeholder="Contoh: 3000000"
-                  className="field min-h-[40px] py-1.5 text-sm"
+                  className="input min-h-[40px] py-1.5 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor={`${editFormId}-transport`} className="mb-1 block text-xs text-muted">
+                <label htmlFor={`${editFormId}-transport`} className="mb-1 block text-xs font-medium text-coffee">
                   Transportasi utama
                 </label>
                 <select
                   id={`${editFormId}-transport`}
                   value={planDraft.transport}
                   onChange={(e) => setPlanDraft((d) => ({ ...d, transport: e.target.value }))}
-                  className="field min-h-[40px] py-1.5 text-sm"
+                  className="select min-h-[40px] py-1.5 text-sm"
                 >
                   {transportModes.map((mode) => (
                     <option key={mode.id} value={mode.id}>
@@ -353,171 +341,147 @@ export default function ItineraryPage() {
                 </select>
               </div>
             </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="submit" variant="outline">
+
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" className="btn btn-ebony btn-sm">
                 Terapkan detail rencana
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => setEditingPlan(false)}>
+              </button>
+              <button type="button" onClick={() => setEditingPlan(false)} className="btn btn-outline btn-sm">
                 Batal
-              </Button>
+              </button>
             </div>
           </form>
-        ) : null}
+        </DepthCard>
+      ) : null}
 
-        <section
-          aria-label="Ringkasan anggaran dan perjalanan"
-          className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
-        >
-          <SummaryCell
-            icon={Wallet}
-            label="Total perkiraan"
-            value={formatRupiah(itinerary.costs.total)}
-            note={`${formatRupiah(itinerary.costs.perPerson)} / orang`}
-          />
-          <SummaryCell
-            icon={Navigation}
-            label="Transportasi"
-            value={formatRupiah(itinerary.costs.transport)}
-            note={`Moda: ${transportModes.find((m) => m.id === itinerary.prefs?.transport)?.label || itinerary.prefs?.transport || 'Pesawat'}`}
-          />
-          <SummaryCell
-            icon={Compass}
-            label="Inap & kegiatan"
-            value={formatRupiah(itinerary.costs.stayAndActivities)}
-            note={`${itinerary.stops.length} area persinggahan`}
-          />
-          <SummaryCell
-            icon={Users}
-            label="Peserta & target"
-            value={`${itinerary.prefs.travellers} orang`}
-            note={
-              Number(itinerary.prefs?.budget) > 0
-                ? `Target ${formatRupiah(itinerary.prefs.budget)}`
-                : 'Anggaran fleksibel'
-            }
-          />
-          <SummaryCell
-            icon={CalendarDays}
-            label="Durasi rute"
-            value={`${itinerary.totalDays} hari`}
-            note={`Dari ${itinerary.prefs.origin || 'titik awal'}`}
-          />
-        </section>
+      {/* 4 KPI SUMMARY CARDS */}
+      <div className="grid-4 mb-6">
+        <DepthCard>
+          <small className="muted">Estimasi Biaya</small>
+          <h2 className="mt-1 text-xl font-bold text-cafe-noir">{formatRupiah(itinerary.costs.total)}</h2>
+          <small className="text-xs text-coffee">{formatRupiah(itinerary.costs.perPerson)} / orang</small>
+        </DepthCard>
+        <DepthCard>
+          <small className="muted">Transportasi</small>
+          <h2 className="mt-1 text-xl font-bold text-cafe-noir">{transportLabel}</h2>
+          <small className="text-xs text-coffee">{formatRupiah(itinerary.costs.transport)}</small>
+        </DepthCard>
+        <DepthCard>
+          <small className="muted">Penginapan &amp; Kegiatan</small>
+          <h2 className="mt-1 truncate text-xl font-bold text-cafe-noir">
+            {stopsWithDestination[0]?.lodging || 'Penginapan Lokal'}
+          </h2>
+          <small className="text-xs text-coffee">{formatRupiah(itinerary.costs.stayAndActivities)}</small>
+        </DepthCard>
+        <DepthCard>
+          <small className="muted">Durasi &amp; Peserta</small>
+          <h2 className="mt-1 text-xl font-bold text-cafe-noir">
+            {itinerary.totalDays}H{Math.max(0, itinerary.totalDays - 1)}M · {itinerary.prefs.travellers} Orang
+          </h2>
+          <small className="text-xs text-coffee">Dari {itinerary.prefs.origin || 'titik awal'}</small>
+        </DepthCard>
+      </div>
 
-        <div className="mt-3 grid gap-3 lg:grid-cols-[1.06fr_1fr] xl:h-[calc(100dvh-205px)] xl:min-h-[600px] xl:max-h-[760px] xl:grid-cols-[1.06fr_1.12fr_0.92fr] xl:items-stretch">
-          {/* PANEL 1: Linimasa Hari */}
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-panel border border-line bg-paper/90 shadow-soft">
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle/75 px-3.5 py-2.5">
-              <h2 className="font-sans text-[0.94rem] font-bold text-navy">Linimasa hari</h2>
-              {stopsWithDestination.length > 1 ? (
-                <div className="flex flex-wrap gap-1" role="group" aria-label="Filter destinasi linimasa">
+      {/* MAIN WORKSPACE: LEFT TIMELINE + RIGHT MAP & AI EDITOR */}
+      <div className="grid gap-[22px] lg:grid-cols-[1.4fr_1fr] items-start">
+        <DepthCard>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold text-cafe-noir">Linimasa hari</h2>
+
+            {stopsWithDestination.length > 1 ? (
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter destinasi linimasa">
+                <button
+                  type="button"
+                  onClick={() => setActiveStopFilter('all')}
+                  className={`chip ${effectiveFilter === 'all' ? 'active' : ''}`}
+                >
+                  Semua ({stopsWithDestination.length})
+                </button>
+                {stopsWithDestination.map((stop, idx) => (
                   <button
+                    key={stop.id}
                     type="button"
-                    onClick={() => setActiveStopFilter('all')}
-                    className={`rounded-pill border px-2.5 py-0.5 text-[0.7rem] font-semibold transition-colors ${
-                      effectiveFilter === 'all'
-                        ? 'border-ocean bg-ice text-ocean'
-                        : 'border-line bg-paper text-muted hover:border-ocean hover:text-navy'
-                    }`}
+                    onClick={() => {
+                      setActiveStopFilter(stop.id)
+                      setSelectedStopId(stop.id)
+                    }}
+                    className={`chip ${effectiveFilter === stop.id ? 'active' : ''}`}
                   >
-                    Semua ({stopsWithDestination.length})
+                    {idx + 1}. {stop.name}
                   </button>
-                  {stopsWithDestination.map((stop, idx) => (
-                    <button
-                      key={stop.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveStopFilter(stop.id)
-                        setSelectedStopId(stop.id)
-                      }}
-                      className={`rounded-pill border px-2.5 py-0.5 text-[0.7rem] font-semibold transition-colors ${
-                        effectiveFilter === stop.id
-                          ? 'border-ocean bg-ice text-ocean'
-                          : 'border-line bg-paper text-muted hover:border-ocean hover:text-navy'
-                      }`}
-                    >
-                      {idx + 1}. {stop.name}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3 lg:max-h-[600px] xl:max-h-none">
-              <ol>
-                {visibleStops.map((stop) => {
-                  const stopIndex = stopsWithDestination.findIndex((item) => item.id === stop.id)
-                  return (
-                    <TimelineStop
-                      key={stop.id}
-                      stop={stop}
-                      index={stopIndex}
-                      total={itinerary.stops.length}
-                      isLast={stopIndex === stopsWithDestination.length - 1}
-                      editable
-                      isSelected={selectedStopId === stop.id}
-                      onSelectOnMap={(stopId) => {
-                        setSelectedStopId(stopId)
-                        document.getElementById('judul-peta')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-                      }}
-                      onUpdateStop={(stopId, patch, toastMessage) => {
-                        const next = structuredClone(itinerary)
-                        next.stops = next.stops.map((s) => (s.id === stopId ? { ...s, ...patch } : s))
-                        const updated = setItinerary(next)
-                        persist(updated, toastMessage || 'Rencana harian diperbarui.')
-                      }}
-                      onRemove={(stopId) => {
-                        const next = setItinerary(removeStop(itinerary, stopId))
-                        persist(next, 'Destinasi dihapus dari rute.')
-                      }}
-                      onToggle={(stopId) => {
-                        const target = itinerary.stops.findIndex((item) => item.id === stopId)
-                        const nextIndex = (target + 1) % itinerary.stops.length
-                        const next = structuredClone(itinerary)
-                        const [moved] = next.stops.splice(target, 1)
-                        next.stops.splice(nextIndex, 0, moved)
-                        let cursor = 0
-                        next.stops = next.stops.map((s, idx) => {
-                          const len = Math.max(1, (s.endDay || 1) - (s.startDay || 1) + 1)
-                          const startDay = cursor + 1
-                          cursor += len
-                          const prev = idx > 0 ? next.stops[idx - 1] : null
-                          const travelIn = prev
-                            ? estimateLeg(prev.destinationId, s.destinationId)
-                            : { hours: 2.5, mode: `Dari ${next.prefs?.origin || 'titik awal'}, ${next.prefs?.transport || 'pesawat'}` }
-                          return {
-                            ...s,
-                            startDay,
-                            endDay: cursor,
-                            date: next.startDate ? addDays(next.startDate, startDay - 1) : s.date,
-                            travelIn,
-                          }
-                        })
-                        const updated = setItinerary(next)
-                        persist(updated, 'Urutan destinasi diperbarui.')
-                      }}
-                    />
-                  )
-                })}
-              </ol>
-            </div>
-
-            <details className="shrink-0 border-t border-line bg-subtle/40 px-3.5 py-2 text-[0.74rem]">
-              <summary className="cursor-pointer select-none font-semibold text-ocean hover:underline">
-                Catatan perencanaan &amp; target anggaran ({Number(itinerary.prefs?.budget) > 0 ? formatRupiah(itinerary.prefs.budget) : 'fleksibel'})
-              </summary>
-              <div className="mt-2">
-                <Notice>
-                  {Number(itinerary.prefs?.budget) > 0
-                    ? `Alokasi rencana diselaraskan dengan target anggaran ${formatRupiah(itinerary.prefs.budget)}. ${NOTICE.budget}`
-                    : `${NOTICE.budget} Rincian ini belum termasuk tiket antarpulau yang dipesan terpisah.`}
-                </Notice>
+                ))}
               </div>
-            </details>
+            ) : null}
           </div>
 
-          {/* PANEL 2: Peta Rute & Petunjuk Jalan */}
-          <div className="min-h-0 xl:overflow-y-auto xl:pr-0.5">
+          <ol>
+            {visibleStops.map((stop) => {
+              const stopIndex = stopsWithDestination.findIndex((item) => item.id === stop.id)
+              return (
+                <TimelineStop
+                  key={stop.id}
+                  stop={stop}
+                  index={stopIndex}
+                  total={itinerary.stops.length}
+                  isLast={stopIndex === stopsWithDestination.length - 1}
+                  editable
+                  isSelected={selectedStopId === stop.id}
+                  onSelectOnMap={(stopId) => {
+                    setSelectedStopId(stopId)
+                    document.getElementById('judul-peta')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+                  }}
+                  onUpdateStop={(stopId, patch, toastMessage) => {
+                    const next = structuredClone(itinerary)
+                    next.stops = next.stops.map((s) => (s.id === stopId ? { ...s, ...patch } : s))
+                    const updated = setItinerary(next)
+                    persist(updated, toastMessage || 'Rencana harian diperbarui.')
+                  }}
+                  onRemove={(stopId) => {
+                    const next = setItinerary(removeStop(itinerary, stopId))
+                    persist(next, 'Destinasi dihapus dari rute.')
+                  }}
+                  onToggle={(stopId) => {
+                    const target = itinerary.stops.findIndex((item) => item.id === stopId)
+                    const nextIndex = (target + 1) % itinerary.stops.length
+                    const next = structuredClone(itinerary)
+                    const [moved] = next.stops.splice(target, 1)
+                    next.stops.splice(nextIndex, 0, moved)
+                    let cursor = 0
+                    next.stops = next.stops.map((s, idx) => {
+                      const len = Math.max(1, (s.endDay || 1) - (s.startDay || 1) + 1)
+                      const startDay = cursor + 1
+                      cursor += len
+                      const prev = idx > 0 ? next.stops[idx - 1] : null
+                      const travelIn = prev
+                        ? estimateLeg(prev.destinationId, s.destinationId)
+                        : { hours: 2.5, mode: `Dari ${next.prefs?.origin || 'titik awal'}, ${next.prefs?.transport || 'pesawat'}` }
+                      return {
+                        ...s,
+                        startDay,
+                        endDay: cursor,
+                        date: next.startDate ? addDays(next.startDate, startDay - 1) : s.date,
+                        travelIn,
+                      }
+                    })
+                    const updated = setItinerary(next)
+                    persist(updated, 'Urutan destinasi diperbarui.')
+                  }}
+                />
+              )
+            })}
+          </ol>
+
+          <div className="mt-4">
+            <Notice>
+              {Number(itinerary.prefs?.budget) > 0
+                ? `Alokasi rencana diselaraskan dengan target anggaran ${formatRupiah(itinerary.prefs.budget)}. ${NOTICE.budget}`
+                : `${NOTICE.budget} Rincian ini belum termasuk tiket antarpulau yang dipesan terpisah.`}
+            </Notice>
+          </div>
+        </DepthCard>
+
+        <div className="flex flex-col gap-[18px]">
+          <DepthCard>
             <ItineraryMap
               stops={stopsWithDestination}
               origin={itinerary.prefs?.origin || ''}
@@ -525,66 +489,53 @@ export default function ItineraryPage() {
               selectedStopId={selectedStopId}
               onSelectStop={setSelectedStopId}
             />
-          </div>
+          </DepthCard>
 
-          {/* PANEL 3: Asisten AI & Kontrol Rute */}
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-panel border border-line bg-paper/90 shadow-soft lg:col-span-2 xl:col-span-1">
-            <div className="flex shrink-0 items-center justify-between border-b border-line bg-subtle/75 px-3.5 py-2.5">
-              <span className="font-sans text-[0.94rem] font-bold text-navy">Asisten AI &amp; Kontrol Rute</span>
-              <span className="rounded-pill border border-ocean/30 bg-ice px-2 py-0.5 text-[0.66rem] font-semibold text-ocean">
-                Editor Langsung
-              </span>
-            </div>
+          <DepthCard variant="cream">
+            {assistant.error && !itinerary ? null : (
+              <AssistantPanel
+                itinerary={itinerary}
+                assistant={assistant}
+                onChange={(next) => {
+                  const updated = setItinerary(next)
+                  persist(updated, 'Itinerary diperbarui.')
+                }}
+                onNotice={(message) => push(message)}
+              />
+            )}
 
-            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
-              {assistant.error && !itinerary ? null : (
-                <AssistantPanel
-                  itinerary={itinerary}
-                  assistant={assistant}
-                  onChange={(next) => {
-                    const updated = setItinerary(next)
-                    persist(updated, 'Itinerary diperbarui.')
-                  }}
-                  onNotice={(message) => push(message)}
-                />
+            <details className="mt-4 border-t border-grullo/35 pt-3">
+              <summary className="cursor-pointer select-none text-xs font-bold text-cafe-noir">
+                Riwayat perubahan ({itinerary.revisions?.length || 0})
+              </summary>
+              {itinerary.revisions?.length ? (
+                <ol className="mt-2 max-h-[140px] space-y-1.5 overflow-y-auto pr-1 text-xs">
+                  {[...itinerary.revisions].reverse().map((revision) => (
+                    <li key={revision.id} className="rounded-[12px] border border-grullo/35 bg-white p-2.5">
+                      <p className="font-semibold text-cafe-noir">{revision.instruction}</p>
+                      <p className="text-coffee">
+                        {new Date(revision.at).toLocaleString('id-ID', {
+                          day: 'numeric',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                        {' · '}
+                        {revision.changes.length} penyesuaian
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="mt-1.5 text-xs text-coffee">
+                  Belum ada perubahan. Setiap permintaan yang Anda terapkan akan tercatat di sini.
+                </p>
               )}
-
-              <details className="rounded-panel border border-line bg-paper px-3 py-2 shadow-hair">
-                <summary className="cursor-pointer select-none font-sans text-[0.82rem] font-bold text-navy">
-                  Riwayat perubahan ({itinerary.revisions?.length || 0})
-                </summary>
-                {itinerary.revisions?.length ? (
-                  <ol className="mt-2 max-h-[140px] space-y-1.5 overflow-y-auto pr-1 text-[0.76rem]">
-                    {[...itinerary.revisions].reverse().map((revision) => (
-                      <li
-                        key={revision.id}
-                        className="rounded-input bg-subtle p-2"
-                      >
-                        <p className="font-semibold text-navy">{revision.instruction}</p>
-                        <p className="text-muted">
-                          {new Date(revision.at).toLocaleString('id-ID', {
-                            day: 'numeric',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                          {' · '}
-                          {revision.changes.length} penyesuaian
-                        </p>
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="mt-1.5 text-[0.76rem] leading-relaxed text-muted">
-                    Belum ada perubahan. Setiap permintaan yang Anda terapkan akan tercatat di sini.
-                  </p>
-                )}
-              </details>
-            </div>
-          </div>
+            </details>
+          </DepthCard>
         </div>
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -623,21 +574,4 @@ function withDestinations(trip) {
       }
     }),
   }
-}
-
-function SummaryCell({ icon: Icon, label, value, note }) {
-  return (
-    <div className="rounded-card border border-line bg-paper/90 px-3 py-2.5 shadow-hair">
-      <p className="flex items-center gap-1.5 text-[0.68rem] font-bold uppercase tracking-[0.08em] text-muted">
-        <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ocean" strokeWidth={2} />
-        <span className="truncate">{label}</span>
-      </p>
-      <p className="mt-1 truncate font-display text-[1.06rem] leading-tight text-navy sm:text-[1.16rem]" title={value}>
-        {value}
-      </p>
-      <p className="mt-0.5 truncate text-[0.72rem] text-body" title={note}>
-        {note}
-      </p>
-    </div>
-  )
 }

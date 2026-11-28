@@ -1,29 +1,23 @@
 import { Link } from 'react-router-dom'
 
-const base =
-  'pressable inline-flex select-none items-center justify-center gap-2 font-semibold disabled:cursor-not-allowed disabled:opacity-60'
-
 const sizes = {
-  md: 'min-h-[46px] px-5 text-[0.9rem]',
-  sm: 'min-h-[44px] px-4 text-[0.83rem]',
-  lg: 'min-h-[52px] px-6 text-[0.95rem]',
+  sm: 'btn-sm',
+  md: '',
+  lg: 'px-6 py-3.5 text-[14.5px]',
 }
 
 const variants = {
-  primary: 'bg-ocean/15 text-ocean hover:bg-ocean/25',
-  accent: 'bg-action text-canvas hover:bg-action-hover',
-  amber: 'bg-action text-canvas shadow-soft hover:bg-action-hover',
-  outline: 'border border-ocean/45 text-ocean hover:border-ocean hover:bg-ice',
-  ghost: 'text-body hover:bg-ice hover:text-navy',
-  light: 'bg-navy text-canvas shadow-soft hover:bg-body',
-  lightOutline: 'border border-line text-ocean hover:border-ocean hover:bg-ice',
+  primary: 'btn-ebony',
+  ebony: 'btn-ebony',
+  accent: 'btn-dark',
+  amber: 'btn-dark',
+  dark: 'btn-dark',
+  outline: 'btn-outline',
+  light: 'btn-ebony',
+  lightOutline: 'btn-outline',
+  ghost: 'bg-transparent text-coffee shadow-none hover:bg-ebony/10 hover:text-cafe-noir',
 }
 
-/**
- * Satu tombol untuk semua bentuk aksi: tautan internal, tautan eksternal,
- * atau tombol. Accent dan amber adalah aksi utama layar (amber pekat dengan
- * teks charcoal); primary untuk aksi pendukung.
- */
 export default function Button({
   to,
   href,
@@ -33,7 +27,7 @@ export default function Button({
   children,
   ...rest
 }) {
-  const classes = `rounded-btn ${base} ${sizes[size] ?? sizes.md} ${variants[variant] ?? variants.primary} ${className}`
+  const classes = `btn pressable ${variants[variant] ?? variants.primary} ${sizes[size] ?? ''} ${className}`.trim()
 
   if (to) {
     return (

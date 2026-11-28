@@ -157,18 +157,19 @@ test('MOCKED planning: recommendation retry, selection, generation, save and rel
   await page.goto('/rekomendasi')
   await page.getByRole('button', { name: 'Coba rekomendasi lagi' }).click()
   await expect(page.getByText('Budaya dan suasana alam sesuai minat Anda.')).toBeVisible()
-  await page.getByRole('button', { name: 'Pilih rekomendasi teratas' }).focus()
+  await page.getByRole('button', { name: 'Pilih 3 Teratas' }).focus()
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: testInfo.outputPath('recommendations-review.png'), fullPage: true })
   const styles = await page.getByText('Budaya dan suasana alam sesuai minat Anda.').evaluate((element) => {
     const style = getComputedStyle(element)
-    return { color: style.color, font: style.fontFamily, size: style.fontSize, background: getComputedStyle(element.closest('li').parentElement.closest('li')).backgroundColor }
+    const card = element.closest('article')
+    return { color: style.color, font: style.fontFamily, size: style.fontSize, background: getComputedStyle(card).backgroundColor }
   })
   await testInfo.attach('computed-styles', { body: JSON.stringify(styles), contentType: 'application/json' })
   console.log(`${testInfo.project.name} recommendation styles: ${JSON.stringify(styles)}`)
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Dipilih', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Susun itinerary', exact: true }).click()
+  await page.getByRole('button', { name: /Susun Itinerary/ }).click()
   await expect(page).toHaveURL(/\/itinerary\/[0-9a-f-]{36}$/)
   await expect(page.getByText('Kegiatan nyata dari respons AI hari 1').first()).toBeVisible()
   expect(record.planning_metadata.source).toBe('ai')
@@ -217,7 +218,7 @@ test('MOCKED planning: empty recommendations never generate fake results', async
   await page.route('**/functions/v1/ai', (route) => route.fulfill({ json: { ok: true, data: { recommendations: [] } } }))
   await page.goto('/rekomendasi')
   await expect(page.getByRole('heading', { name: 'Belum ada destinasi yang sesuai' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Susun itinerary' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /Susun Itinerary/ })).toBeDisabled()
 })
 
 test('MOCKED planning: direct timeline completion with chronological schedule, map overlay, and directions', async ({ page }) => {

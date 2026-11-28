@@ -45,7 +45,7 @@ async function setup(page, responder) {
   await page.route('**/functions/v1/ai', responder)
   await page.goto('/itinerary/itinerary-ui-test')
   await expect(page.getByRole('heading', { name: 'Rencana Ubud' })).toBeVisible({ timeout: 15000 })
-  const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Ubah dengan bahasa sehari-hari' }) })
+  const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Edit Itinerary via Asisten AI' }) })
   return { panel, errors, commits: () => commits }
 }
 

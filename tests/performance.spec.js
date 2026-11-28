@@ -9,46 +9,37 @@ test('secondary pages load on demand and still support direct navigation', async
   await expect(page.locator('h1')).toBeVisible()
   expect(scripts.some((url) => /AboutPage|ItineraryPage|AdaptiveOnboardingPage/.test(url))).toBe(false)
   await page.getByRole('link', { name: 'Kenali tim pembuat' }).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Di balik setiap rencana perjalanan.')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Menghubungkan Teknologi AI dengan Keindahan Indonesia')
   expect(scripts.some((url) => url.includes('AboutPage'))).toBe(true)
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Di balik setiap rencana perjalanan.')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Menghubungkan Teknologi AI dengan Keindahan Indonesia')
 })
 
-test('carousel images offer responsive sources and only used font families are requested', async ({ page }) => {
+test('landing images offer responsive sources and only used Outfit font family is requested', async ({ page }) => {
   await page.goto('/')
-  const image = page.locator('.postcard-photo').first()
-  await expect(image).toHaveAttribute('srcset', /w=320.*320w.*w=480.*480w.*w=640.*640w.*w=900.*900w/)
-  await expect(image).toHaveAttribute('sizes', /286px/)
-  await expect(image).toHaveAttribute('width', '286')
-  await expect(image).toHaveAttribute('height', '350')
-  await expect(page.locator('.destination-group').first().locator('img[loading="eager"]')).toHaveCount(2)
-  await expect(page.locator('.destination-group').nth(1).locator('img[loading="eager"]')).toHaveCount(0)
+  const featuredImage = page.locator('.featured-city-card img').first()
+  await expect(featuredImage).toHaveAttribute('srcset', /w=320.*320w.*w=480.*480w.*w=640.*640w.*w=900.*900w/)
+  const popularImages = page.locator('.dest-photo img')
+  await expect(popularImages).toHaveCount(4)
+  await expect(popularImages.first()).toHaveAttribute('loading', 'lazy')
   const fontUrl = await page.locator('link[href*="fonts.googleapis.com/css2"]').getAttribute('href')
-  expect(fontUrl).toContain('DM+Sans')
-  expect(fontUrl).toContain('DM+Serif+Display')
-  expect(fontUrl).not.toMatch(/Fraunces|Karla/)
+  expect(fontUrl).toContain('Outfit')
+  expect(fontUrl).not.toMatch(/DM\+Sans|DM\+Serif\+Display|Fraunces|Karla/)
 })
 
-test('carousel stops scheduling frames outside the viewport and resumes when visible', async ({ page }) => {
-  await page.addInitScript(() => {
-    const requestFrame = window.requestAnimationFrame.bind(window)
-    window.carouselFrames = 0
-    window.requestAnimationFrame = (callback) => requestFrame((time) => {
-      if (callback.name === 'advance') window.carouselFrames += 1
-      callback(time)
-    })
+test('3D Monas loads lazily on landing and respects reduced motion', async ({ page }) => {
+  const scripts = []
+  page.on('request', (request) => {
+    if (request.resourceType() === 'script') scripts.push(request.url())
   })
+  await page.goto('/tentang-kami')
+  await expect(page.locator('h1')).toBeVisible()
+  expect(scripts.some((url) => url.includes('Monas3D'))).toBe(false)
+
   await page.goto('/')
-  const viewport = page.locator('.destination-viewport')
-  await viewport.scrollIntoViewIfNeeded()
-  await expect.poll(() => page.evaluate(() => window.carouselFrames)).toBeGreaterThan(3)
-  await viewport.evaluate((element) => { element.style.display = 'none' })
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  const paused = await page.evaluate(() => window.carouselFrames)
-  await page.waitForTimeout(150)
-  expect(await page.evaluate(() => window.carouselFrames)).toBe(paused)
-  await viewport.evaluate((element) => { element.style.display = '' })
-  await viewport.scrollIntoViewIfNeeded()
-  await expect.poll(() => page.evaluate(() => window.carouselFrames)).toBeGreaterThan(paused + 3)
+  await expect(page.locator('[data-ai-asset="monas-pure-code-3d"]')).toBeVisible()
+  expect(scripts.some((url) => url.includes('Monas3D'))).toBe(true)
+  await expect(page.locator('#monasStage')).toBeVisible()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'paused')
 })

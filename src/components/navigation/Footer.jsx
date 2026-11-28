@@ -1,70 +1,45 @@
 import { Link } from 'react-router-dom'
 import { NOTICE } from '../../lib/config'
 
-const columns = [
-  {
-    title: 'Produk',
-    links: [
-      { to: '/jelajah', label: 'Jelajah Indonesia' },
-      { to: '/rencana', label: 'Bangun rencana' },
-      { to: '/perjalanan', label: 'Perjalanan saya' },
-    ],
-  },
-  {
-    title: 'Cara kerja',
-    links: [
-      { to: '/rencana', label: 'Susun rencana bertahap' },
-      { to: '/rencana', label: 'Tanpa menentukan destinasi' },
-      { to: '/jelajah', label: 'Menyaring sesuai anggaran' },
-    ],
-  },
-]
-
 export default function Footer() {
   return (
-    <footer className="relative border-t border-line bg-subtle text-body">
-      <div className="shell grid gap-10 py-12 lg:grid-cols-12">
-        <div className="lg:col-span-6">
-          <p className="flex items-baseline gap-2">
-            <span className="font-display text-[1.35rem] tracking-tight text-ivory">NusaTrip</span>
-            <span className="rounded-control border border-action/40 bg-action/10 px-1.5 py-0.5 text-[0.6rem] font-bold tracking-[0.08em] text-ocean">
-              AI
-            </span>
+    <footer
+      data-scroll-reveal="soft"
+      className="border-t border-grullo/35 bg-[#F2EFD9]/70 px-6 py-7 text-coffee sm:px-9"
+    >
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="flex items-center gap-2">
+            <span className="text-base font-extrabold tracking-[0.12em] text-cafe-noir">NUSATRIP</span>
+            <span className="badge text-[11px]">AI Travel Planner</span>
           </p>
-          <p className="mt-4 max-w-sm text-[0.92rem] leading-relaxed text-body">
-            Perencana perjalanan Indonesia yang menyusun rute dari anggaran, waktu, dan minat Anda,
-            bukan dari daftar paket siap jual.
-          </p>
-          <p className="mt-5 max-w-sm text-[0.78rem] leading-relaxed text-body">
+          <p className="mt-1.5 max-w-md text-xs leading-relaxed text-coffee">
             {NOTICE.ai}
           </p>
-          <Link to="/tentang-kami" className="link-subtle mt-3 inline-flex min-h-11 items-center text-sm text-ocean underline decoration-ocean/40 underline-offset-4 hover:text-navy">Kenali tim pembuat</Link>
         </div>
 
-        {columns.map((column) => (
-          <nav key={column.title} aria-label={column.title} className="lg:col-span-3">
-            <h2 className="font-sans text-[0.8rem] font-bold uppercase tracking-[0.1em] text-navy">
-              {column.title}
-            </h2>
-            <ul className="mt-3 flex flex-col">
-              {column.links.map((link) => (
-                <li key={link.label}>
-                  <Link
-                    to={link.to}
-                    state={link.to === '/rencana' ? { freshPlan: true } : undefined}
-                    className="link-subtle inline-flex min-h-[44px] items-center text-[0.9rem] text-body hover:text-ocean"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        ))}
+        <nav aria-label="Navigasi kaki" className="flex flex-wrap items-center gap-4 text-[13px] font-medium">
+          <Link to="/jelajah" className="inline-flex min-h-[44px] items-center text-cafe-noir hover:text-ebony hover:underline">
+            Jelajah Indonesia
+          </Link>
+          <Link
+            to="/rencana"
+            state={{ freshPlan: true }}
+            className="inline-flex min-h-[44px] items-center text-cafe-noir hover:text-ebony hover:underline"
+          >
+            Rencana AI
+          </Link>
+          <Link to="/perjalanan" className="inline-flex min-h-[44px] items-center text-cafe-noir hover:text-ebony hover:underline">
+            Perjalanan saya
+          </Link>
+          <Link to="/tentang-kami" className="inline-flex min-h-[44px] items-center text-ebony underline decoration-ebony/40 underline-offset-4 hover:text-cafe-noir">
+            Kenali tim pembuat
+          </Link>
+        </nav>
       </div>
 
-      <div className="shell flex flex-col gap-2 border-t border-line py-5 text-[0.78rem] text-body sm:flex-row sm:items-center sm:justify-between">
-        <p>NusaTrip AI, 2026. AI Travel Planner Indonesia.</p>
+      <div className="mt-4 flex flex-col gap-1 border-t border-grullo/30 pt-4 text-[11.5px] text-coffee sm:flex-row sm:items-center sm:justify-between">
+        <p>NusaTrip AI, 2026 · Perencana Perjalanan Kepulauan Nusantara.</p>
         <p>{NOTICE.photo}</p>
       </div>
     </footer>

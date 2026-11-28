@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react'
+import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, ShieldCheck, Sparkles } from 'lucide-react'
+import DepthCard from '../components/ui/DepthCard'
 import { useAuth } from '../features/auth/useAuth'
 import { extractOAuthCallbackParams, formatGoogleAuthError, sanitizeReturnTo } from '../lib/authHelpers'
 
@@ -9,14 +10,14 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
 
-  // Ambil & validasi returnTo dari search params agar selalu same-origin
   const searchParams = new URLSearchParams(location.search)
   const returnTo = sanitizeReturnTo(searchParams.get('returnTo'), '/rencana')
 
-  const [mode, setMode] = useState('signin') // 'signin' | 'signup'
+  const [mode, setMode] = useState('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState(() => {
@@ -31,7 +32,6 @@ export default function LoginPage() {
 
   const isBusy = loading || googleLoading
 
-  // Bersihkan parameter error OAuth di URL bila ada agar tidak terulang saat refresh
   useEffect(() => {
     const oauthParams = extractOAuthCallbackParams(location.search, location.hash)
     if (oauthParams.error || oauthParams.errorCode || oauthParams.errorDescription) {
@@ -40,7 +40,6 @@ export default function LoginPage() {
     }
   }, [location.hash, location.pathname, location.search, returnTo])
 
-  // Jika sudah ada sesi aktif, otomatis arahkan ke returnTo
   useEffect(() => {
     if (user) {
       navigate(returnTo, { replace: true })
@@ -107,68 +106,110 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="amber-glow-container relative flex min-h-[calc(100dvh-65px)] flex-col justify-center px-4 py-12 sm:px-6 lg:px-8">
-      {/* Ambient Radial Glow Layers */}
-      <div className="amber-radial-1 animate-glow-pulse" aria-hidden="true" />
-      <div className="amber-radial-2 animate-glow-pulse" aria-hidden="true" />
-      <div className="amber-radial-3" aria-hidden="true" />
-
-      <div className="relative z-10 mx-auto w-full max-w-md">
-        {/* Tombol Kembali ke Beranda */}
-        <div className="mb-6">
+    <section className="page-view active" data-route="/login" data-access="public" data-page-name="LoginPage">
+      <div className="mx-auto max-w-[960px]">
+        <div className="mb-4">
           <Link
             to="/"
-            className="pressable inline-flex min-h-11 items-center gap-2 text-sm text-body hover:text-ocean transition-colors"
+            className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-coffee hover:text-cafe-noir"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
             <span>Kembali ke beranda</span>
           </Link>
         </div>
 
-        {/* Card Kontainer Login */}
-        <div className="relative overflow-hidden rounded-panel border border-line bg-paper p-6 sm:p-8 shadow-panel">
-          {/* Header Editorial */}
-          <div className="text-center">
-            <h1 className="font-display text-3xl sm:text-4xl font-normal tracking-tight text-navy">
-              Mulai perjalananmu.
-            </h1>
-            <p className="mt-3 font-sans text-sm sm:text-[0.95rem] leading-relaxed text-body">
-              Masuk untuk menyimpan rencana perjalanan dan mendapatkan rekomendasi yang sesuai denganmu.
-            </p>
-          </div>
-
-          {/* Feedback Pesan Error / Sukses */}
-          {errorMsg ? (
-            <div
-              role="alert"
-              className="mt-5 flex items-start gap-3 rounded-btn border border-danger/30 bg-danger-soft p-3.5 text-xs sm:text-sm text-danger"
-            >
-              <AlertCircle className="h-4 w-4 shrink-0 text-danger mt-0.5" />
-              <span>{errorMsg}</span>
+        <div className="grid-2 items-stretch">
+          <DepthCard
+            variant="plain"
+            className="flex flex-col justify-between gap-8 rounded-[28px] p-9 text-old-lace shadow-soft"
+            style={{ background: 'linear-gradient(145deg, #5B6F4B, #465739)' }}
+          >
+            <div>
+              <span className="badge badge-light">
+                <Sparkles aria-hidden="true" className="h-[13px] w-[13px]" />
+                <span>Selamat Datang</span>
+              </span>
+              <h1 className="my-4 text-[34px] font-semibold leading-[1.15] text-old-lace">
+                Mulai Petualangan Nusantara Bersama AI
+              </h1>
+              <p className="text-[14px] font-light leading-relaxed text-old-lace/90">
+                Simpan itinerary, sinkronkan rencana perjalananmu, dan dapatkan rekomendasi personal dari asisten AI.
+              </p>
             </div>
-          ) : null}
 
-          {successMsg ? (
-            <div
-              role="status"
-              className="mt-5 flex items-start gap-3 rounded-btn border border-success/30 bg-success-soft p-3.5 text-xs sm:text-sm text-success"
-            >
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-success mt-0.5" />
-              <span>{successMsg}</span>
+            <div className="social-proof-pill">
+              <ShieldCheck aria-hidden="true" className="h-[22px] w-[22px] shrink-0" />
+              <div className="text-[12px] leading-snug">
+                <strong>Gratis &amp; Terintegrasi</strong>
+                <br />
+                <span>Akses penuh ke Trip Builder &amp; PDF Export</span>
+              </div>
             </div>
-          ) : null}
+          </DepthCard>
 
-          {/* 1. Continue with Google */}
-          <div className="mt-6">
+          <DepthCard className="p-8">
+            <div className="mb-5 flex gap-2 rounded-pill bg-old-lace p-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signin')
+                  setErrorMsg('')
+                }}
+                aria-pressed={mode === 'signin'}
+                className={`btn btn-sm flex-1 ${
+                  mode === 'signin'
+                    ? 'btn-ebony'
+                    : 'bg-transparent text-coffee shadow-none hover:bg-ebony/10'
+                }`}
+              >
+                Masuk
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signup')
+                  setErrorMsg('')
+                }}
+                aria-pressed={mode === 'signup'}
+                className={`btn btn-sm flex-1 ${
+                  mode === 'signup'
+                    ? 'btn-ebony'
+                    : 'bg-transparent text-coffee shadow-none hover:bg-ebony/10'
+                }`}
+              >
+                Daftar Akun
+              </button>
+            </div>
+
+            {errorMsg ? (
+              <div
+                role="alert"
+                className="mb-4 flex items-start gap-2.5 rounded-[14px] border border-[#C26D53] bg-[#FAEDEA] p-3 text-xs font-medium text-danger"
+              >
+                <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+            ) : null}
+
+            {successMsg ? (
+              <div
+                role="status"
+                className="mb-4 flex items-start gap-2.5 rounded-[14px] border border-ebony/45 bg-[#EEF3EA] p-3 text-xs font-medium text-success"
+              >
+                <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{successMsg}</span>
+              </div>
+            ) : null}
+
             <button
               type="button"
               onClick={handleGoogleSignIn}
               disabled={isBusy}
-              className="pressable flex w-full min-h-[48px] items-center justify-center gap-3 rounded-btn border border-line bg-paper px-4 py-3 text-sm font-medium text-navy transition-colors duration-180 hover:border-ocean hover:bg-ice active:scale-[0.98] disabled:opacity-50"
+              className="btn btn-outline mb-4 w-full"
             >
               {googleLoading ? (
                 <span className="inline-flex items-center gap-2">
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-navy/30 border-t-ocean" />
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-cafe-noir/25 border-t-ebony" />
                   <span>Menghubungkan ke Google...</span>
                 </span>
               ) : (
@@ -195,140 +236,118 @@ export default function LoginPage() {
                 </>
               )}
             </button>
-          </div>
 
-          {/* Divider */}
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center" aria-hidden="true">
-              <div className="w-full border-t border-line" />
+            <div className="my-3.5 text-center text-xs font-medium text-coffee">
+              atau gunakan email &amp; password
             </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="bg-paper px-3 font-sans text-muted">atau dengan email</span>
-            </div>
-          </div>
 
-          {/* Tab Mode: Masuk / Daftar */}
-          <div className="flex rounded-control border border-line bg-subtle p-1 mb-5">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signin')
-                setErrorMsg('')
-              }}
-              className={`flex-1 rounded-[8px] py-1.5 text-xs font-semibold transition-colors duration-180 ${
-                mode === 'signin'
-                  ? 'bg-ice text-ocean shadow-hair'
-                  : 'text-body hover:text-ocean'
-              }`}
-            >
-              Masuk
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup')
-                setErrorMsg('')
-              }}
-              className={`flex-1 rounded-[8px] py-1.5 text-xs font-semibold transition-colors duration-180 ${
-                mode === 'signup'
-                  ? 'bg-ice text-ocean shadow-hair'
-                  : 'text-body hover:text-ocean'
-              }`}
-            >
-              Daftar akun
-            </button>
-          </div>
+            <form onSubmit={handleEmailSubmit} className="flex flex-col gap-3.5">
+              {mode === 'signup' ? (
+                <div>
+                  <label htmlFor="fullname" className="mb-1.5 block text-[13px] font-semibold text-cafe-noir">
+                    Nama Lengkap
+                  </label>
+                  <input
+                    id="fullname"
+                    name="fullname"
+                    type="text"
+                    autoComplete="name"
+                    enterKeyHint="next"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Nama lengkapmu"
+                    className="input"
+                  />
+                </div>
+              ) : null}
 
-          {/* 2. Continue with Email Form */}
-          <form onSubmit={handleEmailSubmit} className="space-y-4">
-            {mode === 'signup' ? (
               <div>
-                <label htmlFor="fullname" className="block text-xs font-medium text-body mb-1.5">
-                  Nama lengkap
+                <label htmlFor="email" className="mb-1.5 block text-[13px] font-semibold text-cafe-noir">
+                  Alamat email
                 </label>
                 <input
-                  id="fullname"
-                  name="fullname"
-                  type="text"
-                  autoComplete="name"
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  spellCheck={false}
                   enterKeyHint="next"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Nama Anda"
-                  className="field"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nama@email.com"
+                  className="input"
                 />
               </div>
-            ) : null}
 
-            <div>
-              <label htmlFor="email" className="block text-xs font-medium text-body mb-1.5">
-                Alamat email
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="username"
-                spellCheck={false}
-                enterKeyHint="next"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@email.com"
-                className="field"
-              />
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label htmlFor="password" className="text-[13px] font-semibold text-cafe-noir">
+                    Kata sandi
+                  </label>
+                  <button
+                    type="button"
+                    aria-pressed={showPassword}
+                    aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-coffee hover:text-cafe-noir"
+                  >
+                    {showPassword ? (
+                      <>
+                        <EyeOff aria-hidden="true" className="h-3.5 w-3.5" />
+                        <span>Sembunyikan</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye aria-hidden="true" className="h-3.5 w-3.5" />
+                        <span>Lihat</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  enterKeyHint="done"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimal 6 karakter"
+                  className="input"
+                />
+              </div>
+
+              <button type="submit" disabled={isBusy} className="btn btn-dark mt-1.5 w-full">
+                {loading ? (
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-old-lace/30 border-t-old-lace" />
+                    <span>Memproses...</span>
+                  </span>
+                ) : (
+                  <span>{mode === 'signup' ? 'Daftar ke NusaTrip →' : 'Masuk ke NusaTrip →'}</span>
+                )}
+              </button>
+            </form>
+
+            <div className="card-cream mt-5 p-3.5 text-center">
+              <p className="text-[11.5px] font-medium text-coffee">
+                Mode Pratinjau / Pengujian Pengembang aktif.
+              </p>
+              <button
+                type="button"
+                onClick={handleQuickDemo}
+                disabled={isBusy}
+                className="mt-1.5 inline-flex min-h-[36px] items-center text-xs font-semibold text-ebony underline decoration-ebony/40 underline-offset-4 hover:text-cafe-noir"
+              >
+                Gunakan Akun Demo Pengujian Cepat
+              </button>
             </div>
-
-            <div>
-              <label htmlFor="password" className="block text-xs font-medium text-body mb-1.5">
-                Kata sandi
-              </label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                enterKeyHint="done"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 6 karakter"
-                className="field"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isBusy}
-              className="pressable mt-2 flex w-full min-h-[46px] items-center justify-center rounded-btn bg-action px-4 py-3 text-sm font-semibold text-canvas hover:bg-action-hover active:scale-[0.98] disabled:opacity-50"
-            >
-              {loading ? (
-                <span className="inline-flex items-center gap-2">
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-canvas/30 border-t-canvas" />
-                  <span>Memproses...</span>
-                </span>
-              ) : (
-                <span>{mode === 'signup' ? 'Daftar dan lanjutkan' : 'Masuk sekarang'}</span>
-              )}
-            </button>
-          </form>
-
-          {/* Petunjuk akun demo pengujian cepat */}
-          <div className="mt-6 rounded-btn border border-line bg-ice p-3 text-center">
-            <p className="text-[0.72rem] text-body">
-              Mode Pratinjau / Pengujian Pengembang aktif.
-            </p>
-            <button
-              type="button"
-              onClick={handleQuickDemo}
-              className="inline-flex min-h-11 items-center mt-1.5 text-xs font-medium text-ocean hover:text-navy underline"
-            >
-              Gunakan Akun Demo Pengujian Cepat
-            </button>
-          </div>
+          </DepthCard>
         </div>
       </div>
-    </div>
+    </section>
   )
 }

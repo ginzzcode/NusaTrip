@@ -26,14 +26,13 @@ import {
   formatDurationLabel,
 } from '../../services/routingService'
 
-const DARK_GOOGLE_STYLES = [
-  { elementType: 'geometry', stylers: [{ color: '#181512' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#12100e' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#c6bdb1' }] },
-  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#332a21' }] },
-  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#78562e' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0d151b' }] },
-  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#1b261d' }] },
+const WARM_GOOGLE_STYLES = [
+  { elementType: 'geometry', stylers: [{ color: '#f7f6e3' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#4e351e' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#ffffff' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#dfd8ba' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#d7e3d3' }] },
+  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#dce4d1' }] },
 ]
 
 function sanitizeHtmlAttrText(value) {
@@ -51,7 +50,7 @@ export default function ItineraryMap({
   const [travelMode, setTravelMode] = useState(() =>
     preferredTransport === 'kereta' || preferredTransport === 'kapal' ? 'TRANSIT' : 'DRIVING',
   )
-  const [mapStyle, setMapStyle] = useState('dark')
+  const [mapStyle, setMapStyle] = useState('warm')
   const [activeLegIndex, setActiveLegIndex] = useState(0)
   const [activeStep, setActiveStep] = useState(null)
   const routeKey = `${origin}|${travelMode}|${stops.map((s) => s.id).join(',')}`
@@ -89,7 +88,6 @@ export default function ItineraryMap({
     [onSelectStop, routePlan],
   )
 
-  // Hitung rute nyata (Google Directions API jika key tersedia, atau OSRM/OSM + multimoda)
   useEffect(() => {
     let cancelled = false
     computeTripRoutePlan({
@@ -147,7 +145,6 @@ export default function ItineraryMap({
     [useGoogleEngine],
   )
 
-  // Inisialisasi & pembaruan layer Leaflet (aktif ketika Google Maps Key belum disetel atau fallback)
   useEffect(() => {
     if (useGoogleEngine || !leafletContainerRef.current) return undefined
 
@@ -169,12 +166,9 @@ export default function ItineraryMap({
     }
 
     if (typeof navigator === 'undefined' || navigator.onLine !== false) {
-      const tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-      const attribution = '&copy; OpenStreetMap contributors'
-
-      const tiles = L.tileLayer(tileUrl, {
+      const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 18,
-        attribution,
+        attribution: '&copy; OpenStreetMap contributors',
       })
       tiles.on('tileerror', () => {})
       tiles.addTo(map)
@@ -191,7 +185,7 @@ export default function ItineraryMap({
       const isNonRoad = leg.legType === 'flight' || leg.legType === 'sea'
 
       const line = L.polyline(latlngs, {
-        color: isCurrent ? '#D6AD78' : '#9A7D59',
+        color: isCurrent ? '#546745' : '#6C5234',
         weight: isCurrent ? 4.5 : 2.5,
         opacity: isCurrent ? 0.96 : 0.65,
         dashArray: isNonRoad ? '7 7' : isCurrent ? null : '4 5',
@@ -207,15 +201,15 @@ export default function ItineraryMap({
       const isOrigin = pt.type === 'origin'
       const isSelected = !isOrigin && pt.id === selectedStopId
       const badgeText = isOrigin ? 'A' : String(pt.index)
-      const bg = isSelected ? '#D6AD78' : isOrigin ? '#2E2A25' : '#1E1C19'
-      const fg = isSelected ? '#161513' : '#D9B382'
-      const border = isSelected ? '#161513' : '#9A7D59'
+      const bg = isSelected ? '#546745' : isOrigin ? '#4E351E' : '#F7F6E3'
+      const fg = isSelected || isOrigin ? '#F7F6E3' : '#4E351E'
+      const border = isSelected ? '#4E351E' : '#546745'
 
       const icon = L.divIcon({
         className: 'nusatrip-map-pin',
         iconSize: [30, 30],
         iconAnchor: [15, 15],
-        html: `<span title="${sanitizeHtmlAttrText(pt.label)}" style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;background:${bg};color:${fg};border:2px solid ${border};font-weight:700;font-size:12px;box-shadow:0 4px 12px rgba(0,0,0,0.55);">${badgeText}</span>`,
+        html: `<span title="${sanitizeHtmlAttrText(pt.label)}" style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;background:${bg};color:${fg};border:2px solid ${border};font-weight:700;font-size:12px;box-shadow:0 4px 10px rgba(78,53,30,0.28);">${badgeText}</span>`,
       })
 
       const marker = L.marker([pt.lat, pt.lng], { icon })
@@ -230,7 +224,7 @@ export default function ItineraryMap({
         className: 'nusatrip-map-pin',
         iconSize: [18, 18],
         iconAnchor: [9, 9],
-        html: '<span style="display:block;width:18px;height:18px;border-radius:9999px;background:#9AD0B0;border:2px solid #12110E;box-shadow:0 0 0 4px rgba(154,208,176,0.35);"></span>',
+        html: '<span style="display:block;width:18px;height:18px;border-radius:9999px;background:#546745;border:2px solid #F7F6E3;box-shadow:0 0 0 4px rgba(84,103,69,0.32);"></span>',
       })
       L.marker([activeStep.location.lat, activeStep.location.lng], { icon: stepIcon }).addTo(layerGroup)
     }
@@ -264,7 +258,6 @@ export default function ItineraryMap({
     }
   }, [])
 
-  // Inisialisasi & pembaruan Google Maps JS API jika VITE_GOOGLE_MAPS_API_KEY aktif
   useEffect(() => {
     if (!useGoogleEngine || !googleContainerRef.current) return undefined
     let cancelled = false
@@ -280,12 +273,12 @@ export default function ItineraryMap({
             disableDefaultUI: true,
             gestureHandling: 'cooperative',
             mapTypeId: mapStyle === 'street' ? 'hybrid' : 'roadmap',
-            styles: mapStyle === 'dark' ? DARK_GOOGLE_STYLES : undefined,
+            styles: mapStyle === 'warm' ? WARM_GOOGLE_STYLES : undefined,
           })
         } else {
           googleMapRef.current.setOptions({
             mapTypeId: mapStyle === 'street' ? 'hybrid' : 'roadmap',
-            styles: mapStyle === 'dark' ? DARK_GOOGLE_STYLES : undefined,
+            styles: mapStyle === 'warm' ? WARM_GOOGLE_STYLES : undefined,
           })
         }
 
@@ -300,8 +293,8 @@ export default function ItineraryMap({
           const casing = new maps.Polyline({
             path,
             geodesic: isNonRoad,
-            strokeColor: '#161513',
-            strokeOpacity: isCurrent ? 0.8 : 0.45,
+            strokeColor: '#F7F6E3',
+            strokeOpacity: isCurrent ? 0.9 : 0.5,
             strokeWeight: isCurrent ? 7 : 4.5,
             zIndex: isCurrent ? 9 : 4,
             map,
@@ -309,7 +302,7 @@ export default function ItineraryMap({
           const polyline = new maps.Polyline({
             path,
             geodesic: isNonRoad,
-            strokeColor: isCurrent ? '#D6AD78' : '#9A7D59',
+            strokeColor: isCurrent ? '#546745' : '#6C5234',
             strokeOpacity: isCurrent ? 0.98 : 0.72,
             strokeWeight: isCurrent ? 4.2 : 2.5,
             zIndex: isCurrent ? 10 : 5,
@@ -332,16 +325,16 @@ export default function ItineraryMap({
             zIndex: isSelected ? 200 : isOrigin ? 120 : 100,
             label: {
               text: isOrigin ? 'A' : String(pt.index),
-              color: isSelected ? '#161513' : '#D9B382',
+              color: isSelected || isOrigin ? '#F7F6E3' : '#4E351E',
               fontWeight: '700',
               fontSize: '12px',
             },
             icon: {
               path: maps.SymbolPath.CIRCLE,
               scale: isSelected ? 15 : 13,
-              fillColor: isSelected ? '#D6AD78' : '#1E1C19',
+              fillColor: isSelected ? '#546745' : isOrigin ? '#4E351E' : '#F7F6E3',
               fillOpacity: 1,
-              strokeColor: isSelected ? '#161513' : '#D9B382',
+              strokeColor: isSelected ? '#4E351E' : '#546745',
               strokeWeight: 2.2,
             },
           })
@@ -360,9 +353,9 @@ export default function ItineraryMap({
             icon: {
               path: maps.SymbolPath.CIRCLE,
               scale: 7,
-              fillColor: '#9AD0B0',
+              fillColor: '#546745',
               fillOpacity: 1,
-              strokeColor: '#12110E',
+              strokeColor: '#F7F6E3',
               strokeWeight: 2,
             },
           })
@@ -410,21 +403,16 @@ export default function ItineraryMap({
   const activeStop = activeStopIndex >= 0 ? stops[activeStopIndex] : stops[0] || null
   const activeLeg = legs.find((leg) => leg.to?.id === selectedStopId) || legs[activeLegIndex] || null
   const firstActivity = activeStop?.activities?.[0] || null
-  const activeStopMapsUrl = activeWaypoint
-    ? buildGoogleMapsPlaceUrl(activeWaypoint.label, activeWaypoint)
-    : ''
+  const activeStopMapsUrl = activeWaypoint ? buildGoogleMapsPlaceUrl(activeWaypoint.label, activeWaypoint) : ''
 
   return (
-    <section
-      className="rounded-panel border border-line bg-paper/90 p-3.5 shadow-soft"
-      aria-labelledby="judul-peta"
-    >
+    <section aria-labelledby="judul-peta" data-ai-component="RouteMapWidget">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id="judul-peta" className="font-sans text-[0.9rem] font-bold text-navy">
-            Peta rute
+          <h2 id="judul-peta" className="text-[15px] font-bold text-cafe-noir">
+            Peta Rute &amp; Petunjuk Jalan
           </h2>
-          <p className="mt-0.5 text-[0.7rem] text-muted">
+          <p className="text-xs text-coffee">
             {useGoogleEngine
               ? 'Google Maps API & Petunjuk Jalan Interaktif'
               : 'Peta Jalan Interaktif & Integrasi Google Maps'}
@@ -433,30 +421,30 @@ export default function ItineraryMap({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {routeLoading ? (
-            <span className="rounded-pill border border-line bg-canvas px-2 py-0.5 text-[0.68rem] text-muted">
-              Menghitung rute...
-            </span>
+            <span className="badge">Menghitung rute...</span>
           ) : routePlan?.totalDistanceMeters ? (
-            <span className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-canvas px-2 py-0.5 text-[0.68rem] text-navy">
-              <Route aria-hidden="true" className="h-3 w-3 text-ocean" />
-              <strong className="text-ocean">{formatDistanceLabel(routePlan.totalDistanceMeters)}</strong>
-              <span>· {formatDurationLabel(routePlan.totalDurationSeconds)}</span>
+            <span className="badge">
+              <Route aria-hidden="true" className="h-3 w-3" />
+              <span>
+                {formatDistanceLabel(routePlan.totalDistanceMeters)} ·{' '}
+                {formatDurationLabel(routePlan.totalDurationSeconds)}
+              </span>
             </span>
           ) : null}
-          <span className="inline-flex items-center gap-1 rounded-pill border border-ocean/35 bg-ice px-2 py-0.5 text-[0.68rem] font-medium text-ocean">
+          <span className="badge badge-coffee">
             <Navigation aria-hidden="true" className="h-3 w-3" strokeWidth={2} />
             {useGoogleEngine
               ? routePlan?.engine === 'google-maps'
-                ? 'Google Maps + Routes'
-                : 'Google Maps · Rute OSRM'
-              : 'OSRM + Google Maps'}
+                ? 'Google Maps'
+                : 'Google + OSRM'
+              : 'OSRM + Maps'}
           </span>
         </div>
       </div>
 
-      {/* Mode Perjalanan & Akses Google Maps Lengkap */}
+      {/* Mode Perjalanan */}
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5">
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Mode rute navigasi">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Mode rute navigasi">
           {[
             { id: 'DRIVING', label: 'Mobil / Darat', icon: Car },
             { id: 'WALKING', label: 'Jalan kaki', icon: Footprints },
@@ -469,11 +457,7 @@ export default function ItineraryMap({
                 type="button"
                 onClick={() => setTravelMode(id)}
                 aria-pressed={active}
-                className={`pressable inline-flex min-h-[30px] items-center gap-1 rounded-control border px-2 py-0.5 text-[0.7rem] font-medium transition-colors ${
-                  active
-                    ? 'border-ocean bg-ice text-ocean'
-                    : 'border-line bg-canvas text-body hover:border-ocean/50 hover:text-navy'
-                }`}
+                className={`chip ${active ? 'active' : ''}`}
               >
                 <Icon aria-hidden="true" className="h-3 w-3" />
                 <span>{label}</span>
@@ -487,7 +471,7 @@ export default function ItineraryMap({
             href={routePlan.fullGoogleMapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="pressable inline-flex min-h-[30px] items-center gap-1 rounded-btn border border-ocean/45 bg-ice px-2.5 py-0.5 text-[0.7rem] font-semibold text-ocean hover:border-ocean"
+            className="btn btn-outline btn-sm"
           >
             <span>Buka rute lengkap di Google Maps</span>
             <ExternalLink aria-hidden="true" className="h-3 w-3" />
@@ -495,29 +479,32 @@ export default function ItineraryMap({
         ) : null}
       </div>
 
-      {/* Viewport Peta Bersih dengan container terpisah antara Google Maps & Leaflet */}
-      <div className="relative mt-2.5 h-[235px] w-full overflow-hidden rounded-card border border-line bg-canvas sm:h-[255px]">
+      {/* Viewport Peta */}
+      <div className="relative mt-2.5 h-[225px] w-full overflow-hidden rounded-[16px] border border-grullo/50 bg-old-lace sm:h-[245px]">
         <div
           ref={googleContainerRef}
           className={useGoogleEngine ? 'h-full w-full' : 'hidden'}
           role={useGoogleEngine ? 'application' : undefined}
           aria-hidden={!useGoogleEngine}
-          aria-label={useGoogleEngine ? `Peta interaktif rute melewati ${stops.map((s) => s.destination?.name || s.name).join(', ')}` : undefined}
+          aria-label={
+            useGoogleEngine
+              ? `Peta interaktif rute melewati ${stops.map((s) => s.destination?.name || s.name).join(', ')}`
+              : undefined
+          }
         />
         {!useGoogleEngine ? (
           <div
             ref={leafletContainerRef}
-            className={`h-full w-full ${mapStyle === 'dark' ? 'leaflet-dark-tiles' : ''}`}
+            className={`h-full w-full ${mapStyle === 'warm' ? 'leaflet-warm-tiles' : ''}`}
             role="application"
             aria-label={`Peta interaktif rute melewati ${stops.map((s) => s.destination?.name || s.name).join(', ')}`}
           />
         ) : null}
 
-        {/* Chip Ringkas Kiri Atas di Peta */}
         {activeStop ? (
           <div className="pointer-events-none absolute left-2.5 top-2.5 z-[400] max-w-[calc(100%-4.5rem)]">
-            <span className="inline-flex items-center gap-1.5 truncate rounded-pill border border-ocean/45 bg-canvas/88 px-2.5 py-1 text-[0.68rem] font-semibold text-ivory shadow-hair backdrop-blur-md">
-              <MapPin aria-hidden="true" className="h-3 w-3 shrink-0 text-ocean" />
+            <span className="inline-flex items-center gap-1.5 truncate rounded-pill border border-ebony/40 bg-old-lace/95 px-2.5 py-1 text-[11px] font-semibold text-cafe-noir shadow-hair backdrop-blur-md">
+              <MapPin aria-hidden="true" className="h-3 w-3 shrink-0 text-ebony" />
               <span className="truncate">
                 Titik {activeStopIndex >= 0 ? activeStopIndex + 1 : 1} · {activeStop.destination?.name || activeStop.name}
               </span>
@@ -525,15 +512,14 @@ export default function ItineraryMap({
           </div>
         ) : null}
 
-        {/* Overlay Atas Kanan: Kontrol Gaya & Fokus Peta */}
         <div className="pointer-events-none absolute right-2.5 top-2.5 z-[400] flex flex-col gap-1.5">
           <div className="pointer-events-auto flex flex-col gap-1.5">
             <button
               type="button"
-              onClick={() => setMapStyle((prev) => (prev === 'dark' ? 'street' : 'dark'))}
+              onClick={() => setMapStyle((prev) => (prev === 'warm' ? 'street' : 'warm'))}
               aria-label="Ubah tampilan peta"
-              title={useGoogleEngine ? 'Beralih Peta / Satelit' : 'Beralih Tema Gelap / Jalan'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-control border border-line bg-paper/92 text-ocean shadow-soft backdrop-blur-md hover:bg-ice"
+              title="Ubah gaya peta"
+              className="icon-circle-btn h-8 w-8"
             >
               <Layers aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
@@ -542,7 +528,7 @@ export default function ItineraryMap({
               onClick={fitRouteBounds}
               aria-label="Pusatkan seluruh rute"
               title="Pusatkan seluruh rute"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-control border border-line bg-paper/92 text-ocean shadow-soft backdrop-blur-md hover:bg-ice"
+              className="icon-circle-btn h-8 w-8"
             >
               <LocateFixed aria-hidden="true" className="h-3.5 w-3.5" />
             </button>
@@ -550,7 +536,6 @@ export default function ItineraryMap({
         </div>
       </div>
 
-      {/* Kartu Detail Titik Terpilih, Pemilih Titik, & Kontrol Zoom */}
       <MapWaypointCard
         activeStop={activeStop}
         activeStopIndex={activeStopIndex}
@@ -571,7 +556,6 @@ export default function ItineraryMap({
         onZoomOut={handleZoomOut}
       />
 
-      {/* Petunjuk Jalan Rapi dengan Tab Segmen & Scroll Area Terbatas */}
       <div ref={directionsAnchorRef}>
         <DirectionsPanel
           legs={legs}
@@ -604,14 +588,6 @@ export default function ItineraryMap({
           }}
         />
       </div>
-
-      {!useGoogleEngine ? (
-        <p className="mt-3 rounded-control border border-line/80 bg-subtle/50 px-3 py-2 text-[0.7rem] leading-relaxed text-muted">
-          Peta aktif memakai rute jalan OpenStreetMap/OSRM dan tautan Google Maps langsung. Isi{' '}
-          <code className="text-ocean">VITE_GOOGLE_MAPS_API_KEY</code> di <code className="text-ocean">.env</code>{' '}
-          untuk peta interaktif Google Maps JavaScript &amp; Directions API penuh.
-        </p>
-      ) : null}
     </section>
   )
 }

@@ -1,20 +1,12 @@
 import { responsivePhoto } from '../../lib/responsivePhoto'
 
-/**
- * Bingkai foto dengan rasio tetap, sudut membulat, dan latar pengganti.
- *
- * Rasio dikunci lewat `aspect-ratio` supaya tidak ada pergeseran tata letak
- * saat gambar selesai dimuat. Pembungkus memakai `.media-frame` dengan
- * `overflow: hidden`, jadi gambar selalu terpotong rapi mengikuti radius dan
- * tidak pernah bocor keluar kotak. Bila gambar gagal, tampil penanda netral.
- */
 const RADIUS = {
   control: 'rounded-control',
   btn: 'rounded-btn',
   input: 'rounded-input',
-  card: 'rounded-card',
-  panel: 'rounded-panel',
-  hero: 'rounded-hero',
+  card: 'rounded-[15px]',
+  panel: 'rounded-[22px]',
+  hero: 'rounded-[28px]',
   pill: 'rounded-pill',
   none: '',
 }
@@ -43,14 +35,14 @@ export default function Photo({
         decoding="async"
         fetchPriority={priority ? 'high' : 'auto'}
         className={`h-full w-full object-cover object-center transition-[transform,opacity] duration-300 ease-natural ${
-          zoom ? 'group-hover:scale-[1.03]' : ''
+          zoom ? 'group-hover:scale-[1.04]' : ''
         } ${imgClassName}`}
         onError={(event) => {
           event.currentTarget.style.opacity = '0'
         }}
       />
       {caption ? (
-        <figcaption className="absolute inset-x-0 bottom-0 rounded-b-[inherit] bg-gradient-to-t from-canvas/90 to-transparent px-4 pb-3 pt-10 text-[0.78rem] text-ivory/90">
+        <figcaption className="absolute inset-x-0 bottom-0 rounded-b-[inherit] bg-gradient-to-t from-cafe-noir/85 to-transparent px-4 pb-3 pt-10 text-[0.78rem] text-old-lace">
           {caption}
         </figcaption>
       ) : null}

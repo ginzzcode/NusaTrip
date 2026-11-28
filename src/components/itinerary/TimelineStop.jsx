@@ -21,11 +21,12 @@ function calcVisitMinutes(startTime, endTime, fallback = 90) {
 
 function sortStopActivities(items) {
   return [...items].sort(
-    (a, b) => (Number(a.day) || 1) - (Number(b.day) || 1) || String(a.startTime || '').localeCompare(String(b.startTime || '')),
+    (a, b) =>
+      (Number(a.day) || 1) - (Number(b.day) || 1) ||
+      String(a.startTime || '').localeCompare(String(b.startTime || '')),
   )
 }
 
-/** Satu blok destinasi & jadwal kronologis harian dalam timeline itinerary. */
 export default function TimelineStop({
   stop,
   index,
@@ -58,10 +59,7 @@ export default function TimelineStop({
   const stopDayCount = Math.max(1, (stop.endDay || 1) - (stop.startDay || 1) + 1)
   const activityDays = (stop.activities || []).map((item) => Math.max(1, Number(item.day) || 1))
   const dayNumbers = Array.from(
-    new Set([
-      ...Array.from({ length: stopDayCount }, (_, i) => i + 1),
-      ...activityDays,
-    ]),
+    new Set([...Array.from({ length: stopDayCount }, (_, i) => i + 1), ...activityDays]),
   ).sort((a, b) => a - b)
 
   const defaultCoords = stop.customCoordinates || stop.destination?.coordinates || null
@@ -154,13 +152,11 @@ export default function TimelineStop({
   }
 
   return (
-    <li className="relative pl-8 sm:pl-11">
+    <li className="relative pl-8 sm:pl-10">
       <span
         aria-hidden="true"
-        className={`absolute left-0 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-pill border font-display text-[0.75rem] sm:h-7 sm:w-7 ${
-          isSelected
-            ? 'border-action bg-action text-canvas'
-            : 'border-sky bg-ice text-ocean'
+        className={`absolute left-0 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-pill border text-xs font-bold sm:h-7 sm:w-7 ${
+          isSelected ? 'border-ebony bg-ebony text-old-lace' : 'border-grullo bg-old-lace text-cafe-noir'
         }`}
       >
         {index + 1}
@@ -168,43 +164,41 @@ export default function TimelineStop({
       {!isLast ? (
         <span
           aria-hidden="true"
-          className="absolute left-[11px] top-9 h-[calc(100%-0.5rem)] w-px bg-line sm:left-[13px]"
+          className="absolute left-[11px] top-9 h-[calc(100%-0.5rem)] w-px bg-grullo/50 sm:left-[13px]"
         />
       ) : null}
 
       <div
-        className={`mb-4 rounded-panel border p-3.5 transition-colors sm:p-4 ${
-          isSelected ? 'border-ocean/60 bg-paper shadow-soft' : 'border-line bg-paper/90'
+        className={`mb-4 rounded-[18px] border p-4 transition-colors ${
+          isSelected ? 'border-2 border-ebony bg-[#FAF9EC]' : 'border-grullo/45 bg-white'
         }`}
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <p className="text-[0.7rem] font-bold uppercase tracking-[0.09em] text-muted">
+            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-coffee">
               {stop.startDay === stop.endDay
                 ? `Hari ${stop.startDay}`
                 : `Hari ${stop.startDay} sampai ${stop.endDay}`}
-              {stop.date ? ` · ${formatDate(stop.date)}` : ''}
-              {' · '}
-              <span className="text-body">{stop.area}, {stop.province}</span>
+              {stop.date ? ` · ${formatDate(stop.date)}` : ''} · {stop.area}, {stop.province}
             </p>
-            <h3 className="mt-1 font-display text-[1.22rem] leading-snug text-navy">{stop.name}</h3>
+            <h3 className="mt-1 text-lg font-bold leading-snug text-cafe-noir">{stop.name}</h3>
           </div>
 
           {onSelectOnMap ? (
             <button
               type="button"
               onClick={() => onSelectOnMap(stop.id)}
-              className="pressable inline-flex min-h-[34px] items-center gap-1.5 rounded-btn border border-ocean/45 bg-ice px-2.5 py-1 text-[0.74rem] font-semibold text-ocean hover:border-ocean"
+              className="btn btn-outline btn-sm"
             >
-              <Navigation aria-hidden="true" className="h-3.5 w-3.5" />
+              <Navigation aria-hidden="true" className="h-3.5 w-3.5 text-ebony" />
               <span>Lihat di peta &amp; rute</span>
             </button>
           ) : null}
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[0.8rem] text-body">
-          <p className="inline-flex items-center gap-2">
-            <MoveRight aria-hidden="true" className="h-4 w-4 shrink-0 text-ocean" strokeWidth={2} />
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-coffee">
+          <p className="inline-flex items-center gap-1.5">
+            <MoveRight aria-hidden="true" className="h-4 w-4 shrink-0 text-ebony" strokeWidth={2} />
             <span>
               {index === 0
                 ? `${stop.travelIn.mode || 'Perjalanan awal'} · estimasi ${formatHours(stop.travelIn.hours)}`
@@ -213,7 +207,7 @@ export default function TimelineStop({
           </p>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Hotel aria-hidden="true" className="h-4 w-4 shrink-0 text-ocean" strokeWidth={2} />
+            <Hotel aria-hidden="true" className="h-4 w-4 shrink-0 text-ebony" strokeWidth={2} />
             {editingLodging ? (
               <form
                 onSubmit={(event) => {
@@ -231,15 +225,12 @@ export default function TimelineStop({
                   type="text"
                   value={lodgingDraft}
                   onChange={(event) => setLodgingDraft(event.target.value)}
-                  className="field min-h-[36px] w-64 py-1 text-xs"
+                  className="input min-h-[36px] w-60 py-1 text-xs"
                   placeholder="Tulis nama hotel / vila"
                 />
-                <button
-                  type="submit"
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-control border border-ocean bg-ice px-2.5 py-1 text-xs font-semibold text-ocean"
-                >
+                <button type="submit" className="btn btn-ebony btn-sm">
                   <Check aria-hidden="true" className="h-3.5 w-3.5" />
-                  Simpan
+                  <span>Simpan</span>
                 </button>
                 <button
                   type="button"
@@ -247,14 +238,14 @@ export default function TimelineStop({
                     setLodgingDraft(stop.lodging || '')
                     setEditingLodging(false)
                   }}
-                  className="inline-flex min-h-[36px] items-center rounded-control border border-line px-2 py-1 text-xs text-muted hover:text-navy"
+                  className="btn btn-outline btn-sm"
                 >
                   Batal
                 </button>
               </form>
             ) : (
               <>
-                <span>{stop.lodging}</span>
+                <span className="font-medium text-cafe-noir">{stop.lodging}</span>
                 {canEditItems ? (
                   <button
                     type="button"
@@ -263,10 +254,10 @@ export default function TimelineStop({
                       setEditingLodging(true)
                     }}
                     aria-label={`Ubah penginapan ${stop.name}`}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-ocean hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-ebony hover:underline"
                   >
                     <Pencil aria-hidden="true" className="h-3 w-3" />
-                    Ubah
+                    <span>Ubah</span>
                   </button>
                 ) : null}
               </>
@@ -275,7 +266,7 @@ export default function TimelineStop({
         </div>
 
         {/* Timeline Harian Kronologis */}
-        <div className="mt-3 space-y-3 border-t border-line pt-3">
+        <div className="mt-3.5 space-y-3 border-t border-grullo/35 pt-3.5">
           {dayNumbers.map((relDay) => {
             const absDay = stop.startDay + relDay - 1
             const calDate = stop.date ? addDays(stop.date, relDay - 1) : ''
@@ -283,8 +274,8 @@ export default function TimelineStop({
 
             return (
               <div key={`${stop.id}-day-${relDay}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[0.72rem] font-bold uppercase tracking-[0.08em] text-ocean">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold uppercase tracking-[0.08em] text-ebony">
                     Hari {absDay}
                     {calDate ? ` · ${formatDate(calDate)}` : ''}
                   </p>
@@ -292,7 +283,7 @@ export default function TimelineStop({
                     <button
                       type="button"
                       onClick={() => startAddActivity(relDay)}
-                      className="inline-flex items-center gap-1 rounded-control border border-line bg-subtle px-2 py-0.5 text-[0.7rem] font-medium text-ocean hover:border-ocean"
+                      className="btn btn-outline btn-sm"
                     >
                       <Plus aria-hidden="true" className="h-3 w-3" />
                       <span>Tambah aktivitas</span>
@@ -300,7 +291,7 @@ export default function TimelineStop({
                   ) : null}
                 </div>
 
-                <ol className="mt-1.5 space-y-1.5 border-l-2 border-ocean/30 pl-3">
+                <ol className="space-y-2">
                   {dayActivities.map((activity) => {
                     const isEditingThis = editingIdx === activity._rawIdx && activityDraft
                     const slotText = SLOT_LABELS[activity.timeSlot] || ''
@@ -314,15 +305,12 @@ export default function TimelineStop({
                       defaultCoords,
                     )
 
-                    return (
-                      <li
-                        key={`${stop.id}-d${relDay}-a${activity._rawIdx}`}
-                        className="rounded-card border border-line/80 bg-subtle/50 p-2.5"
-                      >
-                        {isEditingThis ? (
+                    if (isEditingThis) {
+                      return (
+                        <li key={`${stop.id}-d${relDay}-a${activity._rawIdx}`} className="card-cream p-3.5">
                           <form onSubmit={saveEditActivity} className="space-y-3">
                             <div className="flex items-center justify-between">
-                              <span className="text-xs font-semibold text-ocean">Sunting jadwal aktivitas</span>
+                              <span className="text-xs font-semibold text-ebony">Sunting jadwal aktivitas</span>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -330,14 +318,14 @@ export default function TimelineStop({
                                   setActivityDraft(null)
                                 }}
                                 aria-label="Tutup form sunting"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-control text-muted hover:text-navy"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-coffee hover:bg-white hover:text-cafe-noir"
                               >
                                 <X aria-hidden="true" className="h-4 w-4" />
                               </button>
                             </div>
                             <div className="grid gap-2.5 sm:grid-cols-2">
                               <div className="sm:col-span-2">
-                                <label htmlFor={`${baseId}-edit-title`} className="mb-1 block text-xs text-muted">
+                                <label htmlFor={`${baseId}-edit-title`} className="mb-1 block text-xs font-medium text-coffee">
                                   Nama aktivitas
                                 </label>
                                 <input
@@ -346,11 +334,11 @@ export default function TimelineStop({
                                   required
                                   value={activityDraft.title}
                                   onChange={(event) => setActivityDraft((d) => ({ ...d, title: event.target.value }))}
-                                  className="field min-h-[38px] py-1.5 text-sm"
+                                  className="input min-h-[38px] py-1.5 text-sm"
                                 />
                               </div>
                               <div>
-                                <label htmlFor={`${baseId}-edit-start`} className="mb-1 block text-xs text-muted">
+                                <label htmlFor={`${baseId}-edit-start`} className="mb-1 block text-xs font-medium text-coffee">
                                   Jam mulai
                                 </label>
                                 <input
@@ -358,11 +346,11 @@ export default function TimelineStop({
                                   type="time"
                                   value={activityDraft.startTime}
                                   onChange={(event) => setActivityDraft((d) => ({ ...d, startTime: event.target.value }))}
-                                  className="field min-h-[38px] py-1.5 text-xs"
+                                  className="input min-h-[38px] py-1.5 text-xs"
                                 />
                               </div>
                               <div>
-                                <label htmlFor={`${baseId}-edit-end`} className="mb-1 block text-xs text-muted">
+                                <label htmlFor={`${baseId}-edit-end`} className="mb-1 block text-xs font-medium text-coffee">
                                   Jam selesai
                                 </label>
                                 <input
@@ -370,18 +358,18 @@ export default function TimelineStop({
                                   type="time"
                                   value={activityDraft.endTime}
                                   onChange={(event) => setActivityDraft((d) => ({ ...d, endTime: event.target.value }))}
-                                  className="field min-h-[38px] py-1.5 text-xs"
+                                  className="input min-h-[38px] py-1.5 text-xs"
                                 />
                               </div>
                               <div>
-                                <label htmlFor={`${baseId}-edit-slot`} className="mb-1 block text-xs text-muted">
+                                <label htmlFor={`${baseId}-edit-slot`} className="mb-1 block text-xs font-medium text-coffee">
                                   Sesi waktu
                                 </label>
                                 <select
                                   id={`${baseId}-edit-slot`}
                                   value={activityDraft.timeSlot}
                                   onChange={(event) => setActivityDraft((d) => ({ ...d, timeSlot: event.target.value }))}
-                                  className="field min-h-[38px] py-1.5 text-xs"
+                                  className="select min-h-[38px] py-1.5 text-xs"
                                 >
                                   <option value="pagi">Pagi</option>
                                   <option value="siang">Siang</option>
@@ -390,7 +378,7 @@ export default function TimelineStop({
                                 </select>
                               </div>
                               <div>
-                                <label htmlFor={`${baseId}-edit-place`} className="mb-1 block text-xs text-muted">
+                                <label htmlFor={`${baseId}-edit-place`} className="mb-1 block text-xs font-medium text-coffee">
                                   Lokasi / area
                                 </label>
                                 <input
@@ -398,11 +386,11 @@ export default function TimelineStop({
                                   type="text"
                                   value={activityDraft.placeQuery}
                                   onChange={(event) => setActivityDraft((d) => ({ ...d, placeQuery: event.target.value }))}
-                                  className="field min-h-[38px] py-1.5 text-xs"
+                                  className="input min-h-[38px] py-1.5 text-xs"
                                 />
                               </div>
                               <div className="sm:col-span-2">
-                                <label htmlFor={`${baseId}-edit-detail`} className="mb-1 block text-xs text-muted">
+                                <label htmlFor={`${baseId}-edit-detail`} className="mb-1 block text-xs font-medium text-coffee">
                                   Catatan / detail kegiatan
                                 </label>
                                 <textarea
@@ -410,17 +398,14 @@ export default function TimelineStop({
                                   rows={2}
                                   value={activityDraft.detail}
                                   onChange={(event) => setActivityDraft((d) => ({ ...d, detail: event.target.value }))}
-                                  className="field py-1.5 text-xs"
+                                  className="textarea py-1.5 text-xs"
                                 />
                               </div>
                             </div>
                             <div className="flex flex-wrap gap-2">
-                              <button
-                                type="submit"
-                                className="inline-flex min-h-[38px] items-center gap-1 rounded-btn border border-ocean bg-ice px-3.5 py-1.5 text-xs font-semibold text-ocean hover:border-ocean"
-                              >
+                              <button type="submit" className="btn btn-ebony btn-sm">
                                 <Check aria-hidden="true" className="h-3.5 w-3.5" />
-                                Simpan aktivitas
+                                <span>Simpan aktivitas</span>
                               </button>
                               <button
                                 type="button"
@@ -428,94 +413,94 @@ export default function TimelineStop({
                                   setEditingIdx(null)
                                   setActivityDraft(null)
                                 }}
-                                className="inline-flex min-h-[38px] items-center rounded-btn border border-line px-3 py-1.5 text-xs text-body hover:text-navy"
+                                className="btn btn-outline btn-sm"
                               >
                                 Batal
                               </button>
                             </div>
                           </form>
-                        ) : (
-                          <>
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                {timeLabel ? (
-                                  <time className="inline-flex items-center gap-1 rounded-control border border-ocean/35 bg-ice px-2 py-0.5 text-[0.72rem] font-semibold text-ocean">
-                                    <Clock aria-hidden="true" className="h-3 w-3" />
-                                    {timeLabel}
-                                  </time>
-                                ) : null}
-                                {slotText ? (
-                                  <span className="rounded-pill bg-paper px-2 py-0.5 text-[0.68rem] font-medium uppercase tracking-wider text-body border border-line">
-                                    {slotText}
-                                  </span>
-                                ) : null}
-                                {activity.suggestedVisitMinutes ? (
-                                  <span className="text-[0.7rem] text-muted">
-                                    ~{activity.suggestedVisitMinutes} mnt
-                                  </span>
-                                ) : null}
-                              </div>
+                        </li>
+                      )
+                    }
 
-                              <div className="flex flex-wrap items-center gap-2">
-                                {canEditItems ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => startEditActivity(activity)}
-                                      aria-label={`Sunting ${activity.title || 'aktivitas'}`}
-                                      className="inline-flex items-center gap-1 rounded-control border border-line bg-paper px-2 py-1 text-[0.7rem] font-medium text-navy hover:border-ocean hover:text-ocean"
-                                    >
-                                      <Pencil aria-hidden="true" className="h-3 w-3" />
-                                      <span>Sunting</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => deleteActivity(activity._rawIdx)}
-                                      title="Hapus aktivitas"
-                                      aria-label={`Keluarkan aktivitas ${activity.title || 'ini'}`}
-                                      className="inline-flex items-center gap-1 rounded-control border border-line bg-paper px-2 py-1 text-[0.7rem] font-medium text-muted hover:border-danger/60 hover:text-danger"
-                                    >
-                                      <Trash2 aria-hidden="true" className="h-3 w-3" />
-                                    </button>
-                                  </>
-                                ) : null}
-                                <a
-                                  href={placeLink}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-[0.72rem] font-medium text-ocean hover:underline"
-                                >
-                                  <span>Google Maps</span>
-                                  <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                                </a>
-                              </div>
-                            </div>
+                    return (
+                      <li key={`${stop.id}-d${relDay}-a${activity._rawIdx}`} data-scroll-reveal="soft" className="timeline-item">
+                        <div>
+                          {timeLabel ? (
+                            <time className="inline-flex items-center gap-1 text-xs font-bold text-cafe-noir">
+                              <Clock aria-hidden="true" className="h-3 w-3 text-ebony" />
+                              <span>{activity.startTime}</span>
+                            </time>
+                          ) : null}
+                          {slotText ? (
+                            <span className="mt-1 inline-block rounded-pill bg-ebony/15 px-2 py-0.5 text-[10px] font-semibold text-ebony">
+                              {slotText}
+                            </span>
+                          ) : null}
+                        </div>
 
-                            <p className="mt-1 text-[0.86rem] font-semibold text-navy">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <strong className="text-sm text-cafe-noir">
                               {activity.title || 'Aktivitas terjadwal'}
-                            </p>
-                            <p className="mt-0.5 text-[0.78rem] leading-snug text-body">
-                              {activity.detail}
-                            </p>
-
-                            {(activity.placeQuery || activity.transportNote) ? (
-                              <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[0.71rem] text-muted">
-                                {activity.placeQuery ? (
-                                  <span className="inline-flex items-center gap-1">
-                                    <MapPin aria-hidden="true" className="h-3 w-3 text-ocean" />
-                                    {activity.placeQuery}
-                                  </span>
-                                ) : null}
-                                {activity.transportNote ? (
-                                  <span className="inline-flex items-center gap-1">
-                                    <MoveRight aria-hidden="true" className="h-3 w-3 text-ocean" />
-                                    {activity.transportNote}
-                                  </span>
-                                ) : null}
-                              </div>
+                            </strong>
+                            {timeLabel ? <span className="text-[11px] text-coffee">({timeLabel})</span> : null}
+                            {activity.suggestedVisitMinutes ? (
+                              <span className="text-[11px] text-coffee">· ~{activity.suggestedVisitMinutes} mnt</span>
                             ) : null}
-                          </>
-                        )}
+                          </div>
+                          <p className="muted mt-0.5 text-[12.5px]">{activity.detail}</p>
+                          {(activity.placeQuery || activity.transportNote) ? (
+                            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-coffee">
+                              {activity.placeQuery ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <MapPin aria-hidden="true" className="h-3 w-3 text-ebony" />
+                                  {activity.placeQuery}
+                                </span>
+                              ) : null}
+                              {activity.transportNote ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <MoveRight aria-hidden="true" className="h-3 w-3 text-ebony" />
+                                  {activity.transportNote}
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {canEditItems ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => startEditActivity(activity)}
+                                aria-label={`Sunting ${activity.title || 'aktivitas'}`}
+                                className="btn btn-outline btn-sm"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteActivity(activity._rawIdx)}
+                                title="Hapus aktivitas"
+                                aria-label={`Keluarkan aktivitas ${activity.title || 'ini'}`}
+                                className="btn btn-outline btn-sm px-2.5 text-danger"
+                              >
+                                <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          ) : null}
+                          <a
+                            href={placeLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-outline btn-sm"
+                            aria-label={`Buka ${activity.title || stop.name} di Google Maps`}
+                          >
+                            <span>Maps</span>
+                            <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                          </a>
+                        </div>
                       </li>
                     )
                   })}
@@ -536,10 +521,10 @@ export default function TimelineStop({
           })}
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
-          <p className="text-[0.8rem] text-muted">
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-grullo/35 pt-3">
+          <p className="text-xs text-coffee">
             <span>Biaya destinasi ini: </span>
-            <span className="font-semibold text-navy">Rp {stop.cost.toLocaleString('id-ID')}</span>
+            <strong className="text-cafe-noir">Rp {stop.cost.toLocaleString('id-ID')}</strong>
             <span> / org</span>
           </p>
 
@@ -548,7 +533,7 @@ export default function TimelineStop({
               <button
                 type="button"
                 onClick={() => onToggle(stop.id)}
-                className="link-subtle inline-flex min-h-[36px] items-center text-[0.78rem] font-semibold text-ocean underline decoration-ocean/50 underline-offset-4 hover:decoration-ocean"
+                className="text-xs font-semibold text-ebony underline underline-offset-4 hover:text-cafe-noir"
               >
                 Pindahkan urutan
               </button>
@@ -556,7 +541,7 @@ export default function TimelineStop({
                 <button
                   type="button"
                   onClick={() => onRemove(stop.id)}
-                  className="link-subtle inline-flex min-h-[36px] items-center text-[0.78rem] font-semibold text-muted underline decoration-muted/40 underline-offset-4 hover:text-danger"
+                  className="text-xs font-semibold text-danger underline underline-offset-4 hover:opacity-80"
                 >
                   Hapus dari rute
                 </button>
