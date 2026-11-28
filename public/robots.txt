@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Allow: /jelajah
+Allow: /tentang-kami
+Disallow: /admin
+Disallow: /auth/
+Disallow: /perjalanan
+Disallow: /rencana
+Disallow: /onboarding
+Disallow: /rekomendasi
+Disallow: /itinerary/
+
+Sitemap: https://www.nusatrip.my.id/sitemap.xml

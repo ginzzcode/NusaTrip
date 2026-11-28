@@ -1,3 +1,46 @@
+[auth]
+site_url = "https://www.nusatrip.my.id"
+additional_redirect_urls = [
+  "https://www.nusatrip.my.id/auth/callback",
+  "https://www.nusatrip.my.id/",
+  "https://www.nusatrip.my.id/**",
+  "https://www.nusatrip.my.id/rencana",
+  "https://www.nusatrip.my.id/rencana?**",
+  "https://www.nusatrip.my.id/onboarding",
+  "https://www.nusatrip.my.id/onboarding?**",
+  "https://www.nusatrip.my.id/perjalanan",
+  "https://www.nusatrip.my.id/rekomendasi",
+  "https://www.nusatrip.my.id/itinerary/*",
+  "https://www.nusatrip.my.id/admin",
+  "https://nusatrip.my.id/auth/callback",
+  "https://nusatrip.my.id/",
+  "https://nusatrip.my.id/**",
+  "https://nusatrip.my.id/rencana",
+  "https://nusatrip.my.id/rencana?**",
+  "https://nusatrip.my.id/onboarding",
+  "https://nusatrip.my.id/onboarding?**",
+  "https://nusatrip.my.id/perjalanan",
+  "https://nusatrip.my.id/rekomendasi",
+  "https://nusatrip.my.id/itinerary/*",
+  "https://nusatrip.my.id/admin",
+  "https://nusa-trip.vercel.app/auth/callback",
+  "https://nusa-trip.vercel.app/",
+  "https://nusa-trip.vercel.app/rencana",
+  "https://nusa-trip.vercel.app/rencana?**",
+  "https://nusa-trip.vercel.app/onboarding",
+  "https://nusa-trip.vercel.app/onboarding?**",
+  "https://nusa-trip.vercel.app/perjalanan",
+  "https://nusa-trip.vercel.app/rekomendasi",
+  "https://nusa-trip.vercel.app/itinerary/*",
+  "https://nusa-trip.vercel.app/admin",
+  "http://localhost:5180/auth/callback",
+  "http://localhost:5180/",
+  "http://localhost:5180/**",
+  "http://localhost:5173/auth/callback",
+  "http://localhost:5173/",
+  "http://localhost:5173/**",
+]
+
 [functions.ai]
 import_map = "./functions/deno.json"
 # Verified against Supabase Auth by the handler, including projects with signing keys.

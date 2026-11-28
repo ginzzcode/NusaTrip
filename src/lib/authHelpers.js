@@ -1,3 +1,5 @@
+import { SITE_URL } from './config.js'
+
 const DEFAULT_RETURN_TO = '/rencana'
 
 function isSameOriginUrl(candidateUrl, baseOrigin) {
@@ -28,7 +30,7 @@ function hasControlChars(str) {
  * dan tidak menimbulkan open-redirect maupun loop ke /login atau /auth/callback.
  */
 export function sanitizeReturnTo(rawTarget, fallback = DEFAULT_RETURN_TO, baseOrigin) {
-  const origin = baseOrigin || (typeof window !== 'undefined' ? window.location.origin : 'https://nusatrip.local')
+  const origin = baseOrigin || (typeof window !== 'undefined' ? window.location.origin : SITE_URL)
   if (typeof rawTarget !== 'string') return fallback
 
   const trimmed = rawTarget.trim()

@@ -6,6 +6,7 @@ import {
   safeAvatarUrl,
   sanitizeReturnTo,
 } from '../../src/lib/authHelpers.js'
+import { getCanonicalUrl, PRIMARY_DOMAIN, SITE_URL } from '../../src/lib/config.js'
 
 test('sanitizeReturnTo enforces same-origin paths and blocks open redirects or callback loops', () => {
   const origin = 'https://nusatrip.example.com'
@@ -55,4 +56,33 @@ test('safeAvatarUrl permits only HTTPS avatar URLs', () => {
   assert.equal(safeAvatarUrl('javascript:alert(1)'), '')
   assert.equal(safeAvatarUrl('data:image/png;base64,AAAA'), '')
   assert.equal(safeAvatarUrl(null), '')
+})
+
+test('production domain config and canonical URL helpers support nusatrip.my.id and www.nusatrip.my.id', () => {
+  assert.equal(PRIMARY_DOMAIN, 'www.nusatrip.my.id')
+  assert.equal(SITE_URL, 'https://www.nusatrip.my.id')
+  assert.equal(getCanonicalUrl('/'), 'https://www.nusatrip.my.id/')
+  assert.equal(getCanonicalUrl('/jelajah'), 'https://www.nusatrip.my.id/jelajah')
+
+  assert.equal(
+    sanitizeReturnTo('https://www.nusatrip.my.id/rencana?destinasi=ubud-sawah', '/rencana', 'https://www.nusatrip.my.id'),
+    '/rencana?destinasi=ubud-sawah',
+  )
+  assert.equal(
+    sanitizeReturnTo('https://nusatrip.my.id/perjalanan', '/rencana', 'https://nusatrip.my.id'),
+    '/perjalanan',
+  )
+  assert.equal(sanitizeReturnTo('/tentang-kami', '/rencana'), '/tentang-kami')
+
+  const originalWindow = globalThis.window
+  try {
+    globalThis.window = { location: { hostname: 'nusatrip.my.id', origin: 'https://nusatrip.my.id' } }
+    assert.equal(getCanonicalUrl('/tentang-kami'), 'https://nusatrip.my.id/tentang-kami')
+
+    globalThis.window = { location: { hostname: 'nusa-trip.vercel.app', origin: 'https://nusa-trip.vercel.app' } }
+    assert.equal(getCanonicalUrl('/jelajah'), 'https://www.nusatrip.my.id/jelajah')
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window
+    else globalThis.window = originalWindow
+  }
 })

@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import Header from '../components/navigation/Header'
 import Footer from '../components/navigation/Footer'
 import { useScrollReveal } from '../hooks/useScrollReveal'
+import { getCanonicalUrl } from '../lib/config'
 
 /** Kembalikan posisi gulir ke atas setiap kali berpindah halaman. */
 function ScrollToTop() {
@@ -20,12 +21,25 @@ function ScrollToTop() {
   return null
 }
 
+/** Sinkronkan link canonical & og:url sesuai domain produksi aktif saat navigasi SPA. */
+function CanonicalMetaSync({ pathname }) {
+  useEffect(() => {
+    const canonicalUrl = getCanonicalUrl(pathname)
+    const canonicalLink = document.querySelector('link[rel="canonical"]')
+    if (canonicalLink) canonicalLink.setAttribute('href', canonicalUrl)
+    const ogUrl = document.querySelector('meta[property="og:url"]')
+    if (ogUrl) ogUrl.setAttribute('content', canonicalUrl)
+  }, [pathname])
+  return null
+}
+
 export default function RootLayout() {
   const { pathname } = useLocation()
   useScrollReveal(pathname)
   return (
     <div className="app-shell" data-ai-component="AppShell">
       <ScrollToTop />
+      <CanonicalMetaSync pathname={pathname} />
       <a
         href="#isi-utama"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-pill focus:bg-cafe-noir focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-old-lace focus:shadow-soft"

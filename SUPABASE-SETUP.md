@@ -49,7 +49,23 @@ Untuk development dengan port `5180`:
 
 Jika memakai port lain, ganti URL sesuai alamat di browser. Gunakan origin yang konsisten, karena `localhost` dan `127.0.0.1` adalah origin berbeda.
 
-Saat deploy (mis. Vercel), ubah **Site URL** ke domain HTTPS produksi (`https://domain-anda.vercel.app`) dan pastikan `https://domain-anda.vercel.app/auth/callback` ditambahkan ke daftar **Redirect URLs**. Jangan menambahkan wildcard domain yang tidak dikelola sendiri.
+Saat deploy produksi (domain `nusatrip.my.id`), atur **Site URL** ke `https://www.nusatrip.my.id` (atau `https://nusatrip.my.id` jika apex dijadikan domain utama) dan pastikan daftar **Redirect URLs** mencakup:
+
+- `https://www.nusatrip.my.id/auth/callback`
+- `https://www.nusatrip.my.id/`
+- `https://www.nusatrip.my.id/rencana`
+- `https://www.nusatrip.my.id/rencana?**`
+- `https://www.nusatrip.my.id/onboarding`
+- `https://www.nusatrip.my.id/onboarding?**`
+- `https://www.nusatrip.my.id/perjalanan`
+- `https://www.nusatrip.my.id/rekomendasi`
+- `https://www.nusatrip.my.id/itinerary/*`
+- `https://www.nusatrip.my.id/admin`
+- `https://nusatrip.my.id/auth/callback`
+- `https://nusatrip.my.id/`
+- `https://nusatrip.my.id/**`
+
+Jangan menambahkan wildcard domain yang tidak dikelola sendiri (seperti `https://*.vercel.app`).
 
 ## 3. Aktifkan provider
 
@@ -59,12 +75,13 @@ Aktifkan Email di pengaturan provider Authentication. Jika **Confirm email** akt
 
 ### Google
 
-1. Buka [Google Cloud Console — Credentials](https://console.cloud.google.com/apis/credentials), atur **OAuth consent screen** (External), lalu buat **OAuth client ID** tipe **Web application**.
+1. Buka [Google Cloud Console — Credentials](https://console.cloud.google.com/apis/credentials), atur **OAuth consent screen** (External, dan tambahkan `nusatrip.my.id` pada **Authorized domains**), lalu buat **OAuth client ID** tipe **Web application**.
 2. Pada bagian **Authorized redirect URIs** di Google Cloud Console, masukkan callback resmi Supabase project Anda:
    `https://<project-ref>.supabase.co/auth/v1/callback` (contoh: `https://lsqhajbzcfmkpuwvpcqr.supabase.co/auth/v1/callback`).
-3. Pada bagian **Authorized JavaScript origins** (opsional jika diminta), isi `http://localhost:5180` dan origin produksi Anda.
+3. Pada bagian **Authorized JavaScript origins** (opsional jika diminta), isi `http://localhost:5180`, `https://nusatrip.my.id`, dan `https://www.nusatrip.my.id`.
 4. Salin **Client ID** dan **Client Secret** dari Google Cloud ke **Supabase Dashboard > Authentication > Sign In / Providers > Google**, lalu aktifkan toggle **Enable Sign in with Google** dan simpan (jangan simpan Client Secret di `.env` frontend atau Git).
-5. Pastikan `https://<domain-anda>/auth/callback` dan `http://localhost:5180/auth/callback` sudah terdaftar di langkah 2.
+5. Pastikan `https://www.nusatrip.my.id/auth/callback`, `https://nusatrip.my.id/auth/callback`, dan `http://localhost:5180/auth/callback` sudah terdaftar di Supabase **Authentication > URL Configuration**.
+6. Jika memakai `VITE_GOOGLE_MAPS_API_KEY` dengan pembatasan HTTP referrer di Google Cloud Console, tambahkan `https://nusatrip.my.id/*` dan `https://www.nusatrip.my.id/*`.
 
 Callback Google menuju Supabase berbeda dari `/auth/callback` aplikasi NusaTrip.
 
