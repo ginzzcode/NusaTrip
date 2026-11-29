@@ -346,9 +346,9 @@
     pointer-events: none;
     opacity: 0;
     background: radial-gradient(
-      200px circle at var(--mx, 50%) var(--my, 20%),
-      rgba(255, 255, 255, 0.28),
-      transparent 68%
+      120px circle at var(--mx, 50%) var(--my, 20%),
+      rgba(255, 255, 255, 0.15),
+      transparent 72%
     );
     transition: opacity 0.25s ease;
     z-index: 2;
