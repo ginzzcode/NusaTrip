@@ -75,6 +75,8 @@ export async function buildAndSaveCompletePlan(prefs, { signal, onStageChange } 
     }
   }
 
+  const RESILIENCE_FORMAT_CODES = new Set(['UNAUTHORIZED', 'INVALID_OUTPUT', 'EMPTY_RESPONSE', 'INVALID_RESPONSE'])
+
   onStageChange?.('recommending')
   const extraContext = buildDirectPromptContext(safePrefs)
   let recommendations = []
@@ -86,7 +88,7 @@ export async function buildAndSaveCompletePlan(prefs, { signal, onStageChange } 
       )
       recommendations = Array.isArray(aiRecs?.recommendations) ? aiRecs.recommendations : []
     } catch (aiErr) {
-      if (aiErr?.code !== 'UNAUTHORIZED') throw aiErr
+      if (!RESILIENCE_FORMAT_CODES.has(aiErr?.code)) throw aiErr
       recommendations = scoreDestinations(safePrefs).map((item, idx) => ({
         destinationId: item.destination.id,
         rank: idx + 1,
@@ -119,20 +121,29 @@ export async function buildAndSaveCompletePlan(prefs, { signal, onStageChange } 
     })
 
   onStageChange?.('timeline')
+  const itineraryPayload = {
+    totalDays: safePrefs.days,
+    destinationIds: selectedIds,
+    ...(destinationSpecs.length ? { destinationSpecs } : {}),
+    preferences: planningPreferences(safePrefs),
+    ...extraContext,
+  }
   let plan = null
   try {
-    plan = await ai.generateItinerary(
-      {
-        totalDays: safePrefs.days,
-        destinationIds: selectedIds,
-        ...(destinationSpecs.length ? { destinationSpecs } : {}),
-        preferences: planningPreferences(safePrefs),
-        ...extraContext,
-      },
-      { signal },
-    )
+    plan = await ai.generateItinerary(itineraryPayload, { signal })
   } catch (aiErr) {
-    if (aiErr?.code !== 'UNAUTHORIZED') throw aiErr
+    if (['INVALID_OUTPUT', 'EMPTY_RESPONSE', 'INVALID_RESPONSE'].includes(aiErr?.code)) {
+      try {
+        plan = await ai.generateItinerary(
+          { ...itineraryPayload, options: { temperature: 0.2 } },
+          { signal },
+        )
+      } catch (retryErr) {
+        if (!RESILIENCE_FORMAT_CODES.has(retryErr?.code)) throw retryErr
+      }
+    } else if (aiErr?.code !== 'UNAUTHORIZED') {
+      throw aiErr
+    }
   }
 
   if (signal?.aborted) throw new Error('Penyusunan timeline dibatalkan.')

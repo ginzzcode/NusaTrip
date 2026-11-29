@@ -720,3 +720,55 @@ test('MOCKED planning: AI-First understands non-keyword slang ("Kota Kembang", "
   await expect(page.getByText('Rp 2.700.000').first()).toBeVisible()
   expect(errors).toEqual([])
 })
+
+test('MOCKED planning: Susun timeline lengkap recovers gracefully when generateItinerary hits INVALID_OUTPUT', async ({ page }) => {
+  const errors = await setup(page)
+  let itineraryAttempts = 0
+
+  await page.route('**/functions/v1/ai', async (route) => {
+    const body = route.request().postDataJSON()
+    if (body.feature === 'generateQuestions') {
+      return route.fulfill({
+        json: {
+          ok: true,
+          data: buildQuestionsResponse(
+            {
+              destination: { value: 'Bandung', status: 'known' },
+              transport: { value: 'pribadi', status: 'known' },
+              companions: { value: 'keluarga', status: 'known' },
+            },
+            [],
+          ),
+        },
+      })
+    }
+    if (body.feature === 'generateItinerary') {
+      itineraryAttempts += 1
+      // Return HTTP 200 INVALID_OUTPUT envelope to simulate schema/format glitch without dead-ending user
+      return route.fulfill({
+        json: { ok: false, error: { code: 'INVALID_OUTPUT', retryable: false } },
+      })
+    }
+    return route.fulfill({ json: { ok: true, data: { recommendations: [] } } })
+  })
+
+  await page.route('**/rest/v1/trips*', async (route) => {
+    if (route.request().method() === 'POST') {
+      const rec = route.request().postDataJSON()
+      return route.fulfill({ json: { id: rec.id } })
+    }
+    await route.fulfill({ json: null })
+  })
+
+  await page.goto(
+    '/rencana?prompt=Dari%20Jakarta%20ke%20Bandung%202%20hari%20bertiga%20naik%20mobil%20pribadi%20budget%204%20juta%20total%20suka%20budaya',
+  )
+  await expect(page.getByRole('button', { name: 'Susun timeline lengkap' })).toBeVisible({ timeout: 10000 })
+  await page.getByRole('button', { name: 'Susun timeline lengkap' }).click()
+
+  await expect(page).toHaveURL(/\/itinerary\/[a-z0-9-]+$/i, { timeout: 15000 })
+  expect(itineraryAttempts).toBe(2)
+  await expect(page.getByText('Jawaban AI tidak memenuhi format yang aman.')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: /Bandung/i })).toBeVisible()
+  expect(errors).toEqual([])
+})

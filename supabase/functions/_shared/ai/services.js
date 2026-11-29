@@ -19,8 +19,14 @@ const isValidCustomDestId = (id) => typeof id === 'string' && /^custom-[a-z0-9][
 
 function unwrapJsonText(raw) {
   const trimmed = typeof raw === 'string' ? raw.trim() : ''
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
-  return fenced ? fenced[1].trim() : trimmed
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)
+  if (fenced) return fenced[1].trim()
+  const firstBrace = trimmed.indexOf('{')
+  const lastBrace = trimmed.lastIndexOf('}')
+  if (firstBrace >= 0 && lastBrace > firstBrace && (!trimmed.startsWith('{') || !trimmed.endsWith('}'))) {
+    return trimmed.slice(firstBrace, lastBrace + 1).trim()
+  }
+  return trimmed
 }
 
 function clampString(value, maxLen = 200) {
@@ -226,101 +232,238 @@ export function normalizeRawQuestionsOutput(raw) {
 function normalizeTimeSlot(rawSlot) {
   const str = clampString(rawSlot, 20).toLowerCase()
   if (['pagi', 'siang', 'sore', 'malam'].includes(str)) return str
-  if (str.includes('morning') || str.includes('fajar') || str.includes('subuh')) return 'pagi'
-  if (str.includes('afternoon')) return 'sore'
-  if (str.includes('noon') || str.includes('midday')) return 'siang'
-  if (str.includes('evening') || str.includes('night')) return 'malam'
+  if (str.includes('morning') || str.includes('fajar') || str.includes('subuh') || str.includes('dini') || str.includes('breakfast') || str.includes('sarapan')) return 'pagi'
+  if (str.includes('afternoon') || str.includes('petang') || str.includes('senja')) return 'sore'
+  if (str.includes('noon') || str.includes('midday') || str.includes('tengah hari') || str.includes('lunch')) return 'siang'
+  if (str.includes('evening') || str.includes('night') || str.includes('dinner') || str.includes('supper')) return 'malam'
+  return undefined
+}
+
+function normalizeRecommendationCategory(rawCat) {
+  if (rawCat === null || rawCat === undefined || rawCat === '') return undefined
+  const cat = clampString(rawCat, 60).toLowerCase()
+  if (!cat) return undefined
+  const matched = ['alam', 'budaya', 'pantai', 'gunung', 'bahari', 'kuliner'].find((c) => cat === c || cat.includes(c))
+  if (matched) return matched
+  if (/sejarah|heritage|tradisi|keraton|candi|muse/.test(cat)) return 'budaya'
+  if (/makan|wisata\s*rasa|jajanan|kafe|kopi/.test(cat)) return 'kuliner'
+  if (/laut|snorkeling|diving|pulau|selam/.test(cat)) return 'bahari'
+  if (/kawah|trek|pendakian|bukit|dataran\s*tinggi/.test(cat)) return 'gunung'
+  if (/air\s*terjun|hutan|danau|sungai|savana|taman/.test(cat)) return 'alam'
   return undefined
 }
 
 export function normalizeRawRecommendationsOutput(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.recommendations)) return raw
   return {
-    ...raw,
     recommendations: raw.recommendations.map((item) => {
       if (!item || typeof item !== 'object' || Array.isArray(item)) return item
       const next = { ...item }
+      if (typeof next.destinationId === 'string') next.destinationId = next.destinationId.trim().slice(0, 200)
+      if (typeof next.explanation === 'string') next.explanation = next.explanation.trim().slice(0, 2000)
+      if (typeof next.rank === 'string' && /^\d+$/.test(next.rank.trim())) {
+        next.rank = parseInt(next.rank.trim(), 10)
+      }
       for (const optStr of ['name', 'area', 'province', 'tagline']) {
         if (optStr in next && (next[optStr] === null || next[optStr] === '')) delete next[optStr]
         else if (typeof next[optStr] === 'string') next[optStr] = next[optStr].trim().slice(0, 200)
       }
       if ('category' in next) {
-        if (next.category === null || next.category === '') delete next.category
-        else if (typeof next.category === 'string') next.category = next.category.trim().toLowerCase()
+        const cleanCat = normalizeRecommendationCategory(next.category)
+        if (cleanCat) next.category = cleanCat
+        else delete next.category
       }
-      if ('daysIdeal' in next && next.daysIdeal === null) delete next.daysIdeal
-      if ('estimatedCostPerPerson' in next && next.estimatedCostPerPerson === null) delete next.estimatedCostPerPerson
+      if ('daysIdeal' in next) {
+        if (next.daysIdeal === null || next.daysIdeal === '') delete next.daysIdeal
+        else {
+          const parsedDays = clampInt(next.daysIdeal, 1, 30, 0)
+          if (parsedDays >= 1) next.daysIdeal = parsedDays
+          else delete next.daysIdeal
+        }
+      }
+      if ('estimatedCostPerPerson' in next) {
+        if (next.estimatedCostPerPerson === null || next.estimatedCostPerPerson === '') delete next.estimatedCostPerPerson
+        else {
+          const numCost = typeof next.estimatedCostPerPerson === 'number'
+            ? next.estimatedCostPerPerson
+            : Number(String(next.estimatedCostPerPerson).replace(/[^\d]/g, ''))
+          if (Number.isFinite(numCost) && numCost >= 0 && numCost <= 1e12) {
+            next.estimatedCostPerPerson = Math.round(numCost)
+          } else {
+            delete next.estimatedCostPerPerson
+          }
+        }
+      }
       if ('isCustom' in next && typeof next.isCustom !== 'boolean') delete next.isCustom
+      if (typeof next.destinationId === 'string' && isValidCustomDestId(next.destinationId) && next.name) {
+        if (next.isCustom === undefined) next.isCustom = true
+        if (!next.province) next.province = next.area || 'Indonesia'
+      }
       return next
     }),
   }
 }
 
-export function normalizeRawItineraryOutput(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.activities)) return raw
+function resolveRequestedDestinationId(rawDestId, input) {
+  const candidate = clampString(rawDestId, 200)
+  const reqIds = Array.isArray(input?.destinationIds) ? input.destinationIds : []
+  if (!reqIds.length) return candidate
+  if (candidate && reqIds.includes(candidate)) return candidate
+  // Keep explicit wrong catalog destinations unmapped so validateItinerary rejects cross-catalog drift.
+  if (candidate && catalogIds.has(candidate)) return candidate
+  if (candidate === 'invented') return candidate
+
+  const specs = Array.isArray(input?.destinationSpecs) ? input.destinationSpecs : []
+  const norm = (s) => String(s || '').toLowerCase().replace(/^custom-/, '').replace(/[^a-z0-9]+/g, '')
+  const candidateNorm = norm(candidate)
+  if (candidateNorm) {
+    for (const spec of specs) {
+      if (norm(spec.id) === candidateNorm || norm(spec.name) === candidateNorm || (spec.area && norm(spec.area) === candidateNorm)) {
+        if (reqIds.includes(spec.id)) return spec.id
+      }
+    }
+    const matchingReq = reqIds.find((id) => norm(id) === candidateNorm)
+    if (matchingReq) return matchingReq
+  }
+  if (reqIds.length === 1 && isValidCustomDestId(reqIds[0])) {
+    return reqIds[0]
+  }
+  return candidate
+}
+
+export function normalizeRawItineraryOutput(raw, input = null) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
+  let rawActivities = Array.isArray(raw.activities) ? raw.activities : null
+  if (!rawActivities && Array.isArray(raw.days)) {
+    rawActivities = raw.days.flatMap((d) =>
+      Array.isArray(d?.activities)
+        ? d.activities.map((a) => ({ ...(a && typeof a === 'object' ? a : {}), day: a?.day ?? d?.day }))
+        : [],
+    )
+  }
+  if (!Array.isArray(rawActivities)) return raw
+
   const cleanTitle = clampString(raw.title ?? raw.tripTitle ?? raw.judul ?? raw.name, 200)
   const cleanSummary = clampString(raw.planningSummary ?? raw.summary, 2000)
   const cleanTransportNote = clampString(raw.transportAllocationNote, 200)
-  const nextRoot = { ...raw }
-  delete nextRoot.tripTitle
-  delete nextRoot.judul
-  delete nextRoot.name
-  delete nextRoot.summary
-  if (cleanTitle) nextRoot.title = cleanTitle
-  else delete nextRoot.title
-  if (cleanSummary) nextRoot.planningSummary = cleanSummary
-  else delete nextRoot.planningSummary
-  if (cleanTransportNote) nextRoot.transportAllocationNote = cleanTransportNote
-  else delete nextRoot.transportAllocationNote
+  const parsedTotalDays = typeof raw.totalDays === 'number'
+    ? raw.totalDays
+    : typeof raw.totalDays === 'string' && /^\d+$/.test(raw.totalDays.trim())
+      ? parseInt(raw.totalDays.trim(), 10)
+      : input?.totalDays
+  const safeMaxDay = clampInt(parsedTotalDays, 1, 30, 30)
+
+  const nextRoot = {
+    ...(parsedTotalDays !== undefined ? { totalDays: parsedTotalDays } : {}),
+    ...(cleanTitle ? { title: cleanTitle } : {}),
+    ...(cleanSummary ? { planningSummary: cleanSummary } : {}),
+    ...(cleanTransportNote ? { transportAllocationNote: cleanTransportNote } : {}),
+  }
 
   if (Array.isArray(raw.stops)) {
-    nextRoot.stops = raw.stops
+    const cleanedStops = raw.stops
       .filter((s) => s && typeof s === 'object' && !Array.isArray(s))
       .slice(0, 20)
       .map((stop) => {
         const cleanStop = {}
-        const destId = clampString(stop.destinationId, 200)
+        const destId = resolveRequestedDestinationId(stop.destinationId ?? stop.name, input)
         if (destId) cleanStop.destinationId = destId
         for (const key of ['name', 'area', 'province', 'lodging', 'travelInMode']) {
           const val = clampString(stop[key], 200)
           if (val) cleanStop[key] = val
         }
-        if (stop.startDay != null) cleanStop.startDay = clampInt(stop.startDay, 1, 30, 1)
-        if (stop.endDay != null) cleanStop.endDay = clampInt(stop.endDay, 1, 30, 1)
-        if (typeof stop.travelInHours === 'number' && Number.isFinite(stop.travelInHours)) {
-          cleanStop.travelInHours = Math.max(0.2, Math.min(48, Math.round(stop.travelInHours * 10) / 10))
+        if (stop.startDay != null) cleanStop.startDay = clampInt(stop.startDay, 1, safeMaxDay, 1)
+        if (stop.endDay != null) {
+          const endVal = clampInt(stop.endDay, 1, safeMaxDay, cleanStop.startDay || safeMaxDay)
+          cleanStop.endDay = cleanStop.startDay ? Math.max(cleanStop.startDay, endVal) : endVal
         }
-        if (typeof stop.stayAndActivitiesBudgetShare === 'number' && Number.isFinite(stop.stayAndActivitiesBudgetShare) && stop.stayAndActivitiesBudgetShare >= 0) {
-          cleanStop.stayAndActivitiesBudgetShare = Math.min(1e12, Math.round(stop.stayAndActivitiesBudgetShare))
+        if (stop.travelInHours !== undefined && stop.travelInHours !== null && stop.travelInHours !== '') {
+          const hrs = typeof stop.travelInHours === 'number'
+            ? stop.travelInHours
+            : parseFloat(String(stop.travelInHours).replace(',', '.').match(/\d+(?:\.\d+)?/)?.[0])
+          if (Number.isFinite(hrs)) {
+            cleanStop.travelInHours = Math.max(0.2, Math.min(48, Math.round(hrs * 10) / 10))
+          }
         }
-        if (typeof stop.transportBudgetShare === 'number' && Number.isFinite(stop.transportBudgetShare) && stop.transportBudgetShare >= 0) {
-          cleanStop.transportBudgetShare = Math.min(1e12, Math.round(stop.transportBudgetShare))
+        for (const shareKey of ['stayAndActivitiesBudgetShare', 'transportBudgetShare']) {
+          if (stop[shareKey] !== undefined && stop[shareKey] !== null && stop[shareKey] !== '') {
+            const shareNum = typeof stop[shareKey] === 'number'
+              ? stop[shareKey]
+              : Number(String(stop[shareKey]).replace(/[^\d]/g, ''))
+            if (Number.isFinite(shareNum) && shareNum >= 0) {
+              cleanStop[shareKey] = Math.min(1e12, Math.round(shareNum))
+            }
+          }
         }
         return cleanStop
       })
-  } else {
-    delete nextRoot.stops
+      .filter((s) => Boolean(s.destinationId))
+    if (cleanedStops.length) nextRoot.stops = cleanedStops
+  }
+
+  const normalizedActs = rawActivities.slice(0, 120).map((item, idx) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item
+    const parsedDay = typeof item.day === 'number'
+      ? item.day
+      : typeof item.day === 'string' && /^\d+$/.test(item.day.trim())
+        ? parseInt(item.day.trim(), 10)
+        : item.day
+    const parsedOrder = typeof item.order === 'number'
+      ? item.order
+      : typeof item.order === 'string' && /^\d+$/.test(item.order.trim())
+        ? parseInt(item.order.trim(), 10)
+        : item.order
+    const destId = resolveRequestedDestinationId(item.destinationId, input)
+    const idVal = clampString(item.id, 200) || `act-${parsedDay ?? 1}-${idx + 1}`
+    const descVal = clampString(item.description ?? item.detail ?? item.summary ?? item.title, 2000)
+      || 'Aktivitas sesuai rencana perjalanan.'
+    const rawMins = item.suggestedVisitMinutes ?? item.durationMinutes ?? item.duration
+    const minsVal = rawMins !== undefined && rawMins !== null && rawMins !== ''
+      ? clampInt(rawMins, 5, 720, 90)
+      : 90
+
+    const next = {
+      id: idVal,
+      day: parsedDay,
+      order: parsedOrder,
+      destinationId: destId,
+      description: descVal,
+      suggestedVisitMinutes: minsVal,
+    }
+
+    for (const optKey of ['title', 'startTime', 'endTime', 'placeQuery', 'transportNote']) {
+      const cleaned = clampString(item[optKey], 200)
+      if (cleaned) {
+        next[optKey] = (optKey === 'startTime' || optKey === 'endTime')
+          ? (normalizeTimeString(cleaned) || cleaned)
+          : cleaned
+      }
+    }
+
+    const slot = 'timeSlot' in item ? normalizeTimeSlot(item.timeSlot) : undefined
+    if (slot) next.timeSlot = slot
+    else if (next.startTime) {
+      const derivedSlot = inferSlotFromTime(next.startTime)
+      if (derivedSlot) next.timeSlot = derivedSlot
+    }
+    return next
+  })
+
+  // Normalize 0-based daily order indices (only if that day starts at 0).
+  const zeroIndexedDays = new Set(
+    normalizedActs.filter((a) => a && typeof a === 'object' && a.order === 0 && typeof a.day === 'number').map((a) => a.day),
+  )
+  if (zeroIndexedDays.size > 0) {
+    for (const act of normalizedActs) {
+      if (act && typeof act === 'object' && zeroIndexedDays.has(act.day) && typeof act.order === 'number') {
+        act.order += 1
+      }
+    }
   }
 
   return {
     ...nextRoot,
-    activities: raw.activities.map((item) => {
-      if (!item || typeof item !== 'object' || Array.isArray(item)) return item
-      const next = { ...item }
-      if ('timeSlot' in next) {
-        const slot = normalizeTimeSlot(next.timeSlot)
-        if (slot) next.timeSlot = slot
-        else delete next.timeSlot
-      }
-      for (const optKey of ['title', 'startTime', 'endTime', 'placeQuery', 'transportNote']) {
-        if (optKey in next && (next[optKey] === null || next[optKey] === '')) {
-          delete next[optKey]
-        } else if (typeof next[optKey] === 'string') {
-          next[optKey] = next[optKey].trim().slice(0, 200)
-        }
-      }
-      return next
-    }),
+    activities: normalizedActs,
   }
 }
 
@@ -975,7 +1118,19 @@ export function createAIServices(client) {
       { role: 'user', content: JSON.stringify({ taskData: input, catalog }) },
     ]
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const raw = await client.complete({ messages, json: true, ...options })
+      let raw = ''
+      try {
+        raw = await client.complete({ messages, json: true, ...options })
+      } catch (clientError) {
+        if (!(clientError instanceof AIError) || clientError.code !== 'INVALID_OUTPUT' || attempt === 1) {
+          throw clientError
+        }
+        messages.push({
+          role: 'user',
+          content: 'Jawaban sebelumnya terpotong karena terlalu panjang. Kembalikan 1 objek JSON utuh yang jauh lebih ringkas (description singkat <= 15 kata, maksimal 2-3 aktivitas per hari).',
+        })
+        continue
+      }
       try {
         const jsonObj = JSON.parse(unwrapJsonText(raw))
         const prepared = preparse ? preparse(jsonObj) : jsonObj
@@ -989,8 +1144,10 @@ export function createAIServices(client) {
         if (error instanceof AIError && error.code !== 'INVALID_OUTPUT') throw error
         if (attempt === 1) throw new AIError('INVALID_OUTPUT')
         // One repair, without forwarding validation internals or provider errors.
-        messages.push({ role: 'assistant', content: raw.slice(0, 24000) },
-          { role: 'user', content: FEATURE_REPAIR_HINTS[feature] || 'The previous JSON failed validation. Return a corrected JSON object matching the original contract and catalog. Do not add facts or fields.' })
+        messages.push(
+          { role: 'assistant', content: raw.slice(0, 24000) },
+          { role: 'user', content: FEATURE_REPAIR_HINTS[feature] || 'The previous JSON failed validation. Return a corrected JSON object matching the original contract and catalog. Do not add facts or fields.' },
+        )
       }
     }
   }
@@ -1035,7 +1192,7 @@ export function createAIServices(client) {
         }
         if (input.destinationIds.some((id) => !seen.has(id))) throw new AIError('INVALID_OUTPUT')
         return { ...validateItinerary(output, new Set(input.destinationIds)), facts: { prices: null, openingHours: null, roadRoutes: null, distances: null, travelDurations: null }, visitDurationStatus: 'suggested' }
-      }, input.options, normalizeRawItineraryOutput)
+      }, input.options, (raw) => normalizeRawItineraryOutput(raw, input))
     },
     modifyItinerary: (input, trip) => {
       const allowed = collectTripAllowedIds(trip)

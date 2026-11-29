@@ -762,3 +762,90 @@ test('generateQuestions strips hallucinated budget/question strings from origin 
   assert.equal(out.preferences.budget.value, 5000000)
   assert.deepEqual(out.questions.map((q) => q.targetField), ['origin'])
 })
+
+test('recommendDestinations normalizes prose-wrapped fences, Indonesian categories, string numbers, and custom destination defaults', async () => {
+  const wrapped = `Berikut rekomendasi pilihan AI:
+\`\`\`json
+{
+  "summary": "Cocok buat liburan akhir pekan",
+  "recommendations": [
+    {
+      "destinationId": "custom-dieng",
+      "rank": "1",
+      "name": "Dieng Plateau",
+      "category": "dataran tinggi & budaya",
+      "daysIdeal": "2 hari",
+      "estimatedCostPerPerson": "Rp 1.200.000",
+      "explanation": "Dataran tinggi sejuk dengan wisata candi dan telaga."
+    }
+  ]
+}
+\`\`\``
+  const res = await mockServices([wrapped]).recommendDestinations({ promptContext: 'Pilihin dataran tinggi sejuk 2 hari' })
+  assert.equal(res.recommendations.length, 1)
+  assert.equal(res.recommendations[0].destinationId, 'custom-dieng')
+  assert.equal(res.recommendations[0].rank, 1)
+  assert.equal(res.recommendations[0].isCustom, true)
+  assert.equal(res.recommendations[0].province, 'Indonesia')
+  assert.equal(res.recommendations[0].category, 'budaya')
+  assert.equal(res.recommendations[0].daysIdeal, 2)
+  assert.equal(res.recommendations[0].estimatedCostPerPerson, 1200000)
+})
+
+test('generateItinerary normalizes wrapped JSON, custom destination aliases, string types, 0-based order, and strict extra keys', async () => {
+  const messyItinerary = `Rencana perjalanan kamu sudah siap:
+{
+  "totalDays": "2",
+  "title": "Wisata Santai Bandung",
+  "notes": "Bawa jaket hangat",
+  "stops": [
+    {
+      "destinationId": "Bandung",
+      "name": "Bandung",
+      "lodging": "Hotel Dago",
+      "travelInHours": "0",
+      "stayAndActivitiesBudgetShare": "2500000",
+      "transportBudgetShare": "300000",
+      "extraStopNote": "ignored"
+    }
+  ],
+  "activities": [
+    {
+      "day": "1",
+      "order": 0,
+      "destinationId": "Lembang",
+      "title": "Sarapan Lembang",
+      "startTime": "08.30",
+      "timeSlot": "sarapan",
+      "detail": "Ngopi dan sarapan udara sejuk.",
+      "suggestedVisitMinutes": "90",
+      "tips": "Datang pagi"
+    },
+    {
+      "day": 2,
+      "order": 0,
+      "destinationId": "custom-bandung",
+      "title": "Kuliner Braga",
+      "description": "Menjelajah kuliner legendaris Jalan Braga.",
+      "suggestedVisitMinutes": 900,
+      "category": "kuliner"
+    }
+  ]
+}`
+  const res = await mockServices([messyItinerary]).generateItinerary({
+    totalDays: 2,
+    destinationIds: ['custom-bandung'],
+    destinationSpecs: [{ id: 'custom-bandung', name: 'Bandung', province: 'Jawa Barat' }],
+  })
+  assert.equal(res.totalDays, 2)
+  assert.equal(res.stops[0].destinationId, 'custom-bandung')
+  assert.equal(res.stops[0].travelInHours, 0.2)
+  assert.equal(res.stops[0].stayAndActivitiesBudgetShare, 2500000)
+  assert.equal(res.stops[0].transportBudgetShare, 300000)
+  assert.equal(res.activities[0].destinationId, 'custom-bandung')
+  assert.equal(res.activities[0].order, 1)
+  assert.equal(res.activities[0].startTime, '08:30')
+  assert.equal(res.activities[0].timeSlot, 'pagi')
+  assert.equal(res.activities[1].order, 1)
+  assert.equal(res.activities[1].suggestedVisitMinutes, 720)
+})
