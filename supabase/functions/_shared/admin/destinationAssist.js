@@ -5,6 +5,7 @@ import { readConfig } from '../ai/config.js'
 
 const PHOTO_HOSTS = new Set(['upload.wikimedia.org', 'thumb.wikimedia.org'])
 const emptyPhoto = { photo: '', photoCreditUrl: '', photoTitle: '' }
+const REPAIR_HINT = 'Jawaban sebelumnya bukan objek JSON utuh. Kembalikan satu objek JSON dengan kunci destinations berisi array. Perpendek ringkasan dan jangan pakai markdown.'
 
 function cleanText(value, maxLen = 200) {
   if (typeof value !== 'string') return ''
@@ -23,19 +24,19 @@ function safeHttpUrl(raw) {
 
 function buildMessages(names) {
   const contract = {
-    instruction: 'Kembalikan HANYA array JSON. Setiap elemen mengikuti kontrak ini.',
+    instruction: 'Kembalikan HANYA satu objek JSON dengan kunci destinations berisi array. Setiap elemen mengikuti kontrak ini.',
     fields: {
       name: 'string, samakan dengan nama yang diminta',
       province: `string, salah satu dari ${JSON.stringify(provinces)}`,
       area: 'string, kabupaten/kota atau wilayah singkat',
       category: `string, salah satu dari ${JSON.stringify(categories.map((item) => item.id))}`,
-      tagline: 'string maksimal 160 karakter',
-      summary: 'string bahasa Indonesia maksimal 800 karakter, dua sampai tiga kalimat',
+      tagline: 'string maksimal 120 karakter',
+      summary: 'string bahasa Indonesia maksimal 500 karakter, dua kalimat',
       budgetFrom: 'integer IDR, kisaran kasar biaya per orang untuk 3 hari 2 malam, bukan tarif resmi',
       daysIdeal: 'integer 1 sampai 14',
-      bestMonths: 'array maksimal 4 nama bulan Indonesia lengkap',
-      tags: 'array maksimal 5 string pendek',
-      interests: `array subset dari ${JSON.stringify(interestOptions.map((item) => item.id))}`,
+      bestMonths: 'array maksimal 3 nama bulan Indonesia lengkap',
+      tags: 'array maksimal 4 string pendek',
+      interests: `array subset dari ${JSON.stringify(interestOptions.map((item) => item.id))}, maksimal 4`,
       alt: 'string deskripsi foto untuk pembaca layar',
       photoQuery: 'string singkat berisi istilah pencarian foto yang spesifik',
       needsReview: 'boolean, true bila provinsi atau kategori tidak yakin',
@@ -61,19 +62,45 @@ function buildMessages(names) {
 }
 
 function extractJsonArray(content) {
-  const cleaned = String(content || '')
-    .replace(/^\s*```(?:json)?\s*/i, '')
-    .replace(/\s*```\s*$/, '')
-  const start = cleaned.indexOf('[')
-  const end = cleaned.lastIndexOf(']')
-  if (start < 0 || end <= start) throw new AIError('INVALID_OUTPUT')
-  try {
-    const parsed = JSON.parse(cleaned.slice(start, end + 1))
-    if (!Array.isArray(parsed)) throw new AIError('INVALID_OUTPUT')
-    return parsed
-  } catch {
-    throw new AIError('INVALID_OUTPUT')
+  const trimmed = String(content || '').trim()
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)
+  const candidate = fenced ? fenced[1].trim() : trimmed
+  const candidates = [candidate]
+
+  const firstBrace = candidate.indexOf('{')
+  const lastBrace = candidate.lastIndexOf('}')
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    candidates.push(candidate.slice(firstBrace, lastBrace + 1))
   }
+
+  for (const text of candidates) {
+    try {
+      const parsed = JSON.parse(text)
+      if (Array.isArray(parsed)) return parsed
+      if (parsed && typeof parsed === 'object') {
+        const wrapped = ['destinations', 'drafts', 'data', 'items']
+          .map((key) => parsed[key])
+          .find((value) => Array.isArray(value))
+        if (wrapped) return wrapped
+        const firstArray = Object.values(parsed).find((value) => Array.isArray(value))
+        if (firstArray) return firstArray
+      }
+    } catch {
+      continue
+    }
+  }
+
+  const start = candidate.indexOf('[')
+  const end = candidate.lastIndexOf(']')
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = JSON.parse(candidate.slice(start, end + 1))
+      if (Array.isArray(parsed)) return parsed
+    } catch {
+      // Fall through to the normalized format error.
+    }
+  }
+  throw new AIError('INVALID_OUTPUT')
 }
 
 function numberInRange(value, fallback, min, max) {
@@ -175,7 +202,7 @@ export async function searchWikimediaPhoto(query, { fetchImpl = fetch } = {}) {
   return emptyPhoto
 }
 
-export async function generateDestinationDrafts({ env, names, fetchImpl = fetch }) {
+export async function generateDestinationDrafts({ env, names, fetchImpl = fetch, aiFetchImpl = fetch }) {
   const cleanNames = (Array.isArray(names) ? names : [])
     .map((item) => cleanText(item, 120))
     .filter(Boolean)
@@ -183,17 +210,40 @@ export async function generateDestinationDrafts({ env, names, fetchImpl = fetch 
   if (!cleanNames.length) throw new AIError('INVALID_INPUT')
 
   const config = readConfig(env)
-  const client = createAIClient(config)
-  const content = await client.complete({
-    messages: buildMessages(cleanNames),
-    maxTokens: Math.min(config.maxTokens, 4000),
-    temperature: 0.3,
-    json: true,
-  })
+  const client = createAIClient(config, { fetchImpl: aiFetchImpl })
+  const messages = buildMessages(cleanNames)
+  let drafts = []
 
-  const drafts = extractJsonArray(content)
-    .slice(0, cleanNames.length)
-    .map((raw, index) => normalizeDraft(raw, cleanNames[index]))
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let raw = ''
+    try {
+      raw = await client.complete({
+        messages,
+        maxTokens: Math.min(config.maxTokens, 4000),
+        temperature: 0.3,
+        json: true,
+      })
+    } catch (error) {
+      if (!(error instanceof AIError) || error.code !== 'INVALID_OUTPUT' || attempt === 1) throw error
+      messages.push({ role: 'user', content: REPAIR_HINT })
+      continue
+    }
+
+    try {
+      drafts = extractJsonArray(raw)
+        .slice(0, cleanNames.length)
+        .map((item, index) => normalizeDraft(item, cleanNames[index]))
+      break
+    } catch (error) {
+      if (!(error instanceof AIError) || error.code !== 'INVALID_OUTPUT' || attempt === 1) throw error
+      messages.push(
+        { role: 'assistant', content: raw.slice(0, 12000) },
+        { role: 'user', content: REPAIR_HINT },
+      )
+    }
+  }
+
+  if (!drafts.length) throw new AIError('INVALID_OUTPUT')
 
   const photos = await mapWithLimit(drafts, 6, (draft) => searchWikimediaPhoto(draft.photoQuery, { fetchImpl }))
   return drafts.map((draft, index) => ({ ...draft, ...photos[index] }))

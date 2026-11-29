@@ -31,7 +31,7 @@ const DESTINATION_KEYWORDS = [
   { keys: ['way kambas', 'gajah sumatera', 'lampung'], id: 'way-kambas', label: 'Way Kambas dan Gajah Sumatera' },
   { keys: ['bintan', 'penyengat', 'tanjung pinang', 'kepulauan riau', 'batam'], id: 'bintan-penyengat', label: 'Bintan dan Pulau Penyengat' },
   { keys: ['kota tua', 'fatahillah', 'jakarta', 'sunda kelapa'], id: 'kota-tua-jakarta', label: 'Kota Tua Jakarta' },
-  { keys: ['kawah putih', 'ciwidey', 'bandung', 'jawa barat'], id: 'kawah-putih', label: 'Kawah Putih Ciwidey' },
+  { keys: ['kawah putih', 'ciwidey', 'jawa barat'], id: 'kawah-putih', label: 'Kawah Putih Ciwidey' },
   { keys: ['ujung kulon', 'panaitan', 'pulau peucang', 'banten'], id: 'ujung-kulon', label: 'Ujung Kulon dan Panaitan' },
   { keys: ['pontianak', 'tugu khatulistiwa', 'kalimantan barat'], id: 'pontianak-khatulistiwa', label: 'Pontianak dan Tugu Khatulistiwa' },
   { keys: ['tanjung puting', 'orangutan', 'klotok', 'kalimantan tengah'], id: 'tanjung-puting', label: 'Tanjung Puting dan Orangutan' },
