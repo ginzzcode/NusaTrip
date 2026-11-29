@@ -98,3 +98,35 @@ test('generateDestinationDrafts mengembalikan INVALID_OUTPUT setelah dua kali ga
     { code: 'INVALID_OUTPUT' },
   )
 })
+
+test('generateDestinationDrafts memulihkan entri lengkap dari jawaban array yang terpotong', async () => {
+  const drafts = await generateDestinationDrafts({
+    env,
+    names: ['Pantai Uji', 'Danau Uji'],
+    aiFetchImpl: async () => aiReply(`{"destinations":[${JSON.stringify(draft)},{"name":"Danau Uji"`),
+    fetchImpl: noPhotoFetch,
+  })
+
+  assert.equal(drafts.length, 1)
+  assert.equal(drafts[0].name, 'Pantai Uji')
+})
+
+test('generateDestinationDrafts membagi 20 nama menjadi beberapa permintaan AI yang lebih pendek', async () => {
+  const names = Array.from({ length: 20 }, (_, index) => `Tempat Uji ${index + 1}`)
+  let calls = 0
+  const drafts = await generateDestinationDrafts({
+    env,
+    names,
+    aiFetchImpl: async () => {
+      calls += 1
+      const current = (calls - 1) * 5
+      const batch = names.slice(current, current + 5).map((name) => ({ ...draft, name }))
+      return aiReply(JSON.stringify({ destinations: batch }))
+    },
+    fetchImpl: noPhotoFetch,
+  })
+
+  assert.equal(calls, 4)
+  assert.equal(drafts.length, 20)
+  assert.equal(drafts[19].name, 'Tempat Uji 20')
+})
