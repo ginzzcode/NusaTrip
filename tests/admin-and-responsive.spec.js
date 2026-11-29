@@ -77,6 +77,7 @@ test('admin panel: auth gate, AI/user charts, dan live About Me round-trip', asy
   await page.getByLabel('Nama pembuat / tim').fill('Studio Uji NusaTrip')
   await page.getByLabel('Email kontak publik').fill('studio@nusatrip.example')
   await page.getByLabel('Perkenalan utama').fill('Dikembangkan untuk membantu penyusunan liburan Nusantara.')
+  await page.getByRole('button', { name: 'Edit' }).first().click()
   await page.getByLabel('Nama lengkap').first().fill('Dimas Pratama')
 
   await page.getByRole('button', { name: /Tambah tombol/ }).first().click()
