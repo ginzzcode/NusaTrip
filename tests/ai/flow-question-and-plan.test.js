@@ -557,3 +557,31 @@ test('buildConversationalAssistantTurn suppresses re-asked AI questions and clea
   assert.doesNotMatch(reaskTurn.text, /dari kota mana/i)
   assert.deepEqual(reaskTurn.askedFields, ['transport'])
 })
+
+test('anti-hallucination: budget/question phrases like "5 juta cukup ga" never become origin or destination', () => {
+  const promptAttempt = extractPreferences('Mau liburan 3 hari dari juta cukup ga ke Bandung?')
+  assert.equal(promptAttempt.origin.status, 'unknown')
+  assert.equal(promptAttempt.origin.value, null)
+
+  const basePrefs = extractPreferences('Mau jalan-jalan 2 hari ke Bandung')
+  basePrefs.origin = { status: 'unknown', value: null }
+
+  const replyBudgetQuestion = extractConversationalReply('5 juta cukup ga?', basePrefs, ['origin'])
+  assert.equal(replyBudgetQuestion.patch.origin, undefined)
+  assert.equal(replyBudgetQuestion.patch.budget?.value, 5000000)
+
+  const replyBudgetWithOrigin = extractConversationalReply('Jakarta, budget 5 juta cukup ga?', basePrefs, ['origin'])
+  assert.equal(replyBudgetWithOrigin.patch.origin?.value, 'Jakarta')
+  assert.equal(replyBudgetWithOrigin.patch.budget?.value, 5000000)
+
+  const adapted = adaptivePreferences(
+    {
+      origin: { value: 'Juta Cukup Ga', status: 'known' },
+      destination: { value: 'Budget 3 Jt', status: 'known' },
+      duration: { value: 2, status: 'known' },
+    },
+    unknownPreferences(),
+  )
+  assert.equal(adapted.origin.status, 'unknown')
+  assert.equal(adapted.destination.status, 'unknown')
+})

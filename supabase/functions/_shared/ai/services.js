@@ -29,6 +29,16 @@ function clampString(value, maxLen = 200) {
   return value.trim().slice(0, maxLen)
 }
 
+const isHallucinatedPlaceText = (rawStr) => {
+  const s = String(rawStr || '').trim()
+  if (!s || /[\d?!]/.test(s)) return true
+  if (/\b(?:juta|jt|jutaan|miliar|milyar|ribu|rb|ribuan|rp|idr|cukup|kurang|budget|anggaran|modal|duit|uang|berapa|gimana|bagaimana|ga|gak|ngga|nggak|enggak|tdk|tidak|bukan|belum|tau|tahu|pilihin|terserah|bebas|bingung|mana|situ|sini|sana|apakah|kah|rumah|kemarin|besok)\b/i.test(s)) {
+    return true
+  }
+  const words = s.split(/\s+/).filter(Boolean)
+  return words.length === 0 || words.length > 5
+}
+
 function normalizeRawPreferences(rawPrefs) {
   const source = rawPrefs && typeof rawPrefs === 'object' && !Array.isArray(rawPrefs) ? rawPrefs : {}
   const result = {}
@@ -84,6 +94,10 @@ function normalizeRawPreferences(rawPrefs) {
       else if (lower.includes('kapal') || lower.includes('feri')) value = 'kapal'
       else if (lower.includes('pesawat')) value = 'pesawat'
       else value = rawStr || null
+    } else if (key === 'origin' || key === 'destination') {
+      const first = Array.isArray(value) ? value[0] : value
+      const str = clampString(first, 200)
+      value = str && !isHallucinatedPlaceText(str) ? str : null
     } else {
       const first = Array.isArray(value) ? value[0] : value
       const str = clampString(first, 200)

@@ -842,3 +842,18 @@ test('user-alignment: prompt tanpa tujuan/asal menanyakan keduanya, custom kota 
 
   expect(errors).toEqual([])
 })
+
+test('login: fitur akun demo tersembunyi di browser pengguna biasa (non-webdriver)', async ({ page }) => {
+  const errors = collectErrors(page)
+  await page.addInitScript(() => {
+    Object.defineProperty(window.navigator, 'webdriver', {
+      configurable: true,
+      get: () => false,
+    })
+  })
+  await page.goto('/login')
+  await expect(page.getByRole('button', { name: /Masuk ke NusaTrip/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Gunakan Akun Demo Pengujian Cepat' })).toHaveCount(0)
+  await expect(page.getByText('Mode Pratinjau / Pengujian Pengembang aktif.')).toHaveCount(0)
+  expect(errors).toEqual([])
+})

@@ -1,5 +1,6 @@
 import { destinationById, destinationList, interestOptions, transportModes } from '../data/destinations.js'
 import { haversineKm, resolveOriginLocation } from '../data/originCoordinates.js'
+import { isPlausiblePlaceValue } from './adaptiveExtractor.js'
 import { assignTimelineSchedule, calibrateCostsToUserBudget, recalcCosts } from './itineraryMock.js'
 import { estimateBudget } from './recommendMock.js'
 import { estimateLeg } from '../data/routes.js'
@@ -206,8 +207,11 @@ export function toCustomDestinationId(name = '') {
 
 export function adaptivePreferences(extracted, empty) {
   const prefs = { ...empty }
-  for (const key of ['origin', 'duration', 'travellers', 'interests', 'travelStyle', 'transport', 'accommodation', 'dates']) {
+  for (const key of ['duration', 'travellers', 'interests', 'travelStyle', 'transport', 'accommodation', 'dates']) {
     if (extracted[key]?.value != null) prefs[key] = extracted[key]
+  }
+  if (extracted.origin?.value != null && isPlausiblePlaceValue(extracted.origin.value)) {
+    prefs.origin = extracted.origin
   }
   const rawValue = String(extracted.destination?.value ?? '').trim()
   const isOpenChoice =
@@ -239,7 +243,7 @@ export function adaptivePreferences(extracted, empty) {
         destinationText: cleanDest,
         label: destination.name,
       }
-    } else if (extracted.destination.status === 'known') {
+    } else if (extracted.destination.status === 'known' && isPlausiblePlaceValue(cleanDest)) {
       prefs.destination = {
         status: 'known',
         value: 'custom',

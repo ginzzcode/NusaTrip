@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, ShieldCheck, Sparkles } from 'lucide-react'
 import DepthCard from '../components/ui/DepthCard'
 import { useAuth } from '../features/auth/useAuth'
+import { isDemoAuthEnabled } from '../services/authService'
 import { extractOAuthCallbackParams, formatGoogleAuthError, sanitizeReturnTo } from '../lib/authHelpers'
 
 export default function LoginPage() {
@@ -31,6 +32,7 @@ export default function LoginPage() {
   const [successMsg, setSuccessMsg] = useState('')
 
   const isBusy = loading || googleLoading
+  const showDemoAuth = isDemoAuthEnabled()
 
   useEffect(() => {
     const oauthParams = extractOAuthCallbackParams(location.search, location.hash)
@@ -93,6 +95,7 @@ export default function LoginPage() {
   }
 
   const handleQuickDemo = async () => {
+    if (!showDemoAuth) return
     setErrorMsg('')
     setLoading(true)
     try {
@@ -332,19 +335,21 @@ export default function LoginPage() {
               </button>
             </form>
 
-            <div className="card-cream mt-5 p-3.5 text-center">
-              <p className="text-[11.5px] font-medium text-coffee">
-                Mode Pratinjau / Pengujian Pengembang aktif.
-              </p>
-              <button
-                type="button"
-                onClick={handleQuickDemo}
-                disabled={isBusy}
-                className="mt-1.5 inline-flex min-h-[36px] items-center text-xs font-semibold text-ebony underline decoration-ebony/40 underline-offset-4 hover:text-cafe-noir"
-              >
-                Gunakan Akun Demo Pengujian Cepat
-              </button>
-            </div>
+            {showDemoAuth ? (
+              <div className="card-cream mt-5 p-3.5 text-center">
+                <p className="text-[11.5px] font-medium text-coffee">
+                  Mode Pratinjau / Pengujian Pengembang aktif.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleQuickDemo}
+                  disabled={isBusy}
+                  className="mt-1.5 inline-flex min-h-[36px] items-center text-xs font-semibold text-ebony underline decoration-ebony/40 underline-offset-4 hover:text-cafe-noir"
+                >
+                  Gunakan Akun Demo Pengujian Cepat
+                </button>
+              </div>
+            ) : null}
           </DepthCard>
         </div>
       </div>

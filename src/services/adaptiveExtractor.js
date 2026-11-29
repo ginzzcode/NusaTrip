@@ -136,9 +136,51 @@ const NON_PLACE_STOPWORDS = new Set([
   'wisata', 'liburan', 'rencana', 'traveling', 'travelling', 'budget', 'anggaran', 'dana', 'biaya',
   'hemat', 'santai', 'keluarga', 'pasangan', 'teman', 'temen', 'sendiri', 'rombongan', 'hari', 'minggu',
   'orang', 'rp', 'idr', 'hotel', 'villa', 'vila', 'destinasi', 'suatu', 'indonesia', 'total', 'semua',
-  'bebas', 'terserah', 'bingung', 'belum', 'tau', 'tahu', 'aja', 'dong', 'nih', 'ya', 'oke', 'siap',
+  'bebas', 'terserah', 'bingung', 'belum', 'tau', 'tahu', 'aja', 'dong', 'nih', 'ya', 'yah', 'oke', 'siap',
   'pesawat', 'kereta', 'kapal', 'sewa', 'mobil', 'motor', 'kuliner', 'budaya', 'bahari',
+  'juta', 'jt', 'jutaan', 'miliar', 'milyar', 'ribu', 'rb', 'ribuan', 'cukup', 'kurang', 'lebih', 'pas',
+  'ga', 'gak', 'ngga', 'nggak', 'enggak', 'tdk', 'tidak', 'bukan', 'bisa', 'boleh', 'mungkin', 'kira',
+  'kalau', 'kalo', 'misal', 'misalnya', 'berapa', 'gimana', 'bagaimana', 'kenapa', 'kapan', 'siapa',
+  'apa', 'apakah', 'kah', 'uang', 'duit', 'modal', 'ongkos', 'harga', 'tarif', 'tiket', 'mahal', 'murah',
+  'per', 'tiap', 'setiap', 'buat', 'untuk', 'sama', 'bareng', 'dengan', 'tanpa', 'awal', 'akhir',
+  'mulai', 'sampai', 'hingga', 'pagi', 'siang', 'sore', 'malam', 'subuh', 'kemarin', 'besok', 'lusa',
+  'nanti', 'sekarang', 'tadi', 'tanggal', 'bulan', 'tahun', 'rumah', 'kantor', 'kos', 'kampus',
+  'pilihin', 'pilih', 'rekomendasi', 'carikan', 'cari', 'saran', 'usulan', 'berdua', 'bertiga', 'berempat',
+  'berlima', 'seorang', 'satu', 'dua', 'tiga', 'empat', 'lima', 'aku', 'saya', 'kami', 'kita', 'kamu',
+  'kalian', 'mereka', 'dia', 'nya', 'yg', 'yang', 'itu', 'ini', 'ingin', 'mau', 'pengen', 'hendak',
+  'butuh', 'perlu', 'suka', 'senang', 'jalan', 'pergi', 'berangkat', 'pulang', 'balik', 'sih', 'deh',
+  'tuh', 'yuk', 'kuy', 'dari', 'ke', 'menuju', 'asal', 'harian', 'totalan', 'keseluruhan', 'standar',
 ])
+
+const PLACE_PREFIX_NOISE_REGEX =
+  /^(?:dari|berangkat|asal|mulai|kota|kabupaten|kab\.?|provinsi|daerah|wilayah|area|sekitar(?:an)?)\s+/i
+
+const HALLUCINATED_PLACE_WORD_REGEX =
+  /\b(?:juta|jt|jutaan|miliar|milyar|ribu|rb|ribuan|rp|idr|cukup|kurang|budget|anggaran|modal|duit|uang|ongkos|harga|tarif|mahal|murah|berapa|gimana|bagaimana|kenapa|kapan|siapa|apakah|ga|gak|ngga|nggak|enggak|tdk|tidak|bukan|belum|tau|tahu|pilihin|terserah|bebas|bingung|mana|situ|sini|sana|rumah|kantor|pagi|siang|sore|malam|kemarin|besok|lusa)\b/i
+
+export function isPlausiblePlaceValue(rawValue) {
+  const str = String(rawValue || '').trim()
+  if (!str || str.length < 2) return false
+  if (matchKnownCity(str)) return true
+  if (/[\d?!]/.test(str)) return false
+  if (HALLUCINATED_PLACE_WORD_REGEX.test(str)) return false
+  const cleaned = str
+    .replace(PLACE_PREFIX_NOISE_REGEX, '')
+    .replace(/[&,/().-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+  if (!cleaned || cleaned.length < 2) return false
+  const words = cleaned.split(' ').filter(Boolean)
+  if (words.length === 0 || words.length > 5) return false
+  const meaningful = words.filter((w) => !['kota', 'kab', 'kabupaten', 'pulau', 'kepulauan', 'selatan', 'utara', 'barat', 'timur', 'tengah', 'raya', 'dki', 'di'].includes(w))
+  if (meaningful.length === 0) return false
+  if (meaningful.every((w) => NON_PLACE_STOPWORDS.has(w))) return false
+  if (meaningful.some((w) => /^(?:juta|jt|ribu|rb|cukup|ga|gak|ngga|nggak|enggak|budget|berapa|gimana|uang|duit|modal|hari|orang|pax|mau|pengen|ingin)$/.test(w))) {
+    return false
+  }
+  return true
+}
 
 function toTitleCase(value) {
   return String(value || '')
@@ -198,7 +240,7 @@ export function extractPreferences(promptText = '') {
 
   // 1. DESTINASI (hindari salah baca kota setelah kata "dari <kota>" sebagai destinasi)
   const originStopLookahead =
-    '(?=\\s+(?:ke|menuju|di|ingin|mau|pengen|hendak|jalan|wisata|liburan|trip|explore|keliling|sekitar|selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|pakai|pake|menggunakan|suka|aja|sih|ya|\\d)|[,.;!?]|$)'
+    '(?=\\s+(?:ke|menuju|di|ingin|mau|pengen|hendak|jalan|wisata|liburan|trip|explore|keliling|sekitar|selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|pakai|pake|menggunakan|suka|aja|sih|ya|juta|jt|jutaan|ribu|rb|cukup|kurang|gimana|berapa|ga|gak|nggak|kalo|kalau|\\d)|[,.;!?]|$)'
   const textWithoutOrigin = text.replace(
     new RegExp(`(?:berangkat\\s+dari|start\\s+from|start\\s+dari|asal\\s+dari|mulai\\s+dari|dari|asal)\\s+[a-z\\s.]+?${originStopLookahead}`, 'gi'),
     ' ',
@@ -231,13 +273,12 @@ export function extractPreferences(promptText = '') {
   }
   if (result.destination.status === 'unknown') {
     const destPhraseMatch = textWithoutOrigin.match(
-      /(?:ke|menuju|tujuan|(?:wisata|liburan|trip|explore|jalan[- ]?jalan|berlibur|keliling)\s+(?:ke|di|sekitar(?:an)?|area|daerah|wilayah|keliling)?)\s+(?:(?:sekitar(?:an)?|area|daerah|wilayah|kabupaten|kota)\s+)?([a-z][a-z\s]{2,32}?)(?=\s+(?:selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|pakai|pake|menggunakan|suka|yang|\d)|[,.;!?]|$)/i,
+      /(?:ke|menuju|tujuan|(?:wisata|liburan|trip|explore|jalan[- ]?jalan|berlibur|keliling)\s+(?:ke|di|sekitar(?:an)?|area|daerah|wilayah|keliling)?)\s+(?:(?:sekitar(?:an)?|area|daerah|wilayah|kabupaten|kota)\s+)?([a-z][a-z\s]{2,32}?)(?=\s+(?:selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|pakai|pake|menggunakan|suka|yang|juta|jt|cukup|ga|gak|nggak|\d)|[,.;!?]|$)/i,
     )
     if (destPhraseMatch) {
       const candidateRaw = destPhraseMatch[1].trim()
-      const firstWord = candidateRaw.split(/\s+/)[0]
-      if (candidateRaw && !NON_PLACE_STOPWORDS.has(candidateRaw) && !NON_PLACE_STOPWORDS.has(firstWord)) {
-        const cleanDest = matchKnownCity(candidateRaw) || toTitleCase(candidateRaw)
+      const cleanDest = cleanShortPlaceCandidate(candidateRaw)
+      if (cleanDest) {
         result.destination = {
           status: 'known',
           value: 'custom',
@@ -249,17 +290,15 @@ export function extractPreferences(promptText = '') {
     }
   }
 
-  // 2. KOTA KEBERANGKATAN (ORIGIN) — hanya dianggap known bila user eksplisit menulis kota asal
+  // 2. KOTA KEBERANGKATAN (ORIGIN) — hanya dianggap known bila user eksplisit menulis kota asal yang valid
   const originFromMatch = text.match(
     new RegExp(`(?:berangkat\\s+dari|start\\s+from|start\\s+dari|asal\\s+dari|mulai\\s+dari|dari|asal)\\s+([a-zA-Z\\s.]{2,36}?)${originStopLookahead}`, 'i'),
   )
   if (originFromMatch) {
     const candidate = originFromMatch[1].trim()
-    const matched = matchKnownCity(candidate)
+    const matched = matchKnownCity(candidate) || cleanShortPlaceCandidate(candidate)
     if (matched) {
       result.origin = { status: 'known', value: matched }
-    } else if (candidate && !NON_PLACE_STOPWORDS.has(candidate.toLowerCase()) && !candidate.includes('mana')) {
-      result.origin = { status: 'known', value: toTitleCase(candidate) }
     }
   } else {
     const routeArrowMatch = text.match(
@@ -522,17 +561,22 @@ export function evaluateFormCriteria(prefs = {}) {
 }
 
 function cleanShortPlaceCandidate(rawText) {
-  const cleaned = String(rawText || '')
+  const raw = String(rawText || '').trim()
+  if (!raw || /[\d?!]/.test(raw) || HALLUCINATED_PLACE_WORD_REGEX.test(raw)) return ''
+  const cleaned = raw
     .toLowerCase()
-    .replace(/\b(dari|berangkat|asal|kota|di|ke|menuju|aja|saja|sih|dong|ya|nih|kok|deh|saya|aku|kami|kita|mau|rencananya|rencana)\b/gi, ' ')
+    .replace(/\b(dari|berangkat|asal|kota|di|ke|menuju|aja|saja|sih|dong|ya|yah|nih|kok|deh|saya|aku|kami|kita|mau|rencananya|rencana)\b/gi, ' ')
     .replace(/[^a-z\s]/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  if (!cleaned) return ''
+  if (!cleaned || cleaned.length < 2) return ''
+  const matched = matchKnownCity(cleaned)
+  if (matched) return matched
   const words = cleaned.split(' ').filter(Boolean)
   if (words.length === 0 || words.length > 3) return ''
   if (words.some((w) => NON_PLACE_STOPWORDS.has(w))) return ''
-  return matchKnownCity(cleaned) || toTitleCase(cleaned)
+  if (words.some((w) => w.length < 2)) return ''
+  return toTitleCase(cleaned)
 }
 
 /**
@@ -622,6 +666,18 @@ export function extractConversationalReply(replyText = '', currentPrefs = {}, as
     updatedFields.push('destination')
   }
 
+  const isQuestionOrBudgetReply =
+    /\?|\d|\b(?:juta|jt|jutaan|ribu|rb|ribuan|rp|idr|cukup|kurang|budget|anggaran|modal|duit|uang|ga|gak|ngga|nggak|enggak|berapa|gimana|bagaimana|kapan|mungkin|hari|orang|pax)\b/i.test(lower)
+  const hasOtherExplicitField = Boolean(
+    patch.budget ||
+    patch.duration ||
+    patch.transport ||
+    patch.travelGroup ||
+    patch.travellers ||
+    patch.interests?.length ||
+    validationIssues.length,
+  )
+
   if (asked.has('destination') && !patch.destination) {
     if (/(?:pilihin|rekomendasi|carikan|terserah|bebas|belum\s*(?:tau|tahu|ada|menentukan)|kamu\s*aja|apa\s*aja|open)/i.test(lower)) {
       patch.destination = {
@@ -633,7 +689,7 @@ export function extractConversationalReply(replyText = '', currentPrefs = {}, as
       }
       updatedFields.push('destination')
     } else {
-      const destCity = cleanShortPlaceCandidate(trimmed)
+      const destCity = matchKnownCity(lower) || (!isQuestionOrBudgetReply && !hasOtherExplicitField ? cleanShortPlaceCandidate(trimmed) : '')
       if (destCity && !asked.has('origin')) {
         patch.destination = {
           status: 'known',
@@ -648,7 +704,7 @@ export function extractConversationalReply(replyText = '', currentPrefs = {}, as
   }
 
   if (asked.has('origin') && !patch.origin) {
-    const matchedCity = matchKnownCity(lower) || cleanShortPlaceCandidate(trimmed)
+    const matchedCity = matchKnownCity(lower) || (!isQuestionOrBudgetReply && !hasOtherExplicitField ? cleanShortPlaceCandidate(trimmed) : '')
     // Avoid hijacking a destination-only answer when user answered destination in the same sentence without "dari"
     if (matchedCity && (!patch.destination || patch.destination.label?.toLowerCase() !== matchedCity.toLowerCase())) {
       patch.origin = { status: 'known', value: matchedCity }

@@ -5,6 +5,7 @@ import {
   evaluateFormCriteria,
   extractConversationalReply,
   extractPreferences,
+  isPlausiblePlaceValue,
 } from '../services/adaptiveExtractor'
 import { adaptivePreferences } from '../services/aiPlanningAdapter'
 import { buildPlanningPromptPayload, buildPromptAlignedQuestions } from '../lib/aiPromptTemplates'
@@ -70,9 +71,13 @@ function toBackendPreferences(prefs = {}) {
       ? { value: paxNum === 1 ? 'sendiri' : paxNum === 2 ? 'berdua' : 'grup', status: 'known' }
       : { value: null, status: 'unknown' }
 
+  const validOrigin = prefs.origin?.status === 'known' && isPlausiblePlaceValue(prefs.origin?.value)
+    ? { value: String(prefs.origin.value).trim(), status: 'known' }
+    : { value: null, status: 'unknown' }
+
   return {
     destination: destVal ? { value: String(destVal).slice(0, 200), status: 'known' } : { value: null, status: 'unknown' },
-    origin: fieldOrUnknown(prefs.origin),
+    origin: validOrigin,
     dates: prefs.dates?.value && (prefs.dates.value.start || prefs.dates.value.end)
       ? { value: prefs.dates.value, status: prefs.dates.status || 'known' }
       : { value: null, status: 'unknown' },
@@ -567,7 +572,7 @@ export function useAdaptivePlanning({
         isInitial: false,
       })
       const finalTurnText = shouldWarnRemoteFailure
-        ? `Maaf, AI sempat terkendat (${remoteError.message || 'coba kirim ulang'}). Coba tulis ulang sedikit lebih jelas ya — ${turn.text}`
+        ? `Maaf, AI sempat terkendala (${remoteError.message || 'coba kirim ulang'}). Coba tulis ulang sedikit lebih jelas ya — ${turn.text}`
         : turn.text
 
       setPrefs(finalPrefs)

@@ -731,3 +731,34 @@ test('modifyItinerary recovers title/shorthand IDs via scheduleContext, normaliz
   assert.equal(res.tripUpdates.transport, 'pribadi')
   assert.equal(res.tripUpdates.stopRenames[0].name, 'Lembang')
 })
+
+test('generateQuestions strips hallucinated budget/question strings from origin and destination back to unknown', async () => {
+  const hallucinated = unknownPreferences()
+  hallucinated.origin = { value: 'Juta Cukup Ga', status: 'known' }
+  hallucinated.destination = { value: 'Belum Tau Nih', status: 'known' }
+  hallucinated.budget = { value: 5000000, status: 'known' }
+
+  const out = await mockServices([
+    {
+      promptSummary: 'User menanyakan kecukupan anggaran 5 juta.',
+      detectedHighlights: ['Budget: Rp 5.000.000'],
+      preferences: hallucinated,
+      questions: [
+        {
+          id: 'q-origin',
+          targetField: 'origin',
+          title: 'Berangkat dari kota mana?',
+          subtitle: 'Menentukan rute dan transportasi.',
+          inputType: 'origin',
+          required: true,
+          options: [{ value: 'Jakarta', label: 'Jakarta' }],
+        },
+      ],
+    },
+  ]).generateQuestions({ text: '5 juta cukup ga buat liburan ke bandung?' })
+
+  assert.deepEqual(out.preferences.origin, { value: null, status: 'unknown' })
+  assert.deepEqual(out.preferences.destination, { value: null, status: 'unknown' })
+  assert.equal(out.preferences.budget.value, 5000000)
+  assert.deepEqual(out.questions.map((q) => q.targetField), ['origin'])
+})

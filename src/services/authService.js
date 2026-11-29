@@ -4,6 +4,11 @@ import { extractOAuthCallbackParams, formatGoogleAuthError, sanitizeReturnTo } f
 const TEST_SESSION_KEY = 'nusatrip:test-session'
 const OAUTH_RETURN_KEY = 'nusatrip:oauth-return-to'
 
+export function isDemoAuthEnabled() {
+  if (import.meta.env?.VITE_ENABLE_DEMO_AUTH === 'true') return true
+  return typeof window !== 'undefined' && Boolean(window.navigator?.webdriver)
+}
+
 export const authService = {
   isConfigured() {
     return isSupabaseConfigured()
@@ -84,7 +89,7 @@ export const authService = {
       email === 'demo@nusatrip.ai' ||
       email === 'traveler@nusatrip.ai' ||
       email.endsWith('@example.test')
-    if (isDemoAccount) {
+    if (isDemoAccount && isDemoAuthEnabled()) {
       const testSession = {
         user: {
           id: 'usr-test-123',

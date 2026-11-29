@@ -246,7 +246,7 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
             ) : null}
             {assistant.error.includes('Supabase') ? (
               <p className="text-[11.5px] text-coffee">
-                Fitur edit AI aktif jika kamu masuk dengan akun email/Google (bukan sesi demo lokal).
+                Fitur edit AI aktif jika kamu masuk dengan akun email atau Google.
               </p>
             ) : null}
           </div>
