@@ -93,16 +93,27 @@ export default function AboutPage() {
         <h1 className="my-2.5 text-2xl font-semibold leading-[1.16] text-old-lace sm:my-3 sm:text-[34px]">
           Menghubungkan Teknologi AI dengan Keindahan Indonesia
         </h1>
-        <p className="max-w-[720px] whitespace-pre-line text-[14.5px] font-light leading-relaxed text-old-lace/90">
+        <p className="max-w-[680px] whitespace-pre-line text-[13px] font-light leading-relaxed text-old-lace/90">
           {team.introduction?.trim() ||
             'NusaTrip lahir dari visi mempermudah siapa saja untuk menjelajahi 17.000+ pulau di Indonesia tanpa pusing menyusun jadwal, riset transportasi, dan menghitung estimasi anggaran secara manual.'}
         </p>
-        {team.story?.trim() ? (
-          <p className="mt-3 max-w-[720px] whitespace-pre-line text-[13.5px] font-light leading-relaxed text-old-lace/85">
+      </DepthCard>
+
+      {team.story?.trim() ? (
+        <DepthCard
+          as="section"
+          variant="cream"
+          reveal
+          className="mb-5 rounded-[20px] p-4 sm:mb-7 sm:rounded-[24px] sm:p-6"
+        >
+          <h2 className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-coffee">
+            Cerita &amp; latar belakang
+          </h2>
+          <p className="max-w-[760px] whitespace-pre-line text-[12px] leading-relaxed text-cafe-noir/75 sm:text-[12.5px]">
             {team.story}
           </p>
-        ) : null}
-      </DepthCard>
+        </DepthCard>
+      ) : null}
 
       <div className="section-header" data-scroll-reveal="soft">
         <div>
