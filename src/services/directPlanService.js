@@ -1,15 +1,15 @@
 import { ai } from './ai'
 import { destinationById } from '../data/destinations'
 import { resolveOriginLocation } from '../data/originCoordinates'
-import { formatRupiah } from '../lib/format'
 import { scoreDestinations } from './recommendMock'
 import { buildItinerary } from './itineraryMock'
 import {
   applyCustomDestinationToItinerary,
+  buildAlignedPromptContext,
   generatedItinerary,
-  planningExtraContext,
   planningPreferences,
   resolveNearestCatalogDestination,
+  toCustomDestinationId,
 } from './aiPlanningAdapter'
 import { geocodeCityWithGoogle, isGoogleMapsConfigured } from './googleMapsService'
 import { tripService } from './tripService'
@@ -23,11 +23,12 @@ function pickSelectedDestinationIds(prefs, recommendations) {
   }
 
   if (prefs.destinationText && prefs.destinationText.trim()) {
-    const anchor = resolveNearestCatalogDestination(prefs.destinationText)
-    if (anchor?.id) return [anchor.id]
+    return [toCustomDestinationId(prefs.destinationText)]
   }
 
-  const rankedIds = recommendations.map((item) => item.destinationId).filter((id) => destinationById[id])
+  const rankedIds = recommendations
+    .map((item) => item.destinationId)
+    .filter((id) => Boolean(destinationById[id]) || /^custom-[a-z0-9-]+$/i.test(id))
   const unique = []
   for (const id of rankedIds) {
     if (!unique.includes(id)) unique.push(id)
@@ -41,21 +42,7 @@ function pickSelectedDestinationIds(prefs, recommendations) {
 }
 
 function buildDirectPromptContext(prefs) {
-  const base = planningExtraContext(prefs)
-  const destLabel = destinationById[prefs.destinationId]?.name || prefs.destinationText || ''
-  const constraints = [
-    destLabel ? `Tujuan pilihan user: ${destLabel}` : '',
-    prefs.origin ? `Berangkat dari: ${prefs.origin}` : '',
-    prefs.budget > 0 ? `Target anggaran total: ${formatRupiah(prefs.budget)}` : '',
-    prefs.travellers ? `Jumlah peserta: ${prefs.travellers} orang` : '',
-  ].filter(Boolean)
-
-  const directive = constraints.length ? `[KEINGINAN USER] ${constraints.join(' · ')}.` : ''
-  const mergedContext = [directive, base.promptContext].filter(Boolean).join('\n')
-  return {
-    ...base,
-    ...(mergedContext ? { promptContext: mergedContext.slice(0, 2000) } : {}),
-  }
+  return buildAlignedPromptContext(prefs)
 }
 
 /**
@@ -115,6 +102,22 @@ export async function buildAndSaveCompletePlan(prefs, { signal, onStageChange } 
     throw new Error('Tidak ditemukan destinasi yang sesuai untuk disusun menjadi timeline.')
   }
 
+  const recsById = new Map(recommendations.map((item) => [item.destinationId, item]))
+  const destinationSpecs = selectedIds
+    .filter((id) => !destinationById[id])
+    .map((id) => {
+      const rec = recsById.get(id)
+      const name = rec?.name || safePrefs.destinationText || id
+      const area = rec?.area || safePrefs.destinationText || name
+      const province = rec?.province || customLocation?.province
+      return {
+        id,
+        name,
+        ...(area ? { area } : {}),
+        ...(province ? { province } : {}),
+      }
+    })
+
   onStageChange?.('timeline')
   let plan = null
   try {
@@ -122,6 +125,7 @@ export async function buildAndSaveCompletePlan(prefs, { signal, onStageChange } 
       {
         totalDays: safePrefs.days,
         destinationIds: selectedIds,
+        ...(destinationSpecs.length ? { destinationSpecs } : {}),
         preferences: planningPreferences(safePrefs),
         ...extraContext,
       },
@@ -133,10 +137,21 @@ export async function buildAndSaveCompletePlan(prefs, { signal, onStageChange } 
 
   if (signal?.aborted) throw new Error('Penyusunan timeline dibatalkan.')
 
-  const rawItinerary = plan
-    ? generatedItinerary(plan, safePrefs, selectedIds)
-    : buildItinerary({ prefs: safePrefs, selectIds: selectedIds })
-  const itinerary = applyCustomDestinationToItinerary(rawItinerary, safePrefs, customLocation)
+  let itinerary
+  if (plan) {
+    itinerary = generatedItinerary(plan, safePrefs, selectedIds, customLocation)
+  } else {
+    const fallbackSelectIds = selectedIds.map((id) =>
+      destinationById[id]
+        ? id
+        : resolveNearestCatalogDestination(recsById.get(id)?.name || safePrefs.destinationText || id).id,
+    )
+    itinerary = applyCustomDestinationToItinerary(
+      buildItinerary({ prefs: safePrefs, selectIds: fallbackSelectIds }),
+      safePrefs,
+      customLocation,
+    )
+  }
 
   onStageChange?.('saving')
   const saved = await tripService.save(itinerary)

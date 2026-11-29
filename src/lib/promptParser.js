@@ -103,7 +103,15 @@ export function parsePromptToPrefs(promptText = '', currentPrefs = {}) {
   // 7. Transportasi
   if (text.includes('kereta')) patch.transport = 'kereta'
   else if (text.includes('kapal') || text.includes('feri') || text.includes('pinisi')) patch.transport = 'kapal'
-  else if (text.includes('mobil') || text.includes('sewa') || text.includes('roadtrip')) patch.transport = 'sewa'
+  else if (
+    text.includes('kendaraan pribadi') ||
+    text.includes('mobil pribadi') ||
+    text.includes('motor pribadi') ||
+    text.includes('mobil sendiri') ||
+    text.includes('motor sendiri')
+  ) {
+    patch.transport = 'pribadi'
+  } else if (text.includes('mobil') || text.includes('sewa') || text.includes('roadtrip')) patch.transport = 'sewa'
   else if (text.includes('pesawat') || text.includes('terbang')) patch.transport = 'pesawat'
 
   return { ...currentPrefs, ...patch, promptText }

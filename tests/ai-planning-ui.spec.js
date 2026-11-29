@@ -147,10 +147,22 @@ test('MOCKED planning: extraction loading, safe retry and preserve user chat rep
   let release
   await page.route('**/functions/v1/ai', async (route) => {
     calls++
-    expect(route.request().postDataJSON().feature).toBe('generateQuestions')
+    const body = route.request().postDataJSON()
+    expect(body.feature).toBe('generateQuestions')
     if (calls === 1) return route.fulfill({ status: 504, json: { ok: false, error: { code: 'TIMEOUT', message: 'SECRET' } } })
-    if (calls === 2) await new Promise((resolve) => { release = resolve })
-    await route.fulfill({ json: { ok: true, data: buildQuestionsResponse() } })
+    if (calls === 2) {
+      await new Promise((resolve) => { release = resolve })
+      return route.fulfill({ json: { ok: true, data: buildQuestionsResponse() } })
+    }
+    await route.fulfill({
+      json: {
+        ok: true,
+        data: buildQuestionsResponse({
+          origin: { value: 'Bandung', status: 'known' },
+          destination: { value: 'Yogyakarta', status: 'known' },
+        }),
+      },
+    })
   })
   await page.goto('/rencana?prompt=Rencana%20budaya%20dua%20hari')
   await expect(page.getByText('Layanan AI melewati batas waktu.', { exact: false })).toBeVisible()
@@ -562,5 +574,149 @@ test('MOCKED planning: multi-turn chat validates non-compliant replies casually 
 
   await expect(page.getByText('Chat Adaptif · 7/7 data lengkap')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Susun timeline lengkap' })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('MOCKED planning: AI-First understands non-keyword slang ("Kota Kembang", "mobil ortu") and designs complete custom plan', async ({ page }) => {
+  const errors = await setup(page)
+  await page.addInitScript(() => localStorage.removeItem('nusatrip-ai:last-builder'))
+
+  await page.route('**/functions/v1/ai', async (route) => {
+    const body = route.request().postDataJSON()
+    if (body.feature === 'generateQuestions') {
+      // AI interprets colloquial phrasing ("Kota Kembang", "mobil ortu") that frontend regex does not know
+      return route.fulfill({
+        json: {
+          ok: true,
+          data: buildQuestionsResponse(
+            {
+              destination: { value: 'Bandung', status: 'known' },
+              origin: { value: 'Jakarta', status: 'known' },
+              duration: { value: 2, status: 'known' },
+              budget: { value: 3000000, status: 'known' },
+              budgetType: { value: 'total', status: 'known' },
+              travellers: { value: 3, status: 'known' },
+              companions: { value: 'teman', status: 'known' },
+              interests: { value: ['kuliner', 'alam'], status: 'known' },
+              transport: { value: 'pribadi', status: 'known' },
+            },
+            [],
+          ),
+        },
+      })
+    }
+    if (body.feature === 'recommendDestinations') {
+      return route.fulfill({
+        json: {
+          ok: true,
+          data: {
+            recommendations: [
+              {
+                destinationId: 'custom-bandung',
+                rank: 1,
+                explanation: 'Cocok untuk wisata kuliner & alam 2 hari di Bandung pakai kendaraan pribadi.',
+                isCustom: true,
+                name: 'Bandung & Lembang',
+                area: 'Bandung',
+                province: 'Jawa Barat',
+                category: 'kuliner',
+                tagline: 'Kuliner Jalan Braga dan udara sejuk Lembang',
+                daysIdeal: 2,
+              },
+            ],
+          },
+        },
+      })
+    }
+    expect(body.feature).toBe('generateItinerary')
+    expect(body.destinationIds).toEqual(['custom-bandung'])
+    expect(body.destinationSpecs?.[0]?.name).toBe('Bandung & Lembang')
+    expect(body.preferences.destination.value).toBe('Bandung')
+    expect(body.preferences.transport.value).toBe('pribadi')
+    return route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          totalDays: 2,
+          title: 'Wisata Kuliner & Alam Sekitar Bandung',
+          planningSummary: 'Disusun oleh AI untuk 3 orang di Bandung dengan mobil pribadi tanpa biaya sewa.',
+          transportAllocationNote: 'Kendaraan pribadi — alokasi bensin & tol',
+          stops: [
+            {
+              destinationId: 'custom-bandung',
+              name: 'Bandung & Lembang',
+              area: 'Kota Bandung',
+              province: 'Jawa Barat',
+              startDay: 1,
+              endDay: 2,
+              lodging: 'Hotel butik area Dago, Bandung',
+              travelInMode: 'Dari Jakarta via Tol Cipularang — kendaraan pribadi',
+              travelInHours: 2.5,
+              stayAndActivitiesBudgetShare: 2700000,
+              transportBudgetShare: 300000,
+            },
+          ],
+          activities: [
+            {
+              id: 'bdg-1',
+              day: 1,
+              order: 1,
+              destinationId: 'custom-bandung',
+              title: 'Sarapan Jalan Braga Bandung',
+              startTime: '08:00',
+              endTime: '10:30',
+              timeSlot: 'pagi',
+              placeQuery: 'Jalan Braga, Bandung',
+              transportNote: 'Kendaraan pribadi via Tol Cipularang',
+              description: 'Kuliner pagi dan jalan santai di kawasan heritage Bandung.',
+              suggestedVisitMinutes: 150,
+            },
+            {
+              id: 'bdg-2',
+              day: 2,
+              order: 1,
+              destinationId: 'custom-bandung',
+              title: 'Menikmati Alam Lembang',
+              startTime: '09:00',
+              endTime: '12:00',
+              timeSlot: 'pagi',
+              placeQuery: 'Lembang, Bandung',
+              transportNote: 'Kendaraan pribadi (bensin & parkir)',
+              description: 'Menyusuri udara sejuk dataran tinggi Lembang Bandung.',
+              suggestedVisitMinutes: 180,
+            },
+          ],
+        },
+      },
+    })
+  })
+
+  await page.route('**/rest/v1/trips*', async (route) => {
+    if (route.request().method() === 'POST') {
+      const rec = route.request().postDataJSON()
+      return route.fulfill({ json: { id: rec.id } })
+    }
+    await route.fulfill({ json: null })
+  })
+
+  await page.goto(
+    '/rencana?prompt=Dari%20Jakarta%20mau%20muter-muter%20Kota%20Kembang%202%20hari%20bertiga%20pake%20mobil%20ortu%20budget%203%20juta%20total%20suka%20makan%20dan%20alam',
+  )
+  await expect(page.getByText('Chat Adaptif · 7/7 data lengkap')).toBeVisible({ timeout: 10000 })
+  await expect(page.getByText('Destinasi: Bandung', { exact: true })).toBeVisible()
+  await expect(page.getByText('Transportasi: Kendaraan pribadi', { exact: true })).toBeVisible()
+
+  // AI recommends Bandung & Lembang directly as a first-class destination card
+  await page.getByRole('button', { name: /Dapatkan Rekomendasi Destinasi/i }).click()
+  await expect(page).toHaveURL(/\/rekomendasi/)
+  await expect(page.getByRole('heading', { name: 'Bandung & Lembang' })).toBeVisible({ timeout: 10000 })
+  await page.getByRole('button', { name: 'Susun →' }).first().click()
+
+  await expect(page).toHaveURL(/\/itinerary\/[0-9a-f-]{36}$/, { timeout: 15000 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Wisata Kuliner & Alam Sekitar Bandung' })).toBeVisible()
+  await expect(page.getByText('Hotel butik area Dago, Bandung').first()).toBeVisible()
+  await expect(page.getByText(/Kendaraan pribadi — alokasi bensin & tol/)).toBeVisible()
+  await expect(page.getByText('Rp 300.000').first()).toBeVisible()
+  await expect(page.getByText('Rp 2.700.000').first()).toBeVisible()
   expect(errors).toEqual([])
 })

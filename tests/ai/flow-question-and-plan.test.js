@@ -7,7 +7,7 @@ import {
   extractPreferences,
   getActiveQuestions,
 } from '../../src/services/adaptiveExtractor.js'
-import { adaptivePreferences, planningExtraContext, planningPreferences, generatedItinerary } from '../../src/services/aiPlanningAdapter.js'
+import { adaptivePreferences, buildAlignedPromptContext, planningExtraContext, planningPreferences, generatedItinerary } from '../../src/services/aiPlanningAdapter.js'
 import { buildPlanningPromptPayload, buildPromptAlignedQuestions } from '../../src/lib/aiPromptTemplates.js'
 import { createAIServices } from '../../supabase/functions/_shared/ai/services.js'
 
@@ -338,4 +338,177 @@ test('conversational planning loop: handles vague/out-of-range replies casually 
   })
   assert.equal(turn3.criteriaStatus.isComplete, true)
   assert.match(turn3.text, /lengkap/i)
+})
+
+test('flexible intent: "jalan jalan sekitar bandung" & "kendaraan pribadi" extract accurately, allocate fuel instead of rental, and keep AI title', () => {
+  // 1. Phrase with origin + "jalan jalan sekitar bandung" + "kendaraan pribadi"
+  const bandungPrompt =
+    'Dari Jakarta ingin jalan jalan sekitar bandung 2 hari bertiga pakai kendaraan pribadi suka kuliner dan alam budget 3 juta total'
+  const prefs = extractPreferences(bandungPrompt)
+  assert.equal(prefs.origin.status, 'known')
+  assert.equal(prefs.origin.value, 'Jakarta')
+  assert.equal(prefs.destination.status, 'known')
+  assert.equal(prefs.destination.destinationText, 'Bandung')
+  assert.equal(prefs.destination.destinationId, '')
+  assert.equal(prefs.transport.status, 'known')
+  assert.equal(prefs.transport.value, 'pribadi')
+  assert.equal(prefs.duration.value, 2)
+  assert.equal(prefs.travellers.value, 3)
+  assert.equal(prefs.budget.value, 3000000)
+  assert.equal(prefs.budget.basis, 'total')
+
+  // 2. Arbitrary city with "jalan jalan sekitar <kota>" and "mobil pribadi"
+  const garutPrefs = extractPreferences('Mau jalan jalan sekitar garut 2 hari naik mobil pribadi')
+  assert.equal(garutPrefs.destination.destinationText, 'Garut')
+  assert.equal(garutPrefs.transport.value, 'pribadi')
+
+  const tasikPrefs = extractPreferences('ingin jalan jalan sekitar tasikmalaya')
+  assert.equal(tasikPrefs.destination.destinationText, 'Tasikmalaya')
+
+  // 3. Aligned promptContext encodes custom city, personal vehicle BBM directive, and title directive
+  const alignedCtx = buildAlignedPromptContext({
+    origin: 'Jakarta',
+    destinationText: 'Bandung',
+    destinationId: '',
+    days: 2,
+    budget: 3000000,
+    travellers: 3,
+    transport: 'pribadi',
+    promptText: bandungPrompt,
+  })
+  assert.match(alignedCtx.promptContext, /TUJUAN KUSTOM WAJIB/)
+  assert.match(alignedCtx.promptContext, /Bandung/)
+  assert.match(alignedCtx.promptContext, /KENDARAAN PRIBADI/)
+  assert.match(alignedCtx.promptContext, /JUDUL JELAS/)
+
+  // 4. Generated AI itinerary preserves AI title, Bandung city, and avoids rental vehicle wording
+  const aiBuilt = generatedItinerary(
+    {
+      totalDays: 2,
+      title: 'Wisata Kuliner & Alam Sekitar Bandung',
+      activities: [
+        {
+          id: 'b1',
+          day: 1,
+          order: 1,
+          destinationId: 'borobudur',
+          title: 'Sarapan Jalan Braga',
+          startTime: '08:00',
+          endTime: '10:30',
+          timeSlot: 'pagi',
+          placeQuery: 'Jalan Braga, Bandung',
+          transportNote: 'Mobil sewa',
+          description: 'Berburu kuliner pagi di kawasan Braga Bandung.',
+          suggestedVisitMinutes: 150,
+        },
+        {
+          id: 'b2',
+          day: 2,
+          order: 1,
+          destinationId: 'borobudur',
+          title: 'Udara Sejuk Lembang',
+          startTime: '09:00',
+          endTime: '12:00',
+          timeSlot: 'pagi',
+          placeQuery: 'Lembang, Bandung',
+          transportNote: 'Kendaraan pribadi via jalan utama',
+          description: 'Menyusuri alam dan kafe Lembang.',
+          suggestedVisitMinutes: 180,
+        },
+      ],
+    },
+    {
+      origin: 'Jakarta',
+      destinationText: 'Bandung',
+      destinationId: '',
+      days: 2,
+      budget: 3000000,
+      travellers: 3,
+      transport: 'pribadi',
+      travelStyle: 'seimbang',
+      interests: ['kuliner', 'alam'],
+    },
+    ['borobudur'],
+  )
+  assert.equal(aiBuilt.title, 'Wisata Kuliner & Alam Sekitar Bandung')
+  assert.equal(aiBuilt.stops[0].name, 'Bandung')
+  assert.equal(aiBuilt.stops[0].isCustomDestination, true)
+  assert.match(aiBuilt.stops[0].travelIn.mode, /kendaraan pribadi \(bensin & tol\)/i)
+  assert.ok(aiBuilt.stops[0].activities.every((act) => !/\bsewa\b/i.test(act.transportNote || '')))
+  assert.equal(aiBuilt.costs.total, 3000000)
+
+  // 5. Autonomous AI-First plan using custom-bandung ID directly (no catalog anchor needed)
+  const fullAiPlan = generatedItinerary(
+    {
+      totalDays: 2,
+      title: 'Jelajah Kuliner & Alam Bandung Raya',
+      planningSummary: 'Disusun penuh oleh AI dengan fokus area Dago & Lembang memakai kendaraan pribadi.',
+      transportAllocationNote: 'Kendaraan pribadi — est. BBM & tol',
+      stops: [
+        {
+          destinationId: 'custom-bandung',
+          name: 'Bandung Raya',
+          area: 'Bandung',
+          province: 'Jawa Barat',
+          startDay: 1,
+          endDay: 2,
+          lodging: 'Guesthouse tenang di Dago Pakar, Bandung',
+          travelInMode: 'Dari Jakarta via Tol Cipularang — mobil pribadi',
+          travelInHours: 2.5,
+          stayAndActivitiesBudgetShare: 2700000,
+          transportBudgetShare: 300000,
+        },
+      ],
+      activities: [
+        {
+          id: 'cb1',
+          day: 1,
+          order: 1,
+          destinationId: 'custom-bandung',
+          title: 'Kuliner Pagi Jalan Braga',
+          startTime: '08:00',
+          endTime: '10:30',
+          timeSlot: 'pagi',
+          placeQuery: 'Jalan Braga, Bandung',
+          transportNote: 'Kendaraan pribadi',
+          description: 'Sarapan dan jalan kaki di Braga.',
+          suggestedVisitMinutes: 150,
+        },
+        {
+          id: 'cb2',
+          day: 2,
+          order: 1,
+          destinationId: 'custom-bandung',
+          title: 'Pagi Sejuk Dago & Lembang',
+          startTime: '09:00',
+          endTime: '12:00',
+          timeSlot: 'pagi',
+          placeQuery: 'Lembang, Bandung',
+          transportNote: 'Kendaraan pribadi',
+          description: 'Ngopi pagi dengan pemandangan Lembang.',
+          suggestedVisitMinutes: 180,
+        },
+      ],
+    },
+    {
+      origin: 'Jakarta',
+      destinationText: 'Bandung Raya',
+      destinationId: '',
+      days: 2,
+      budget: 3000000,
+      travellers: 3,
+      transport: 'pribadi',
+      travelStyle: 'seimbang',
+      interests: ['kuliner', 'alam'],
+    },
+    ['custom-bandung'],
+  )
+  assert.equal(fullAiPlan.title, 'Jelajah Kuliner & Alam Bandung Raya')
+  assert.equal(fullAiPlan.stops[0].destinationId, 'custom-bandung')
+  assert.equal(fullAiPlan.stops[0].lodging, 'Guesthouse tenang di Dago Pakar, Bandung')
+  assert.equal(fullAiPlan.planningSummary, 'Disusun penuh oleh AI dengan fokus area Dago & Lembang memakai kendaraan pribadi.')
+  assert.equal(fullAiPlan.transportAllocationNote, 'Kendaraan pribadi — est. BBM & tol')
+  assert.equal(fullAiPlan.costs.transport, 300000)
+  assert.equal(fullAiPlan.costs.stayAndActivities, 2700000)
+  assert.equal(fullAiPlan.costs.total, 3000000)
 })

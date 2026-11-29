@@ -197,8 +197,10 @@ export function extractPreferences(promptText = '') {
   const text = promptText.toLowerCase().trim()
 
   // 1. DESTINASI (hindari salah baca kota setelah kata "dari <kota>" sebagai destinasi)
+  const originStopLookahead =
+    '(?=\\s+(?:ke|menuju|di|ingin|mau|pengen|hendak|jalan|wisata|liburan|trip|explore|keliling|sekitar|selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|pakai|pake|menggunakan|suka|aja|sih|ya|\\d)|[,.;!?]|$)'
   const textWithoutOrigin = text.replace(
-    /(?:dari|berangkat dari|start from|start dari|asal dari|asal|mulai dari)\s+[a-z\s.]+?(?=\s+(?:ke|menuju|di|selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|naik|suka|\d)|[,.;!?]|$)/gi,
+    new RegExp(`(?:berangkat\\s+dari|start\\s+from|start\\s+dari|asal\\s+dari|mulai\\s+dari|dari|asal)\\s+[a-z\\s.]+?${originStopLookahead}`, 'gi'),
     ' ',
   )
   for (const item of DESTINATION_KEYWORDS) {
@@ -229,7 +231,7 @@ export function extractPreferences(promptText = '') {
   }
   if (result.destination.status === 'unknown') {
     const destPhraseMatch = textWithoutOrigin.match(
-      /(?:ke|menuju|tujuan|wisata\s+(?:ke|di)|liburan\s+(?:ke|di)|trip\s+(?:ke|di)|jalan-jalan\s+(?:ke|di)|explore)\s+(?:kota\s+)?([a-z][a-z\s]{2,32}?)(?=\s+(?:selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|suka|yang|\d)|[,.;!?]|$)/i,
+      /(?:ke|menuju|tujuan|(?:wisata|liburan|trip|explore|jalan[- ]?jalan|berlibur|keliling)\s+(?:ke|di|sekitar(?:an)?|area|daerah|wilayah|keliling)?)\s+(?:(?:sekitar(?:an)?|area|daerah|wilayah|kabupaten|kota)\s+)?([a-z][a-z\s]{2,32}?)(?=\s+(?:selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|pakai|pake|menggunakan|suka|yang|\d)|[,.;!?]|$)/i,
     )
     if (destPhraseMatch) {
       const candidateRaw = destPhraseMatch[1].trim()
@@ -249,7 +251,7 @@ export function extractPreferences(promptText = '') {
 
   // 2. KOTA KEBERANGKATAN (ORIGIN) — hanya dianggap known bila user eksplisit menulis kota asal
   const originFromMatch = text.match(
-    /(?:berangkat\s+dari|start\s+from|start\s+dari|asal\s+dari|mulai\s+dari|dari|asal)\s+([a-zA-Z\s.]{2,36}?)(?=\s+(?:ke|menuju|di|selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|suka|aja|sih|ya|\d)|[,.;!?]|$)/i,
+    new RegExp(`(?:berangkat\\s+dari|start\\s+from|start\\s+dari|asal\\s+dari|mulai\\s+dari|dari|asal)\\s+([a-zA-Z\\s.]{2,36}?)${originStopLookahead}`, 'i'),
   )
   if (originFromMatch) {
     const candidate = originFromMatch[1].trim()
@@ -417,8 +419,19 @@ export function extractPreferences(promptText = '') {
     result.travelStyle = { status: 'known', value: 'seimbang' }
   }
 
-  // 8. TRANSPORTASI (selaras dengan transportModes catalog: pesawat, kereta, kapal, sewa)
-  if (text.includes('kereta') || text.includes('kai') || text.includes('whoosh')) {
+  // 8. TRANSPORTASI (selaras dengan transportModes catalog: pesawat, kereta, kapal, sewa, pribadi)
+  if (
+    text.includes('kendaraan pribadi') ||
+    text.includes('mobil pribadi') ||
+    text.includes('motor pribadi') ||
+    text.includes('kendaraan sendiri') ||
+    text.includes('mobil sendiri') ||
+    text.includes('motor sendiri') ||
+    /\b(?:bawa|pakai|pake|menggunakan)\s+(?:kendaraan|mobil|motor)\s+(?:pribadi|sendiri)\b/.test(text) ||
+    /\bbawa\s+(?:mobil|motor)\b/.test(text)
+  ) {
+    result.transport = { status: 'known', value: 'pribadi' }
+  } else if (text.includes('kereta') || text.includes('kai') || text.includes('whoosh')) {
     result.transport = { status: 'known', value: 'kereta' }
   } else if (text.includes('kapal') || text.includes('feri') || text.includes('ferry') || text.includes('pinisi') || text.includes('perahu') || text.includes('pelni')) {
     result.transport = { status: 'known', value: 'kapal' }
@@ -438,7 +451,7 @@ export function extractPreferences(promptText = '') {
   return result
 }
 
-const VALID_TRANSPORT_SET = new Set(['pesawat', 'kereta', 'kapal', 'sewa'])
+const VALID_TRANSPORT_SET = new Set(['pesawat', 'kereta', 'kapal', 'sewa', 'pribadi'])
 
 export function evaluateFormCriteria(prefs = {}) {
   const destReady = prefs.destination?.status === 'known'
@@ -736,10 +749,13 @@ export function extractConversationalReply(replyText = '', currentPrefs = {}, as
   }
 
   if (asked.has('transport') && !patch.transport) {
-    if (/(?:jalan\s*kaki|sepeda|ojek|bajaj|becak)/i.test(lower)) {
+    if (/\bpribadi\b/i.test(lower)) {
+      patch.transport = { status: 'known', value: 'pribadi' }
+      updatedFields.push('transport')
+    } else if (/(?:jalan\s*kaki|sepeda|ojek|bajaj|becak)/i.test(lower)) {
       validationIssues.push({
         field: 'transport',
-        message: 'Moda utama yang tersedia di sistem adalah Pesawat, Kereta & darat, Sewa kendaraan, atau Kapal. Mau pakai yang mana nih?',
+        message: 'Moda utama yang tersedia di sistem adalah Pesawat, Kereta & darat, Sewa kendaraan, Kendaraan pribadi, atau Kapal. Mau pakai yang mana nih?',
       })
     }
   }
@@ -823,7 +839,7 @@ function buildQuickRepliesForFields(missingFields, prefs, destObj) {
     return list.map((mode) => ({
       value: mode.id,
       label: mode.label,
-      replyText: `Naik ${mode.label.toLowerCase()}`,
+      replyText: mode.id === 'pribadi' ? 'Pakai kendaraan pribadi' : `Naik ${mode.label.toLowerCase()}`,
     }))
   }
   return []
@@ -856,7 +872,7 @@ function casualQuestionForField(field, prefs) {
     return 'paling pengen nikmatin suasana apa aja nih (misal pantai, gunung, alam, bahari, budaya, atau kuliner)?'
   }
   if (field === 'transport') {
-    return 'rencananya mau pakai transportasi apa (pesawat, kereta, kapal, atau sewa kendaraan)?'
+    return 'rencananya mau pakai transportasi apa (pesawat, kereta, kapal, sewa kendaraan, atau kendaraan pribadi)?'
   }
   return ''
 }
@@ -875,7 +891,10 @@ const FIELD_ACK_LABELS = {
     return ''
   },
   interests: (p) => `minat ${p.interests?.value?.join(', ')}`,
-  transport: (p) => `naik ${transportModes.find((m) => m.id === p.transport?.value)?.label?.toLowerCase() || p.transport?.value}`,
+  transport: (p) =>
+    p.transport?.value === 'pribadi'
+      ? 'pakai kendaraan pribadi'
+      : `naik ${transportModes.find((m) => m.id === p.transport?.value)?.label?.toLowerCase() || p.transport?.value}`,
 }
 
 export function buildConversationalAssistantTurn({
@@ -898,7 +917,7 @@ export function buildConversationalAssistantTurn({
       if (issue.field === 'duration') return /hari|durasi|30/.test(msg)
       if (issue.field === 'budget') return /budget|anggaran|nominal|angka|total|per orang/.test(msg)
       if (issue.field === 'companions') return /berapa orang|jumlah|peserta/.test(msg)
-      if (issue.field === 'transport') return /transport|pesawat|kereta|kapal|sewa/.test(msg)
+      if (issue.field === 'transport') return /transport|pesawat|kereta|kapal|sewa|pribadi/.test(msg)
       return true
     }))
 

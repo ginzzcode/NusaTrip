@@ -7,7 +7,7 @@ import { buildInstructionTemplate, featurePrompts, systemPrompt } from './prompt
 export const catalogContext = destinationList.map(({ id, name, province, area, category, interests, tags }) => ({ id, name, province, area, category, interests, tags }))
 const catalogIds = new Set(catalogContext.map((item) => item.id))
 const validInterestIds = new Set(['alam', 'budaya', 'pantai', 'gunung', 'bahari', 'kuliner'])
-const validTransportIds = new Set(['pesawat', 'kereta', 'kapal', 'sewa'])
+const validTransportIds = new Set(['pesawat', 'kereta', 'kapal', 'sewa', 'pribadi'])
 const validStyleIds = new Set(['santai', 'seimbang', 'padat'])
 const validAccommodationIds = new Set(['ya', 'tidak', 'belum_tahu'])
 const validTargetFields = new Set(['destination', 'origin', 'duration', 'budget', 'companions', 'interests', 'travelStyle', 'transport', 'accommodation', 'custom'])
@@ -15,6 +15,7 @@ const validInputTypes = new Set(['single', 'multi', 'origin', 'budget', 'compani
 const validBudgetTypes = new Set(['total', 'per_person', 'per_day', 'per_person_per_day'])
 const preferenceKeys = ['destination', 'origin', 'dates', 'duration', 'budget', 'budgetType', 'travellers', 'companions', 'interests', 'transport', 'travelStyle', 'accommodation']
 const requireId = (id, allowed = catalogIds) => { if (!allowed.has(id)) throw new AIError('INVALID_OUTPUT') }
+const isValidCustomDestId = (id) => typeof id === 'string' && /^custom-[a-z0-9][a-z0-9-]{0,79}$/i.test(id.trim())
 
 function unwrapJsonText(raw) {
   const trimmed = typeof raw === 'string' ? raw.trim() : ''
@@ -68,6 +69,17 @@ function normalizeRawPreferences(rawPrefs) {
       const rawList = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;/]+/) : []
       const cleaned = rawList.map((item) => clampString(item, 200)).filter(Boolean).slice(0, 20)
       value = cleaned.length ? cleaned : null
+    } else if (key === 'transport') {
+      const first = Array.isArray(value) ? value[0] : value
+      const rawStr = clampString(first, 200)
+      const lower = rawStr.toLowerCase()
+      if (!lower) value = null
+      else if (lower.includes('pribadi') || lower.includes('mobil sendiri') || lower.includes('motor sendiri')) value = 'pribadi'
+      else if (lower.includes('sewa') || lower.includes('rental')) value = 'sewa'
+      else if (lower.includes('kereta')) value = 'kereta'
+      else if (lower.includes('kapal') || lower.includes('feri')) value = 'kapal'
+      else if (lower.includes('pesawat')) value = 'pesawat'
+      else value = rawStr || null
     } else {
       const first = Array.isArray(value) ? value[0] : value
       const str = clampString(first, 200)
@@ -203,10 +215,77 @@ function normalizeTimeSlot(rawSlot) {
   return undefined
 }
 
-export function normalizeRawItineraryOutput(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.activities)) return raw
+export function normalizeRawRecommendationsOutput(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.recommendations)) return raw
   return {
     ...raw,
+    recommendations: raw.recommendations.map((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return item
+      const next = { ...item }
+      for (const optStr of ['name', 'area', 'province', 'tagline']) {
+        if (optStr in next && (next[optStr] === null || next[optStr] === '')) delete next[optStr]
+        else if (typeof next[optStr] === 'string') next[optStr] = next[optStr].trim().slice(0, 200)
+      }
+      if ('category' in next) {
+        if (next.category === null || next.category === '') delete next.category
+        else if (typeof next.category === 'string') next.category = next.category.trim().toLowerCase()
+      }
+      if ('daysIdeal' in next && next.daysIdeal === null) delete next.daysIdeal
+      if ('estimatedCostPerPerson' in next && next.estimatedCostPerPerson === null) delete next.estimatedCostPerPerson
+      if ('isCustom' in next && typeof next.isCustom !== 'boolean') delete next.isCustom
+      return next
+    }),
+  }
+}
+
+export function normalizeRawItineraryOutput(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.activities)) return raw
+  const cleanTitle = clampString(raw.title ?? raw.tripTitle ?? raw.judul ?? raw.name, 200)
+  const cleanSummary = clampString(raw.planningSummary ?? raw.summary, 2000)
+  const cleanTransportNote = clampString(raw.transportAllocationNote, 200)
+  const nextRoot = { ...raw }
+  delete nextRoot.tripTitle
+  delete nextRoot.judul
+  delete nextRoot.name
+  delete nextRoot.summary
+  if (cleanTitle) nextRoot.title = cleanTitle
+  else delete nextRoot.title
+  if (cleanSummary) nextRoot.planningSummary = cleanSummary
+  else delete nextRoot.planningSummary
+  if (cleanTransportNote) nextRoot.transportAllocationNote = cleanTransportNote
+  else delete nextRoot.transportAllocationNote
+
+  if (Array.isArray(raw.stops)) {
+    nextRoot.stops = raw.stops
+      .filter((s) => s && typeof s === 'object' && !Array.isArray(s))
+      .slice(0, 20)
+      .map((stop) => {
+        const cleanStop = {}
+        const destId = clampString(stop.destinationId, 200)
+        if (destId) cleanStop.destinationId = destId
+        for (const key of ['name', 'area', 'province', 'lodging', 'travelInMode']) {
+          const val = clampString(stop[key], 200)
+          if (val) cleanStop[key] = val
+        }
+        if (stop.startDay != null) cleanStop.startDay = clampInt(stop.startDay, 1, 30, 1)
+        if (stop.endDay != null) cleanStop.endDay = clampInt(stop.endDay, 1, 30, 1)
+        if (typeof stop.travelInHours === 'number' && Number.isFinite(stop.travelInHours)) {
+          cleanStop.travelInHours = Math.max(0.2, Math.min(48, Math.round(stop.travelInHours * 10) / 10))
+        }
+        if (typeof stop.stayAndActivitiesBudgetShare === 'number' && Number.isFinite(stop.stayAndActivitiesBudgetShare) && stop.stayAndActivitiesBudgetShare >= 0) {
+          cleanStop.stayAndActivitiesBudgetShare = Math.min(1e12, Math.round(stop.stayAndActivitiesBudgetShare))
+        }
+        if (typeof stop.transportBudgetShare === 'number' && Number.isFinite(stop.transportBudgetShare) && stop.transportBudgetShare >= 0) {
+          cleanStop.transportBudgetShare = Math.min(1e12, Math.round(stop.transportBudgetShare))
+        }
+        return cleanStop
+      })
+  } else {
+    delete nextRoot.stops
+  }
+
+  return {
+    ...nextRoot,
     activities: raw.activities.map((item) => {
       if (!item || typeof item !== 'object' || Array.isArray(item)) return item
       const next = { ...item }
@@ -260,7 +339,7 @@ export function validateQuestionsPayload(output) {
     seenIds.add(id)
     let options = raw.options || []
     if (raw.targetField === 'destination') {
-      options = options.filter((opt) => opt.value === 'open' || catalogIds.has(opt.value))
+      options = options.filter((opt) => opt.value === 'open' || catalogIds.has(opt.value) || isValidCustomDestId(opt.value))
     } else if (raw.targetField === 'interests') {
       options = options.filter((opt) => validInterestIds.has(opt.value))
     } else if (raw.targetField === 'transport') {
@@ -279,6 +358,11 @@ export function validateItinerary(value, allowed = catalogIds) {
   const result = itinerarySchema.safeParse(value)
   if (!result.success) throw new AIError('INVALID_OUTPUT')
   const plan = result.data
+  if (Array.isArray(plan.stops)) {
+    for (const stop of plan.stops) {
+      requireId(stop.destinationId, allowed)
+    }
+  }
   const ids = new Set()
   for (const activity of plan.activities) {
     requireId(activity.destinationId, allowed)
@@ -327,6 +411,8 @@ function normalizeTripUpdates(rawUpdates, baseTotalDays) {
   if (rawUpdates.transport !== undefined && rawUpdates.transport !== null) {
     const t = clampString(rawUpdates.transport, 40).toLowerCase()
     if (validTransportIds.has(t)) out.transport = t
+    else if (t.includes('pribadi') || t.includes('mobil sendiri') || t.includes('motor sendiri')) out.transport = 'pribadi'
+    else if (t.includes('sewa') || t.includes('rental')) out.transport = 'sewa'
   }
   if (rawUpdates.costFactor !== undefined && rawUpdates.costFactor !== null) {
     const cf = Number(rawUpdates.costFactor)
@@ -744,8 +830,8 @@ const FEATURE_REPAIR_HINTS = {
   extractPreferences: 'The previous JSON failed validation. Every preference field must be {"value":...,"status":"known"|"inferred"|"unknown"}. Unknown fields must be {"value":null,"status":"unknown"}.',
   generateQuestions: 'The previous JSON failed validation. Return {"promptSummary":string,"detectedHighlights":[string],"preferences":{...},"questions":[...]}. Unknown preference fields must be {"value":null,"status":"unknown"}.',
   modifyItinerary: 'The previous JSON failed validation. Return {"summary":string,"changes":[{"type":"update"|"remove"|"add",...}]}. Preserve existing activityId values, keep sequential per-day order from 1, and never leave any day empty.',
-  recommendDestinations: 'The previous JSON failed validation. Return {"recommendations":[{"destinationId":string,"rank":integer,"explanation":string}]} using catalog IDs only.',
-  generateItinerary: 'The previous JSON failed validation. Return {"totalDays":integer,"activities":[...]} covering every day 1..totalDays using only selected destination IDs.',
+  recommendDestinations: 'The previous JSON failed validation. Return {"recommendations":[{"destinationId":string,"rank":integer,"explanation":string,...}]} using catalog IDs or valid custom-<slug> entries with isCustom:true, name, and province.',
+  generateItinerary: 'The previous JSON failed validation. Return {"totalDays":integer,"title":string,"stops":[...],"activities":[...]} covering every day 1..totalDays using only taskData.destinationIds.',
   chat: 'The previous JSON failed validation. Return {"reply":string,"actions":[...]}.',
 }
 
@@ -788,14 +874,19 @@ export function createAIServices(client) {
     recommendDestinations: (input) => structured('recommendDestinations', input, recommendationsSchema, (output) => {
       const ids = new Set()
       output.recommendations.sort((a, b) => a.rank - b.rank).forEach((item, i) => {
-        requireId(item.destinationId)
+        const validCustom = isValidCustomDestId(item.destinationId) && item.isCustom === true && Boolean(item.name && item.province)
+        if (!catalogIds.has(item.destinationId) && !validCustom) {
+          throw new AIError('INVALID_OUTPUT')
+        }
         if (ids.has(item.destinationId) || item.rank !== i + 1) throw new AIError('INVALID_OUTPUT')
         ids.add(item.destinationId)
       })
       return output
-    }, input.options),
+    }, input.options, normalizeRawRecommendationsOutput),
     generateItinerary: async (input) => {
-      for (const id of input.destinationIds) if (!catalogIds.has(id)) throw new AIError('INVALID_INPUT')
+      for (const id of input.destinationIds) {
+        if (!catalogIds.has(id) && !isValidCustomDestId(id)) throw new AIError('INVALID_INPUT')
+      }
       return structured('generateItinerary', input, itinerarySchema, (output) => {
         if (output.totalDays !== input.totalDays) throw new AIError('INVALID_OUTPUT')
         const seen = new Set()

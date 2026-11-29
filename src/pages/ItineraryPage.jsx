@@ -165,6 +165,9 @@ export default function ItineraryPage() {
             {formatDate(itinerary.startDate)} – {formatDate(itinerary.endDate)} · {formatDays(itinerary.totalDays)} ·
             berangkat dari {itinerary.prefs.origin || 'titik awal'}
           </p>
+          {itinerary.planningSummary ? (
+            <p className="mt-1.5 max-w-3xl text-sm text-coffee">{itinerary.planningSummary}</p>
+          ) : null}
         </div>
 
         <div className="no-print flex flex-wrap gap-2.5">
@@ -230,12 +233,20 @@ export default function ItineraryPage() {
                 budget: nextBudget,
                 transport: nextTransport,
               }
+              const transportChanged = nextTransport !== (itinerary.prefs?.transport || 'pesawat')
               next.stops = next.stops.map((stop, idx) => ({
                 ...stop,
+                ...(transportChanged && nextBudget === 0 ? { transportCost: undefined } : {}),
                 date: addDays(nextStart, (stop.startDay || 1) - 1),
                 travelIn:
                   idx === 0
-                    ? { ...stop.travelIn, mode: `Dari ${nextOrigin || 'titik awal'}, ${nextTransport}` }
+                    ? {
+                        ...stop.travelIn,
+                        mode:
+                          nextTransport === 'pribadi'
+                            ? `Dari ${nextOrigin || 'titik awal'}, kendaraan pribadi (bensin & tol)`
+                            : `Dari ${nextOrigin || 'titik awal'}, ${nextTransport}`,
+                      }
                     : stop.travelIn,
               }))
               const calibrated = nextBudget > 0 ? calibrateCostsToUserBudget(next) : next
@@ -364,7 +375,14 @@ export default function ItineraryPage() {
         <DepthCard>
           <small className="muted">Transportasi</small>
           <h2 className="mt-1 text-xl font-bold text-cafe-noir">{transportLabel}</h2>
-          <small className="text-xs text-coffee">{formatRupiah(itinerary.costs.transport)}</small>
+          <small className="text-xs text-coffee">
+            {itinerary.transportAllocationNote
+              ? `${itinerary.transportAllocationNote} · `
+              : itinerary.prefs?.transport === 'pribadi'
+                ? 'Est. bensin & tol · '
+                : ''}
+            {formatRupiah(itinerary.costs.transport)}
+          </small>
         </DepthCard>
         <DepthCard>
           <small className="muted">Penginapan &amp; Kegiatan</small>
@@ -563,7 +581,7 @@ function withDestinations(trip) {
         const relDay = Math.max(1, Number(item.day) || 1)
         const idx = dayCounters.get(relDay) || 0
         dayCounters.set(relDay, idx + 1)
-        return assignTimelineSchedule(item, idx, destination)
+        return assignTimelineSchedule(item, idx, destination, trip.prefs?.transport)
       })
       return {
         ...stop,

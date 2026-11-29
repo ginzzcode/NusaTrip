@@ -409,6 +409,7 @@ export const transportModes = [
   { id: 'kereta', label: 'Kereta dan darat', note: 'Cocok untuk pulau Jawa' },
   { id: 'kapal', label: 'Kapal dan feri', note: 'Untuk pulau dan kepulauan' },
   { id: 'sewa', label: 'Sewa kendaraan', note: 'Fleksibel di dalam kota' },
+  { id: 'pribadi', label: 'Kendaraan pribadi', note: 'Biaya bensin & tol perjalanan' },
 ]
 
 export const interestOptions = [

@@ -69,10 +69,44 @@ export const activitySchema = z.object({
   transportNote: optionalShort,
   description: text, suggestedVisitMinutes: z.number().int().min(5).max(720),
 }).strict()
-export const itinerarySchema = z.object({ totalDays: day, activities: z.array(activitySchema).min(1).max(120) }).strict()
-export const recommendationsSchema = z.object({ recommendations: z.array(z.object({
-  destinationId: short, rank: z.number().int().min(1).max(30), explanation: text,
-}).strict()).max(30) }).strict()
+const stopPlanSchema = z.object({
+  destinationId: short,
+  name: optionalShort,
+  area: optionalShort,
+  province: optionalShort,
+  startDay: day.optional(),
+  endDay: day.optional(),
+  lodging: optionalShort,
+  travelInMode: optionalShort,
+  travelInHours: z.number().min(0.2).max(48).optional(),
+  stayAndActivitiesBudgetShare: z.number().min(0).max(1e12).optional(),
+  transportBudgetShare: z.number().min(0).max(1e12).optional(),
+}).strict()
+
+export const itinerarySchema = z.object({
+  totalDays: day,
+  title: optionalShort,
+  planningSummary: optionalText,
+  transportAllocationNote: optionalShort,
+  stops: z.array(stopPlanSchema).min(1).max(20).optional(),
+  activities: z.array(activitySchema).min(1).max(120),
+}).strict()
+
+export const recommendationsSchema = z.object({
+  recommendations: z.array(z.object({
+    destinationId: short,
+    rank: z.number().int().min(1).max(30),
+    explanation: text,
+    isCustom: z.boolean().optional(),
+    name: optionalShort,
+    area: optionalShort,
+    province: optionalShort,
+    category: z.enum(['alam', 'budaya', 'pantai', 'gunung', 'bahari', 'kuliner']).optional(),
+    tagline: optionalShort,
+    daysIdeal: day.optional(),
+    estimatedCostPerPerson: z.number().min(0).max(1e12).optional(),
+  }).strict()).max(30),
+}).strict()
 export const chatSchema = z.object({
   reply: text,
   actions: z.array(z.object({ type: z.enum(['extract_preferences', 'recommend_destinations', 'generate_itinerary']), label: short }).strict()).max(3).default([]),
@@ -80,7 +114,7 @@ export const chatSchema = z.object({
 const tripUpdatesSchema = z.object({
   totalDays: day.optional(),
   budget: z.number().min(0).max(1e12).optional(),
-  transport: z.enum(['pesawat', 'kereta', 'kapal', 'sewa']).optional(),
+  transport: z.enum(['pesawat', 'kereta', 'kapal', 'sewa', 'pribadi']).optional(),
   costFactor: z.number().min(0.4).max(2.5).optional(),
   lodgingUpdates: z.array(z.object({
     stopId: optionalShort,
@@ -110,6 +144,7 @@ export const modificationsSchema = z.object({
 
 const history = z.array(z.object({ role: z.enum(['user', 'assistant']), content: text }).strict()).max(16).default([])
 const questionAnswers = z.array(z.object({ question: short, answer: short }).strict()).max(12).optional()
+const destinationSpec = z.object({ id: short, name: short, area: optionalShort, province: optionalShort }).strict()
 const options = z.object({ temperature: z.number().min(0).max(2).optional(), maxTokens: z.number().int().min(1).max(4000).optional() }).strict().optional()
 const common = { preferences: preferencesSchema.optional(), options }
 export const requestSchema = z.discriminatedUnion('feature', [
@@ -117,7 +152,7 @@ export const requestSchema = z.discriminatedUnion('feature', [
   z.object({ feature: z.literal('extractPreferences'), text, history, ...common }).strict(),
   z.object({ feature: z.literal('generateQuestions'), text, history, ...common }).strict(),
   z.object({ feature: z.literal('recommendDestinations'), promptContext: text.optional(), questionAnswers, ...common }).strict(),
-  z.object({ feature: z.literal('generateItinerary'), totalDays: day, destinationIds: z.array(short).min(1).max(20), promptContext: text.optional(), questionAnswers, ...common }).strict(),
+  z.object({ feature: z.literal('generateItinerary'), totalDays: day, destinationIds: z.array(short).min(1).max(20), destinationSpecs: z.array(destinationSpec).min(1).max(20).optional(), promptContext: text.optional(), questionAnswers, ...common }).strict(),
   z.object({ feature: z.literal('modifyItinerary'), tripId: z.uuid(), instruction: text, history, options }).strict(),
   z.object({ feature: z.literal('health') }).strict(),
 ])

@@ -143,4 +143,17 @@ test('budget alignment and custom destination routing match exact user wishes', 
   } finally {
     globalThis.fetch = originalFetch
   }
+
+  // Personal vehicle allocates per-vehicle fuel/toll without rental label or per-pax multiplier
+  const groupSewa = buildItinerary({
+    prefs: { origin: 'Jakarta', destinationText: 'Bandung', days: 2, budget: 0, travellers: 4, transport: 'sewa', interests: ['kuliner'] },
+    selectIds: [anchor.id],
+  })
+  const groupPribadi = buildItinerary({
+    prefs: { origin: 'Jakarta', destinationText: 'Bandung', days: 2, budget: 0, travellers: 4, transport: 'pribadi', interests: ['kuliner'] },
+    selectIds: [anchor.id],
+  })
+  assert.ok(groupPribadi.costs.transport < groupSewa.costs.transport, 'Biaya bensin kendaraan pribadi untuk 4 orang lebih hemat daripada tarif sewa/tiket per orang')
+  assert.match(groupPribadi.stops[0].travelIn.mode, /kendaraan pribadi \(bensin & tol\)/i)
+  assert.ok(groupPribadi.stops[0].activities.every((a) => !/\bsewa\b/i.test(a.transportNote || '')))
 })

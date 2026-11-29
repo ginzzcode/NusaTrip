@@ -185,7 +185,8 @@ export function useAdaptivePlanning({
   const [activePrompt, setActivePrompt] = useState(startPrompt)
   const [prefs, setPrefs] = useState(() => {
     if (initialSession) return initialSession
-    return makeEmptyPrefs(startPrompt, destinationId)
+    // AI-First: jangan mendahului analisis AI dengan tebakan regex sebelum AI merespons
+    return makeEmptyPrefs(initialPrompt ? '' : startPrompt, destinationId)
   })
   const [customAnswers, setCustomAnswers] = useState(() => initialSession?.customAnswers || {})
   const [customAnswerLabels, setCustomAnswerLabels] = useState(() => initialSession?.customAnswerLabels || {})
@@ -202,7 +203,7 @@ export function useAdaptivePlanning({
   const [aiError, setAiError] = useState('')
   const [aiQuestionBundle, setAiQuestionBundle] = useState(() =>
     initialSession?.aiQuestionBundle ||
-    (startPrompt ? buildPromptAlignedQuestions({ promptText: startPrompt, prefs: initialSession || makeEmptyPrefs(startPrompt, destinationId) }) : null),
+    (!initialPrompt && startPrompt ? buildPromptAlignedQuestions({ promptText: startPrompt, prefs: initialSession || makeEmptyPrefs(startPrompt, destinationId) }) : null),
   )
   const [messages, setMessages] = useState(() => {
     if (Array.isArray(initialSession?.messages) && initialSession.messages.length > 0) {
@@ -301,12 +302,32 @@ export function useAdaptivePlanning({
 
         const baseEmpty = makeEmptyPrefs('', destinationId)
         const adapted = adaptivePreferences(remoteResult.preferences, baseEmpty)
-        const merged = { ...prefsRef.current, rawPrompt: text }
+        const localFallback = extractPreferences(text)
+        const merged = { ...baseEmpty, rawPrompt: text }
+
+        // Keep explicit user replies entered during retry before AI finished
+        for (const editedKey of editedFieldsRef.current) {
+          if (prefsRef.current[editedKey]?.status === 'known') {
+            merged[editedKey] = prefsRef.current[editedKey]
+          }
+        }
+
+        // AI semantic analysis is primary and authoritative for all known preferences
         for (const [key, val] of Object.entries(adapted)) {
-          if (editedFieldsRef.current.has(key) || !val?.status || val.status === 'unknown') continue
+          if (editedFieldsRef.current.has(key) && merged[key]?.status === 'known') continue
+          if (!val?.status || val.status === 'unknown') continue
           if (NEVER_INFER_FIELDS.has(key) && val.status !== 'known') continue
           merged[key] = val
         }
+
+        // Secondary fallback only if AI omitted a field (e.g. minimal mock stubs)
+        for (const key of ['destination', 'origin', 'duration', 'budget', 'travelGroup', 'travellers', 'interests', 'travelStyle', 'transport', 'accommodation']) {
+          if (merged[key]?.status === 'known') continue
+          if (localFallback[key]?.status === 'known') {
+            merged[key] = localFallback[key]
+          }
+        }
+
         const bundle = buildPromptAlignedQuestions({
           promptText: text,
           prefs: merged,
@@ -351,7 +372,14 @@ export function useAdaptivePlanning({
         await waitMinDuration()
         if (controller.signal.aborted) return
 
-        const currentPrefs = prefsRef.current
+        // Offline/demo fallback only when remote AI is unavailable (UNAUTHORIZED / error)
+        const baseFallback = makeEmptyPrefs(text, destinationId)
+        for (const editedKey of editedFieldsRef.current) {
+          if (prefsRef.current[editedKey]?.status === 'known') {
+            baseFallback[editedKey] = prefsRef.current[editedKey]
+          }
+        }
+        const currentPrefs = err.code === 'UNAUTHORIZED' ? baseFallback : { ...baseFallback, ...prefsRef.current, rawPrompt: text }
         const bundle = buildPromptAlignedQuestions({ promptText: text, prefs: currentPrefs })
         const turn = buildConversationalAssistantTurn({
           prefs: currentPrefs,
@@ -359,6 +387,7 @@ export function useAdaptivePlanning({
           isInitial: true,
         })
 
+        setPrefs(currentPrefs)
         setAiQuestionBundle(bundle)
         setMessages((prev) => {
           const userInit = prev.find((m) => m.id === 'user-init') || { id: 'user-init', role: 'user', text }
@@ -405,38 +434,17 @@ export function useAdaptivePlanning({
       replyControllerRef.current?.abort()
       setIsProcessingReply(false)
 
-      const localInitial = makeEmptyPrefs(trimmed, destinationId)
-      const localBundle = buildPromptAlignedQuestions({ promptText: trimmed, prefs: localInitial })
-      const initialTurn = buildConversationalAssistantTurn({ prefs: localInitial, isInitial: true })
-
+      // AI-First: serahkan analisis prompt awal ke AI sebelum mengisi parameter atau membalas
+      const cleanStart = makeEmptyPrefs('', destinationId)
       setActivePrompt(trimmed)
-      setPrefs(localInitial)
+      setPrefs({ ...cleanStart, rawPrompt: trimmed })
       setCustomAnswers({})
       setCustomAnswerLabels({})
       setAiError('')
       setIsRetrying(false)
       setStatus('loading')
-      setAiQuestionBundle(localBundle)
-      setMessages([
-        { id: 'user-init', role: 'user', text: trimmed },
-        {
-          id: 'ai-init',
-          role: 'assistant',
-          text: initialTurn.text,
-          highlights: localBundle.detectedHighlights || [],
-          quickReplies: initialTurn.quickReplies,
-          askedFields: initialTurn.askedFields,
-          validationNotes: initialTurn.validationNotes,
-        },
-      ])
-      onSyncDraftRef.current?.(
-        buildStandardPrefsFromState({
-          prefs: localInitial,
-          activePrompt: trimmed,
-          customAnswerLabels: {},
-          aiQuestionBundle: localBundle,
-        }),
-      )
+      setAiQuestionBundle(null)
+      setMessages([{ id: 'user-init', role: 'user', text: trimmed }])
       setAnalysisRequest((prev) => ({
         text: trimmed,
         attempt: (prev?.attempt || 0) + 1,
@@ -466,31 +474,11 @@ export function useAdaptivePlanning({
         .slice(-12)
         .map((m) => ({ role: m.role, content: String(m.text).trim().slice(0, 1800) }))
 
-      // Instant local conversational extraction + form criteria check
-      const localResult = extractConversationalReply(trimmed, currentPrefs, lastAskedFields)
-      const optimisticPrefs = {
-        ...currentPrefs,
-        ...localResult.patch,
-        rawPrompt: activePrompt || currentPrefs.rawPrompt,
-      }
-      for (const fieldKey of localResult.updatedFields) {
-        editedFieldsRef.current.add(fieldKey)
-      }
-
       setMessages((prev) => [...prev, userMsg])
-      setPrefs(optimisticPrefs)
       setIsProcessingReply(true)
       setAiError('')
 
       const combinedPromptNote = [activePrompt, trimmed].filter(Boolean).join('\n• ')
-      onSyncDraftRef.current?.(
-        buildStandardPrefsFromState({
-          prefs: optimisticPrefs,
-          activePrompt: combinedPromptNote,
-          customAnswerLabels: customAnswerLabelsRef.current,
-          aiQuestionBundle,
-        }),
-      )
 
       replyControllerRef.current?.abort()
       const controller = new AbortController()
@@ -502,7 +490,7 @@ export function useAdaptivePlanning({
           {
             text: trimmed,
             history: historyForAI,
-            preferences: toBackendPreferences(optimisticPrefs),
+            preferences: toBackendPreferences(currentPrefs),
           },
           { signal: controller.signal },
         )
@@ -515,20 +503,39 @@ export function useAdaptivePlanning({
 
       if (controller.signal.aborted) return
 
-      let finalPrefs = optimisticPrefs
+      const finalPrefs = { ...currentPrefs, rawPrompt: activePrompt || currentPrefs.rawPrompt }
+      const updatedFields = []
+
+      // 1. Primary path: AI analyzes the user's message and delivers structured preferences
       if (remoteResult?.preferences) {
         const adapted = adaptivePreferences(remoteResult.preferences, makeEmptyPrefs('', destinationId))
-        finalPrefs = { ...optimisticPrefs }
         for (const [key, val] of Object.entries(adapted)) {
           if (!val?.status || val.status === 'unknown') continue
           if (NEVER_INFER_FIELDS.has(key) && val.status !== 'known') continue
-          // Keep explicit local extraction from the latest reply if AI missed it
-          if (localResult.patch[key]?.status === 'known') continue
-          if (finalPrefs[key]?.status !== 'known') {
+          if (JSON.stringify(val) !== JSON.stringify(finalPrefs[key])) {
             finalPrefs[key] = val
+            updatedFields.push(key)
+            editedFieldsRef.current.add(key)
           }
         }
       }
+
+      // 2. Fallback only when remote AI did not resolve a field (offline demo / minimal stubs)
+      const fallbackResult = extractConversationalReply(trimmed, finalPrefs, lastAskedFields)
+      for (const [key, patchVal] of Object.entries(fallbackResult.patch)) {
+        if (updatedFields.includes(key)) continue
+        const isBudgetClarification =
+          key === 'budget' && finalPrefs.budget?.basis === 'unknown' && patchVal?.basis && patchVal.basis !== 'unknown'
+        if (finalPrefs[key]?.status !== 'known' || isBudgetClarification) {
+          finalPrefs[key] = patchVal
+          updatedFields.push(key)
+          editedFieldsRef.current.add(key)
+        }
+      }
+
+      const activeIssues = (fallbackResult.validationIssues || []).filter(
+        (issue) => !updatedFields.includes(issue.field) || finalPrefs[issue.field]?.status !== 'known',
+      )
 
       const nextBundle = buildPromptAlignedQuestions({
         promptText: activePrompt || trimmed,
@@ -538,8 +545,8 @@ export function useAdaptivePlanning({
 
       const turn = buildConversationalAssistantTurn({
         prefs: finalPrefs,
-        updatedFields: localResult.updatedFields,
-        validationIssues: localResult.validationIssues,
+        updatedFields: Array.from(new Set(updatedFields)),
+        validationIssues: activeIssues,
         aiResult: remoteResult,
         isInitial: false,
       })
@@ -568,7 +575,7 @@ export function useAdaptivePlanning({
         }),
       )
     },
-    [activePrompt, aiQuestionBundle, destinationId, isProcessingReply],
+    [activePrompt, destinationId, isProcessingReply],
   )
 
   const retry = useCallback(() => {

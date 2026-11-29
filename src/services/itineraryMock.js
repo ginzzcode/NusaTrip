@@ -31,7 +31,10 @@ export function buildItinerary({ prefs, selectIds, startDate = null }) {
       ? estimateLeg(previous.id, destination.id)
       : {
           hours: totalDays === 1 ? 1.5 : 2.5,
-          mode: `Dari ${prefs.origin || 'titik awal'}, ${prefs.transport ?? 'pesawat'}`,
+          mode:
+            prefs.transport === 'pribadi'
+              ? `Dari ${prefs.origin || 'titik awal'}, kendaraan pribadi (bensin & tol)`
+              : `Dari ${prefs.origin || 'titik awal'}, ${prefs.transport ?? 'pesawat'}`,
         }
 
     return {
@@ -173,7 +176,7 @@ const LODGING_LIBRARY = {
   kuliner: 'Hotel strategis dekat pusat kuliner & transportasi kota',
 }
 
-export function assignTimelineSchedule(activity, indexInDay = 0, destination = null) {
+export function assignTimelineSchedule(activity, indexInDay = 0, destination = null, transport = '') {
   const fallbackSlot = DEFAULT_SLOTS[indexInDay % DEFAULT_SLOTS.length]
   const areaLabel = destination ? `${destination.area}, ${destination.province}` : 'area destinasi'
   const cleanDetail = String(activity.detail || activity.description || '').trim()
@@ -191,7 +194,9 @@ export function assignTimelineSchedule(activity, indexInDay = 0, destination = n
     endTime: activity.endTime || fallbackSlot.endTime,
     timeSlot: activity.timeSlot || fallbackSlot.timeSlot,
     placeQuery: activity.placeQuery || (destination ? `${destination.name}, ${areaLabel}` : areaLabel),
-    transportNote: activity.transportNote || 'Transport lokal menuju titik aktivitas',
+    transportNote:
+      activity.transportNote ||
+      (transport === 'pribadi' ? 'Kendaraan pribadi (bensin & parkir)' : 'Transport lokal menuju titik aktivitas'),
     ...(activity.suggestedVisitMinutes != null ? { suggestedVisitMinutes: activity.suggestedVisitMinutes } : {}),
   }
 }
@@ -213,6 +218,10 @@ function activitiesFor(destination, dayCount, style = 'seimbang', prefs = {}) {
       const template = pool[poolIndex]
       const isFirst = day === 1 && idx === 0
       const isLastSlot = dayCount > 1 && day === dayCount && idx === perDayCount - 1
+      const mobilityNote =
+        prefs?.transport === 'pribadi' && /\b(?:sewa|rental|kendaraan lokal|kendaraan dalam kota|transport lokal)\b/i.test(template.mobility)
+          ? 'Kendaraan pribadi (bensin & parkir)'
+          : template.mobility
 
       items.push({
         day,
@@ -225,7 +234,7 @@ function activitiesFor(destination, dayCount, style = 'seimbang', prefs = {}) {
         endTime: slot.endTime,
         timeSlot: slot.timeSlot,
         placeQuery: `${prefs?.destinationText || destination.name}, ${areaLabel}`,
-        transportNote: template.mobility,
+        transportNote: mobilityNote,
         suggestedVisitMinutes: slot.minutes,
         detail: isFirst
           ? `Kedatangan di ${areaLabel}, orientasi rute penginapan, lalu ${template.detail.charAt(0).toLowerCase()}${template.detail.slice(1)}`
@@ -264,10 +273,12 @@ export function calibrateCostsToUserBudget(itinerary) {
   const totalDays = Math.max(1, Number(itinerary.totalDays || itinerary.prefs?.days) || 1)
   const targetBudget = Math.max(0, Number(itinerary.prefs?.budget) || 0)
   const accommodationPref = itinerary.prefs?.accommodation || ''
+  const isPersonalVehicle = itinerary.prefs?.transport === 'pribadi'
 
-  const rawTransportList = itinerary.stops.map((stop) =>
-    Math.round(Math.max(0.5, Number(stop.travelIn?.hours) || 2) * 85000 * travellers),
-  )
+  const rawTransportList = itinerary.stops.map((stop) => {
+    const hours = Math.max(0.5, Number(stop.travelIn?.hours) || 2)
+    return isPersonalVehicle ? Math.round(hours * 65000) : Math.round(hours * 85000 * travellers)
+  })
   const rawStayList = itinerary.stops.map((stop) => Math.max(1, Math.round((Number(stop.cost) || 0) * travellers)))
   const rawTransportTotal = rawTransportList.reduce((sum, val) => sum + val, 0)
   const rawStayTotal = rawStayList.reduce((sum, val) => sum + val, 0)
@@ -319,10 +330,12 @@ export function calibrateCostsToUserBudget(itinerary) {
 /** Hitung ulang total biaya setelah itinerary diedit. */
 export function recalcCosts(itinerary) {
   const travellers = Math.max(1, Number(itinerary.prefs?.travellers) || 1)
+  const isPersonalVehicle = itinerary.prefs?.transport === 'pribadi'
   const stay = itinerary.stops.reduce((sum, stop) => sum + (Number(stop.cost) || 0) * travellers, 0)
   const transport = itinerary.stops.reduce((sum, stop) => {
     if (Number.isFinite(stop.transportCost)) return sum + stop.transportCost
-    return sum + (stop.travelIn?.hours ?? 2) * 85000 * travellers
+    const hours = stop.travelIn?.hours ?? 2
+    return sum + (isPersonalVehicle ? hours * 65000 : hours * 85000 * travellers)
   }, 0)
   const total = Math.round(stay + transport)
   const targetBudget = Number(itinerary.prefs?.budget) || 0

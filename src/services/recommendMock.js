@@ -71,21 +71,32 @@ export function scoreDestinations(prefs) {
       cautions.push(`Idealnya ${destination.daysIdeal} hari, Anda punya ${days} hari`)
     }
 
-    if (transport === 'kereta' && !['Jawa Tengah', 'Jawa Timur'].includes(destination.province)) {
+    if (transport === 'kereta' && !['Jawa Tengah', 'Jawa Timur', 'Jawa Barat', 'DKI Jakarta'].includes(destination.province)) {
       score -= 12
       cautions.push('Butuh pesawat atau kapal, kereta tidak menjangkau wilayah ini')
+    }
+    if (transport === 'pribadi') {
+      const originIsJava = ['DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'Jawa Timur'].includes(originProvince)
+      const destIsJava = ['DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'Jawa Timur'].includes(destination.province)
+      if (originIsJava && destIsJava) {
+        score += 12
+        reasons.push(`Terjangkau via jalan darat dengan kendaraan pribadi dari ${origin}`)
+      } else if (!destIsJava && destination.category === 'bahari') {
+        score -= 10
+        cautions.push('Jarak jauh / butuh penyeberangan laut untuk kendaraan pribadi')
+      }
     }
     if (transport === 'kapal' && destination.category !== 'bahari' && destination.category !== 'pantai') {
       score -= 8
       cautions.push('Akses laut lebih panjang daripada jalur darat')
     }
-    if (transport === 'sewa' && destination.daysIdeal > days) {
+    if ((transport === 'sewa' || transport === 'pribadi') && destination.daysIdeal > days) {
       score -= 6
     }
 
     const sameProvince = originProvince && destination.province === originProvince
     if (sameProvince) {
-      score += transport === 'sewa' ? 12 : 6
+      score += transport === 'sewa' || transport === 'pribadi' ? 12 : 6
       reasons.push(`Berada di provinsi yang sama dengan ${origin}`)
     }
 
@@ -119,7 +130,15 @@ export function estimateBudget(destination, days, transport = 'pesawat') {
   const baseDays = BUDGET_MIN_DAYS
   const dailyLodging = destination.budgetFrom / baseDays
   const arrivalPenalty =
-    transport === 'pesawat' ? 0.18 : transport === 'kapal' ? 0.12 : transport === 'kereta' ? 0.08 : 0.1
+    transport === 'pesawat'
+      ? 0.18
+      : transport === 'kapal'
+        ? 0.12
+        : transport === 'pribadi'
+          ? 0.05
+          : transport === 'kereta'
+            ? 0.08
+            : 0.1
   const extraDays = Math.max(0, days - baseDays)
   return Math.round(destination.budgetFrom + extraDays * dailyLodging + destination.budgetFrom * arrivalPenalty)
 }

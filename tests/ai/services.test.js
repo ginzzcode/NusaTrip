@@ -384,3 +384,197 @@ test('modifyItinerary supports conversational clarify mode and tripUpdates for d
   }]).modifyItinerary({ instruction: 'ganti jadi ke tanah lot' }, customTrip)
   assert.equal(crossDestAttempt.proposed.activities[0].destinationId, 'ubud-sawah')
 })
+
+test('generateQuestions, generateItinerary, and modifyItinerary support pribadi transport and AI trip title', async () => {
+  const qResKnown = await mockServices([
+    {
+      promptSummary: 'Jalan-jalan sekitar Bandung 2 hari dengan kendaraan pribadi.',
+      assistantMessage: 'Sip, ke Bandung pakai kendaraan pribadi 2 hari udah kecatat!',
+      detectedHighlights: ['Tujuan: Bandung', 'Kendaraan pribadi'],
+      preferences: {
+        ...Object.fromEntries(
+          ['dates', 'duration', 'budget', 'budgetType', 'travellers', 'companions', 'interests', 'travelStyle', 'accommodation'].map((k) => [k, { value: null, status: 'unknown' }]),
+        ),
+        destination: { value: 'Bandung', status: 'known' },
+        origin: { value: 'Jakarta', status: 'known' },
+        transport: { value: 'kendaraan pribadi', status: 'known' },
+      },
+      questions: [],
+    },
+  ]).generateQuestions({ text: 'Jalan jalan sekitar bandung dari jakarta pakai kendaraan pribadi' })
+  assert.equal(qResKnown.preferences.destination.value, 'Bandung')
+  assert.equal(qResKnown.preferences.transport.value, 'pribadi')
+
+  const qResAskTransport = await mockServices([
+    {
+      promptSummary: 'Jalan-jalan sekitar Bandung dari Jakarta.',
+      detectedHighlights: ['Tujuan: Bandung'],
+      preferences: {
+        ...Object.fromEntries(
+          ['dates', 'duration', 'budget', 'budgetType', 'travellers', 'companions', 'interests', 'travelStyle', 'accommodation', 'transport'].map((k) => [k, { value: null, status: 'unknown' }]),
+        ),
+        destination: { value: 'Bandung', status: 'known' },
+        origin: { value: 'Jakarta', status: 'known' },
+      },
+      questions: [
+        {
+          id: 'q-transport',
+          targetField: 'transport',
+          title: 'Pilih moda transport ke Bandung',
+          subtitle: 'Sesuai rencana.',
+          inputType: 'single',
+          required: true,
+          options: [
+            { value: 'pribadi', label: 'Kendaraan pribadi' },
+            { value: 'kereta', label: 'Kereta' },
+          ],
+        },
+      ],
+    },
+  ]).generateQuestions({ text: 'Jalan jalan sekitar bandung dari jakarta' })
+  assert.deepEqual(qResAskTransport.questions[0].options.map((o) => o.value), ['pribadi', 'kereta'])
+
+  const itinRes = await mockServices([
+    {
+      totalDays: 2,
+      tripTitle: 'Wisata Kuliner & Alam Bandung',
+      activities: [
+        {
+          id: 'b-1',
+          day: 1,
+          order: 1,
+          destinationId: 'borobudur',
+          title: 'Sarapan Jalan Braga',
+          startTime: '08:00',
+          endTime: '10:00',
+          timeSlot: 'pagi',
+          placeQuery: 'Jalan Braga, Bandung',
+          transportNote: 'Kendaraan pribadi via tol & parkir area',
+          description: 'Menikmati sarapan pagi dan arsitektur klasik Bandung.',
+          suggestedVisitMinutes: 120,
+        },
+        {
+          id: 'b-2',
+          day: 2,
+          order: 1,
+          destinationId: 'borobudur',
+          title: 'Udara Sejuk Lembang',
+          startTime: '09:00',
+          endTime: '11:30',
+          timeSlot: 'pagi',
+          placeQuery: 'Lembang, Bandung',
+          transportNote: 'Kendaraan pribadi (bensin & parkir)',
+          description: 'Menyusuri kebun dan kafe alam Lembang.',
+          suggestedVisitMinutes: 150,
+        },
+      ],
+    },
+  ]).generateItinerary({ totalDays: 2, destinationIds: ['borobudur'] })
+  assert.equal(itinRes.title, 'Wisata Kuliner & Alam Bandung')
+  assert.equal(itinRes.activities[0].placeQuery, 'Jalan Braga, Bandung')
+
+  const modRes = await mockServices([
+    {
+      mode: 'proposal',
+      summary: 'Diubah ke kendaraan pribadi (alokasi BBM & tol).',
+      tripUpdates: { transport: 'kendaraan pribadi' },
+      changes: [],
+    },
+  ]).modifyItinerary(
+    { instruction: 'ganti pakai kendaraan pribadi saja' },
+    {
+      id: 'trip-pribadi',
+      updated_at: 'v1',
+      total_days: 1,
+      stops: [{ id: 's-0', startDay: 1, destinationId: 'borobudur', activities: [{ day: 1, title: 'Braga', detail: 'Jalan', suggestedVisitMinutes: 90 }] }],
+    },
+  )
+  assert.equal(modRes.tripUpdates.transport, 'pribadi')
+})
+
+test('AI-First recommendations and itinerary generation support custom destinations and autonomous AI stop/cost plans', async () => {
+  const customRecRes = await mockServices([
+    {
+      recommendations: [
+        {
+          destinationId: 'custom-bandung',
+          rank: 1,
+          explanation: 'Sesuai untuk wisata kuliner dan udara sejuk 2 hari dengan mobil pribadi dari Jakarta.',
+          isCustom: true,
+          name: 'Bandung & Lembang',
+          area: 'Kota Bandung',
+          province: 'Jawa Barat',
+          category: 'kuliner',
+          tagline: 'Heritage Braga dan dataran tinggi Lembang',
+          daysIdeal: 2,
+          estimatedCostPerPerson: 1000000,
+        },
+      ],
+    },
+  ]).recommendDestinations({ promptContext: 'Jalan-jalan Kota Kembang pakai mobil ortu' })
+  assert.equal(customRecRes.recommendations[0].destinationId, 'custom-bandung')
+  assert.equal(customRecRes.recommendations[0].isCustom, true)
+  assert.equal(customRecRes.recommendations[0].province, 'Jawa Barat')
+
+  const autonomousPlan = await mockServices([
+    {
+      totalDays: 2,
+      title: 'Wisata Kuliner & Alam Bandung Raya',
+      planningSummary: 'Rute santai Bandung–Lembang dengan fokus kuliner dan tanpa biaya sewa kendaraan.',
+      transportAllocationNote: 'Kendaraan pribadi — alokasi bensin & tol',
+      stops: [
+        {
+          destinationId: 'custom-bandung',
+          name: 'Bandung & Lembang',
+          area: 'Kota Bandung',
+          province: 'Jawa Barat',
+          startDay: 1,
+          endDay: 2,
+          lodging: 'Hotel butik area Dago, Bandung',
+          travelInMode: 'Dari Jakarta via Tol Cipularang — kendaraan pribadi',
+          travelInHours: 2.5,
+          stayAndActivitiesBudgetShare: 2700000,
+          transportBudgetShare: 300000,
+        },
+      ],
+      activities: [
+        {
+          id: 'bdg-1',
+          day: 1,
+          order: 1,
+          destinationId: 'custom-bandung',
+          title: 'Sarapan Heritage Jalan Braga',
+          startTime: '08:30',
+          endTime: '10:30',
+          timeSlot: 'pagi',
+          placeQuery: 'Jalan Braga, Bandung',
+          transportNote: 'Kendaraan pribadi via tol & parkir',
+          description: 'Kuliner pagi dan jelajah kawasan bersejarah.',
+          suggestedVisitMinutes: 120,
+        },
+        {
+          id: 'bdg-2',
+          day: 2,
+          order: 1,
+          destinationId: 'custom-bandung',
+          title: 'Kafe Alam Lembang Pagi',
+          startTime: '09:00',
+          endTime: '11:30',
+          timeSlot: 'pagi',
+          placeQuery: 'Lembang, Bandung',
+          transportNote: 'Kendaraan pribadi (BBM)',
+          description: 'Menikmati udara sejuk kawasan Lembang.',
+          suggestedVisitMinutes: 150,
+        },
+      ],
+    },
+  ]).generateItinerary({
+    totalDays: 2,
+    destinationIds: ['custom-bandung'],
+    destinationSpecs: [{ id: 'custom-bandung', name: 'Bandung & Lembang', area: 'Kota Bandung', province: 'Jawa Barat' }],
+  })
+  assert.equal(autonomousPlan.title, 'Wisata Kuliner & Alam Bandung Raya')
+  assert.equal(autonomousPlan.stops[0].lodging, 'Hotel butik area Dago, Bandung')
+  assert.equal(autonomousPlan.stops[0].transportBudgetShare, 300000)
+  assert.equal(autonomousPlan.transportAllocationNote, 'Kendaraan pribadi — alokasi bensin & tol')
+})

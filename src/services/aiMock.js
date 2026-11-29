@@ -106,6 +106,14 @@ export function planRevision(itinerary, instruction) {
   return { ok: true, itinerary: next, changes }
 }
 
+function transportCostForLeg(legHours, prefs = {}) {
+  const travellers = Math.max(1, Number(prefs?.travellers) || 1)
+  if (prefs?.transport === 'pribadi') {
+    return Math.round((legHours || 2) * 65000)
+  }
+  return Math.round((legHours || 2) * 85000 * travellers)
+}
+
 function renumber(stops, startDate = null, prefs = {}) {
   let cursor = 0
   return stops.map((stop, idx) => {
@@ -116,7 +124,13 @@ function renumber(stops, startDate = null, prefs = {}) {
     const travelIn = prev
       ? estimateLeg(prev.destinationId, stop.destinationId)
       : idx === 0 && prefs?.origin
-        ? { hours: stop.travelIn?.hours || 2.5, mode: `Dari ${prefs.origin}, ${prefs.transport || 'pesawat'}` }
+        ? {
+            hours: stop.travelIn?.hours || 2.5,
+            mode:
+              prefs.transport === 'pribadi'
+                ? `Dari ${prefs.origin}, kendaraan pribadi (bensin & tol)`
+                : `Dari ${prefs.origin}, ${prefs.transport || 'pesawat'}`,
+          }
         : stop.travelIn
     return {
       ...stop,
@@ -138,7 +152,7 @@ export function appendStop(itinerary, destinationId) {
   const leg = previous ? estimateLeg(previous.destinationId, destinationId) : { hours: 2.5, mode: 'Darat' }
   const next = structuredClone(itinerary)
   const startDay = (previous?.endDay ?? 0) + 1
-  const travellers = Math.max(1, Number(itinerary.prefs?.travellers) || 1)
+  const transportPref = itinerary.prefs?.transport || ''
   const stopDays = Math.min(2, Math.max(1, Number(destination.daysIdeal) || 2))
   const dayActivities = []
   for (let d = 1; d <= stopDays; d += 1) {
@@ -151,6 +165,7 @@ export function appendStop(itinerary, destinationId) {
         },
         0,
         destination,
+        transportPref,
       ),
       assignTimelineSchedule(
         {
@@ -160,6 +175,7 @@ export function appendStop(itinerary, destinationId) {
         },
         1,
         destination,
+        transportPref,
       ),
     )
   }
@@ -179,7 +195,7 @@ export function appendStop(itinerary, destinationId) {
     activities: dayActivities,
     lodging: `Penginapan nyaman di sekitar ${destination.area}`,
     cost: Math.round((destination.budgetFrom / 3) * stopDays * 0.86),
-    transportCost: Math.round((leg.hours || 2) * 85000 * travellers),
+    transportCost: transportCostForLeg(leg.hours, itinerary.prefs),
   })
   next.totalDays = next.stops.reduce((sum, stop) => sum + (stop.endDay - stop.startDay + 1), 0)
   next.endDate = addDays(next.startDate, next.totalDays - 1)
@@ -203,7 +219,7 @@ export function appendCustomStop(itinerary, cityName) {
   const leg = previous ? estimateLeg(previous.destinationId, anchor.id) : { hours: 2.5, mode: 'Darat' }
   const next = structuredClone(itinerary)
   const startDay = (previous?.endDay ?? 0) + 1
-  const travellers = Math.max(1, Number(itinerary.prefs?.travellers) || 1)
+  const transportPref = itinerary.prefs?.transport || ''
   const stopDays = 2
 
   const activities = []
@@ -218,6 +234,7 @@ export function appendCustomStop(itinerary, cityName) {
         },
         0,
         { ...anchor, name: cleanName, area: cleanName, province: resolved?.province || 'Indonesia' },
+        transportPref,
       ),
       assignTimelineSchedule(
         {
@@ -228,6 +245,7 @@ export function appendCustomStop(itinerary, cityName) {
         },
         1,
         { ...anchor, name: cleanName, area: cleanName, province: resolved?.province || 'Indonesia' },
+        transportPref,
       ),
     )
   }
@@ -250,7 +268,7 @@ export function appendCustomStop(itinerary, cityName) {
     activities,
     lodging: `Penginapan pilihan di sekitar ${cleanName}`,
     cost: Math.round((anchor.budgetFrom / 3) * stopDays * 0.86),
-    transportCost: Math.round((leg.hours || 2) * 85000 * travellers),
+    transportCost: transportCostForLeg(leg.hours, itinerary.prefs),
   })
   next.totalDays = next.stops.reduce((sum, stop) => sum + (stop.endDay - stop.startDay + 1), 0)
   next.endDate = addDays(next.startDate, next.totalDays - 1)

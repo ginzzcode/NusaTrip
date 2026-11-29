@@ -85,7 +85,11 @@ export const PROVINCE_LANDMASS = {
 
 export function resolveOriginLocation(originName) {
   if (!originName || typeof originName !== 'string') return null
-  const normalized = originName.trim().toLowerCase()
+  const normalized = originName
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:sekitar(?:an)?|area|daerah|wilayah|keliling|kota|kabupaten)\s+/i, '')
+    .trim()
   if (!normalized) return null
 
   const entries = Object.entries(ORIGIN_CITY_LOCATIONS)
