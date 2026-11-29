@@ -4,6 +4,7 @@ import { MapPin, Trash2 } from 'lucide-react'
 import DepthCard from '../components/ui/DepthCard'
 import Button from '../components/ui/Button'
 import { EmptyState, ErrorState } from '../components/ui/States'
+import { PhotoPlaceholder } from '../components/ui/Photo'
 import { SkeletonGrid } from '../components/ui/Skeleton'
 import { useToast } from '../hooks/useToast'
 import { useTrips } from '../hooks/useTrips'
@@ -127,12 +128,19 @@ export default function MyTripsPage() {
                 <div>
                   {first ? (
                     <div className="dest-photo">
-                      <img
-                        src={first.photo}
-                        {...responsivePhoto(first.photo, '(min-width: 980px) 340px, 90vw')}
-                        alt={first.alt}
-                        loading="lazy"
-                      />
+                      {first.photo ? (
+                        <img
+                          src={first.photo}
+                          {...responsivePhoto(first.photo, '(min-width: 980px) 340px, 90vw')}
+                          alt={first.alt}
+                          loading="lazy"
+                        />
+                      ) : (
+                        <PhotoPlaceholder
+                          label={`${first.name}: gambar belum tersedia`}
+                          className="bg-transparent text-old-lace"
+                        />
+                      )}
                       <span className={`badge ${isDraft ? 'badge-coffee' : ''}`}>
                         {isDraft ? 'Draft' : 'Tersimpan'}
                       </span>

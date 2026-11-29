@@ -155,7 +155,7 @@ export default function DestinationManagerPanel({ notify }) {
       setDrafts((prev) => [...prev, ...generated.map(draftFromAI)])
       const photoNote = generated.some((item) => item.photo)
         ? ''
-        : ' Foto belum ditemukan, isi URL foto secara manual.'
+        : ' Foto belum ditemukan, destinasi tetap bisa disimpan dengan penanda gambar belum tersedia.'
       setStatus(`${generated.length} draf dibuat. Periksa provinsi, foto, dan estimasi biaya sebelum disimpan.${photoNote}`)
       notify?.(`${generated.length} draf destinasi siap ditinjau.`)
     } catch (err) {
@@ -170,10 +170,10 @@ export default function DestinationManagerPanel({ notify }) {
 
     const invalidIndex = drafts.findIndex((draft) => {
       const payload = toPayload(draft)
-      return !payload.name || !payload.province || !payload.summary || !/^https?:\/\//i.test(payload.photo)
+      return !payload.name || !payload.province || !payload.summary || (payload.photo && !/^https?:\/\//i.test(payload.photo))
     })
     if (invalidIndex >= 0) {
-      setError(`Draf ${invalidIndex + 1} belum lengkap. Isi nama, provinsi, ringkasan, dan URL foto.`)
+      setError(`Draf ${invalidIndex + 1} belum lengkap. Isi nama, provinsi, dan ringkasan. URL foto boleh dikosongkan.`)
       return
     }
 
@@ -258,7 +258,7 @@ export default function DestinationManagerPanel({ notify }) {
           <ul className="mt-2 space-y-1.5 text-[12.5px] leading-relaxed text-coffee">
             <li>Ringkasan dan tagline dalam bahasa Indonesia.</li>
             <li>Estimasi biaya per orang untuk 3 hari 2 malam, bukan tarif resmi.</li>
-            <li>Foto dari Wikimedia Commons bila tersedia, tetap bisa diganti.</li>
+            <li>Foto dari Wikimedia Commons bila tersedia. Tanpa foto, katalog memakai penanda gambar belum tersedia.</li>
           </ul>
         </div>
       </div>
@@ -336,7 +336,7 @@ export default function DestinationManagerPanel({ notify }) {
                 <Field id={`${draft.key}-alt`} label="Alt foto">
                   <input id={`${draft.key}-alt`} className="input w-full" value={draft.alt} onChange={(event) => updateDraft(index, { alt: event.target.value })} />
                 </Field>
-                <Field id={`${draft.key}-photo`} label="URL foto" className="sm:col-span-2">
+                <Field id={`${draft.key}-photo`} label="URL foto (opsional)" className="sm:col-span-2" hint="Bila kosong, katalog memakai penanda gambar belum tersedia.">
                   <input id={`${draft.key}-photo`} type="url" className="input w-full" value={draft.photo} onChange={(event) => updateDraft(index, { photo: event.target.value })} placeholder="https://..." />
                 </Field>
                 <Field id={`${draft.key}-credit`} label="Kredit foto" className="sm:col-span-2" hint="Opsional, tautan halaman sumber foto.">
@@ -381,7 +381,9 @@ export default function DestinationManagerPanel({ notify }) {
                     <td>
                       {item.photo ? (
                         <a href={item.photo} target="_blank" rel="noreferrer" className="font-semibold text-ebony underline underline-offset-4">Lihat</a>
-                      ) : '-'}
+                      ) : (
+                        <span className="text-coffee">Gambar belum tersedia</span>
+                      )}
                     </td>
                     <td>
                       <button

@@ -4,6 +4,7 @@ import {
   aggregateAdminDashboard,
   isAuthorizedAdmin,
   sanitizeAboutPayload,
+  sanitizeDestinationPayload,
 } from '../../supabase/functions/_shared/admin/service.js'
 
 test('isAuthorizedAdmin trusts server metadata, profile role, or ADMIN_EMAILS and rejects spoofed user_metadata', () => {
@@ -95,4 +96,21 @@ test('aggregateAdminDashboard computes cumulative user growth and AI metrics acc
   assert.equal(dashboard.userGrowthSeries[13].totalUsers, 3)
   assert.equal(dashboard.userGrowthSeries[13].newUsers, 1)
   assert.equal(dashboard.recentLogs[0].userLabel, 'Bima')
+})
+
+test('sanitizeDestinationPayload allows an empty photo and keeps the catalog entry publishable', () => {
+  const clean = sanitizeDestinationPayload({
+    name: 'Pantai Tanpa Foto',
+    province: 'Bali',
+    category: 'pantai',
+    summary: 'Destinasi yang masih menunggu foto.',
+    photo: '',
+    budgetFrom: 0,
+    daysIdeal: 3,
+  })
+
+  assert.equal(clean.id, 'pantai-tanpa-foto')
+  assert.equal(clean.photo, '')
+  assert.equal(clean.alt, 'Suasana Pantai Tanpa Foto')
+  assert.equal(clean.summary, 'Destinasi yang masih menunggu foto.')
 })

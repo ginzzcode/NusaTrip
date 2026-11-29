@@ -155,7 +155,6 @@ export function sanitizeDestinationPayload(input) {
   if (!id) throw new Error(`ID destinasi tidak dapat dibuat dari nama "${name}".`)
 
   const photo = sanitizeSafeUrl(input?.photo, false)
-  if (!photo) throw new Error(`Foto destinasi "${name}" harus berupa URL http atau https.`)
 
   const budgetFrom = Number(input?.budgetFrom)
   if (!Number.isFinite(budgetFrom) || budgetFrom < 0 || budgetFrom > 1e12) {

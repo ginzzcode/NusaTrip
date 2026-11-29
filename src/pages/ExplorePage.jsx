@@ -4,7 +4,7 @@ import { Sparkles, X } from 'lucide-react'
 import DepthCard from '../components/ui/DepthCard'
 import Button from '../components/ui/Button'
 import Notice from '../components/ui/Notice'
-import Photo from '../components/ui/Photo'
+import Photo, { PhotoPlaceholder } from '../components/ui/Photo'
 import { EmptyState } from '../components/ui/States'
 import { SkeletonGrid } from '../components/ui/Skeleton'
 import { defaultFilters } from '../components/destination/filterDefaults'
@@ -229,12 +229,19 @@ export default function ExplorePage() {
           {results.map((destination) => (
             <DepthCard key={destination.id} as="article" reveal className="flex flex-col">
               <div className="dest-photo">
-                <img
-                  src={destination.photo}
-                  {...responsivePhoto(destination.photo, '(min-width: 980px) 360px, 92vw')}
-                  alt={destination.alt}
-                  loading="lazy"
-                />
+                {destination.photo ? (
+                  <img
+                    src={destination.photo}
+                    {...responsivePhoto(destination.photo, '(min-width: 980px) 360px, 92vw')}
+                    alt={destination.alt}
+                    loading="lazy"
+                  />
+                ) : (
+                  <PhotoPlaceholder
+                    label={`${destination.name}: gambar belum tersedia`}
+                    className="bg-transparent text-old-lace"
+                  />
+                )}
                 <span className="badge">
                   {destination.province} · {categoryLabel(destination.category)}
                 </span>

@@ -162,16 +162,17 @@ test('admin panel: katalog destinasi massal, pratinjau publik, dan hapus', async
 
   await page.getByLabel('Provinsi').selectOption('Bali')
   await page.getByLabel('Ringkasan').fill('Destinasi uji untuk memeriksa alur katalog massal.')
-  await page.getByLabel('URL foto').fill('https://images.unsplash.com/photo-1666138873881-f43934e1ec71?auto=format&fit=crop&w=900&q=70')
   await page.getByRole('button', { name: 'Simpan semua draf' }).click()
   await expect(page.getByRole('status').filter({ hasText: '1 destinasi tersimpan di katalog publik.' })).toBeVisible()
 
   const row = page.getByRole('row', { name: new RegExp(name) })
   await expect(row).toBeVisible()
+  await expect(row).toContainText('Gambar belum tersedia')
 
   await page.getByRole('link', { name: 'Jelajah Indonesia' }).first().click()
   await expect(page).toHaveURL(/\/jelajah/)
   await expect(page.getByRole('heading', { name })).toBeVisible()
+  await expect(page.getByRole('img', { name: `${name}: gambar belum tersedia` })).toBeVisible()
 
   const adminLink = page.getByRole('link', { name: 'Admin' })
   if (!(await adminLink.isVisible())) await page.getByRole('button', { name: 'Buka menu' }).click()
