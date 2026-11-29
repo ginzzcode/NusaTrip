@@ -9,11 +9,12 @@ import {
   Edit2,
   Heart,
   MapPin,
-  Sparkles,
+  MessageCircle,
   Users,
   Wallet,
 } from 'lucide-react'
 import DepthCard from '../components/ui/DepthCard'
+import ConversationalPlanningChat from '../components/planning/ConversationalPlanningChat'
 import InitialPromptGate from '../components/planning/InitialPromptGate'
 import PlanningLoadingAnimation from '../components/planning/PlanningLoadingAnimation'
 import PromptQuestionCard from '../components/planning/PromptQuestionCard'
@@ -132,11 +133,15 @@ export default function AdaptiveOnboardingPage() {
     prefs,
     status,
     isRetrying,
+    isProcessingReply,
     aiError,
     aiQuestionBundle,
+    messages,
+    criteriaStatus,
     customAnswers,
     customAnswerLabels,
     submitPrompt,
+    sendChatReply,
     retry,
     updateField,
     updateCustomAnswer,
@@ -150,7 +155,7 @@ export default function AdaptiveOnboardingPage() {
   })
 
   const [isEditingPrompt, setIsEditingPrompt] = useState(false)
-  const [currentStep, setCurrentStep] = useState(0)
+  const [showReviewScreen, setShowReviewScreen] = useState(false)
   const [stepError, setStepError] = useState('')
   const [editingReviewQuestion, setEditingReviewQuestion] = useState(null)
   const [buildingTimeline, setBuildingTimeline] = useState(false)
@@ -160,12 +165,8 @@ export default function AdaptiveOnboardingPage() {
 
   useEffect(() => () => planControllerRef.current?.abort(), [])
 
-  const questions = aiQuestionBundle?.questions || []
   const needsInitialPrompt = !activePrompt || isEditingPrompt
   const isPlanningLoading = !needsInitialPrompt && (status === 'loading' || buildingTimeline)
-  const clampedStep = Math.min(currentStep, questions.length)
-  const isReviewScreen = !editingReviewQuestion && clampedStep >= questions.length
-  const currentQuestion = editingReviewQuestion || (!isReviewScreen ? questions[clampedStep] : null)
 
   useEffect(() => {
     if (freshPlan && activePrompt) {
@@ -176,57 +177,28 @@ export default function AdaptiveOnboardingPage() {
   const handlePromptSubmit = (text) => {
     setIsEditingPrompt(false)
     setEditingReviewQuestion(null)
-    setCurrentStep(0)
+    setShowReviewScreen(false)
     setStepError('')
+    setBuildError('')
     submitPrompt(text)
     if (freshPlan) {
       navigate(location.pathname + location.search, { replace: true, state: {} })
     }
   }
 
-  const validateCurrentQuestion = () => {
-    const message = validatePlanningQuestion(currentQuestion, prefs, customAnswers)
+  const handleSaveReviewEdit = () => {
+    const message = validatePlanningQuestion(editingReviewQuestion, prefs, customAnswers)
     setStepError(message)
-    return !message
-  }
-
-  const handleNext = () => {
-    if (!validateCurrentQuestion()) return
-    if (editingReviewQuestion) {
-      setEditingReviewQuestion(null)
-      setStepError('')
-      return
-    }
-    if (clampedStep < questions.length) {
-      setCurrentStep(clampedStep + 1)
-      setStepError('')
-      window.scrollTo(0, 0)
-    }
-  }
-
-  const handleBack = () => {
+    if (message) return
+    setEditingReviewQuestion(null)
     setStepError('')
-    if (editingReviewQuestion) {
-      setEditingReviewQuestion(null)
-      return
-    }
-    if (isEditingPrompt && activePrompt) {
-      setIsEditingPrompt(false)
-      return
-    }
-    if (clampedStep > 0) {
-      setCurrentStep(clampedStep - 1)
-      window.scrollTo(0, 0)
-    } else if (activePrompt) {
-      setIsEditingPrompt(true)
-    } else {
-      navigate('/')
-    }
   }
 
   const handleEditFromReview = (field) => {
+    const questions = aiQuestionBundle?.questions || []
     const existing = questions.find((q) => q.targetField === field)
     setStepError('')
+    setShowReviewScreen(true)
     setEditingReviewQuestion(existing || FALLBACK_REVIEW_QUESTIONS[field] || null)
     window.scrollTo(0, 0)
   }
@@ -241,19 +213,12 @@ export default function AdaptiveOnboardingPage() {
     if (buildingTimeline) return
     const standardPrefs = buildStandardPrefs()
 
-    if (prefs.destination?.status !== 'known') {
-      handleEditFromReview('destination')
-      setStepError('Tentukan destinasi tujuan atau pilih carikan rekomendasi AI.')
-      return
-    }
-    if (!standardPrefs.origin) {
-      handleEditFromReview('origin')
-      setStepError('Tentukan kota keberangkatanmu terlebih dahulu.')
-      return
-    }
-    if (!prefs.budget?.value || prefs.budget?.basis === 'unknown') {
-      handleEditFromReview('budget')
-      setStepError('Tentukan nominal anggaran serta basis perhitungannya.')
+    if (!criteriaStatus.isComplete) {
+      const missingLabels = criteriaStatus.criteria
+        .filter((c) => !c.done)
+        .map((c) => c.label)
+        .join(', ')
+      setBuildError(`Lengkapi dulu di chat ya: ${missingLabels}.`)
       return
     }
 
@@ -285,22 +250,23 @@ export default function AdaptiveOnboardingPage() {
     }
   }
 
-  const totalSteps = Math.max(1, questions.length + 1)
   const stepText = needsInitialPrompt
     ? 'Prompt Awal Wajib'
     : isPlanningLoading
       ? 'Menyusun Rencana'
       : editingReviewQuestion
         ? 'Sunting Jawaban'
-        : isReviewScreen
-          ? `Tinjauan Akhir (${totalSteps} dari ${totalSteps})`
-          : `Langkah ${clampedStep + 1} dari ${totalSteps}`
+        : showReviewScreen
+          ? 'Tinjauan Akhir'
+          : criteriaStatus.isComplete
+            ? 'Siap Susun Itinerary'
+            : `Obrolan AI (${criteriaStatus.completedCount}/${criteriaStatus.totalRequired})`
 
   const progressPercent = needsInitialPrompt
     ? 8
     : isPlanningLoading
       ? 24
-      : Math.min(100, Math.round(((clampedStep + 1) / totalSteps) * 100))
+      : Math.max(15, Math.min(100, Math.round((criteriaStatus.completedCount / criteriaStatus.totalRequired) * 100)))
 
   const extractionStatusProp = isRetrying
     ? 'loading'
@@ -349,7 +315,7 @@ export default function AdaptiveOnboardingPage() {
       </div>
 
       <div className="grid-2 items-start">
-        {/* LEFT CARD: Interactive Adaptive Flow */}
+        {/* LEFT CARD: Interactive Conversational Chat / Review Editor */}
         <DepthCard className="flex flex-col gap-4">
           {needsInitialPrompt ? (
             <InitialPromptGate
@@ -366,206 +332,185 @@ export default function AdaptiveOnboardingPage() {
               mode={buildingTimeline ? 'timeline' : 'questions'}
               liveStage={buildingTimeline ? timelineStage : ''}
             />
+          ) : editingReviewQuestion ? (
+            <div>
+              <PromptQuestionCard
+                key={editingReviewQuestion.id}
+                question={editingReviewQuestion}
+                prefs={prefs}
+                customAnswers={customAnswers}
+                onUpdateField={(field, updates) => {
+                  setStepError('')
+                  updateField(field, updates)
+                }}
+                onCustomAnswer={(qId, qTitle, val, lbl) => {
+                  setStepError('')
+                  updateCustomAnswer(qId, qTitle, val, lbl)
+                }}
+                error={stepError}
+              />
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-grullo/35 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStepError('')
+                    setEditingReviewQuestion(null)
+                  }}
+                  className="btn btn-outline btn-sm"
+                >
+                  <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>Kembali</span>
+                </button>
+                <button type="button" onClick={handleSaveReviewEdit} className="btn btn-ebony">
+                  <span>Simpan perubahan</span>
+                  <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ) : showReviewScreen ? (
+            <div className="space-y-4 animate-rise">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="badge">Siap untuk petualangan</span>
+                <button
+                  type="button"
+                  onClick={() => setShowReviewScreen(false)}
+                  className="btn btn-outline btn-sm"
+                >
+                  <MessageCircle aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>Kembali ke Chat AI</span>
+                </button>
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold text-cafe-noir">Periksa rencana perjalananmu</h2>
+                <p className="muted mt-1">
+                  Pastikan seluruh preferensi sudah sesuai, atau klik tombol ubah di tiap baris sebelum menyusun timeline.
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                <ReviewEditRow
+                  icon={Compass}
+                  label="Destinasi Pilihan"
+                  value={destinationLabel}
+                  onEdit={() => handleEditFromReview('destination')}
+                  editLabel="Ubah destinasi"
+                />
+                <ReviewEditRow
+                  icon={MapPin}
+                  label="Kota Keberangkatan"
+                  value={prefs.origin?.value?.trim() || 'Belum dipilih'}
+                  onEdit={() => handleEditFromReview('origin')}
+                  editLabel="Ubah kota keberangkatan"
+                />
+                <ReviewEditRow
+                  icon={Calendar}
+                  label="Durasi Perjalanan"
+                  value={`${prefs.duration?.value || 3} Hari`}
+                  onEdit={() => handleEditFromReview('duration')}
+                  editLabel="Ubah durasi"
+                />
+                <ReviewEditRow
+                  icon={Wallet}
+                  label="Estimasi Anggaran"
+                  value={
+                    prefs.budget?.value
+                      ? `${formatRupiah(prefs.budget.value)} (${
+                          prefs.budget.basis === 'per_person'
+                            ? `per orang · total ${formatRupiah(standardSummary.budget)}`
+                            : prefs.budget.basis === 'unknown'
+                              ? 'pilih basis'
+                              : 'total'
+                        })`
+                      : 'Belum ditentukan'
+                  }
+                  onEdit={() => handleEditFromReview('budget')}
+                  editLabel="Ubah anggaran"
+                />
+                <ReviewEditRow
+                  icon={Users}
+                  label="Rekan & Jumlah Peserta"
+                  value={`${prefs.travellers?.value || 1} orang${prefs.travelGroup?.value ? ` (${prefs.travelGroup.value})` : ''}`}
+                  onEdit={() => handleEditFromReview('companions')}
+                  editLabel="Ubah peserta"
+                />
+                <ReviewEditRow
+                  icon={Car}
+                  label="Moda Transportasi"
+                  value={
+                    transportModes.find((mode) => mode.id === prefs.transport?.value)?.label || 'Belum dipilih'
+                  }
+                  onEdit={() => handleEditFromReview('transport')}
+                  editLabel="Ubah transportasi"
+                />
+                <ReviewEditRow
+                  icon={Heart}
+                  label="Minat Wisata"
+                  value={
+                    prefs.interests?.value?.length
+                      ? prefs.interests.value
+                          .map((tag) => interestOptions.find((o) => o.id === tag)?.label || tag)
+                          .join(', ')
+                      : 'Pantai & Alam'
+                  }
+                  onEdit={() => handleEditFromReview('interests')}
+                  editLabel="Ubah minat"
+                />
+              </div>
+
+              {customAnswerItems.length > 0 ? (
+                <div className="card-cream p-3.5">
+                  <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-coffee">
+                    Preferensi Tambahan dari Ceritamu
+                  </p>
+                  <ul className="space-y-1 text-xs text-coffee">
+                    {customAnswerItems.map((item) => (
+                      <li key={item.question}>
+                        <span>{item.question}:</span>{' '}
+                        <strong className="text-cafe-noir">{item.answer}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-grullo/35 pt-4">
+                <button type="button" onClick={() => setShowReviewScreen(false)} className="btn btn-outline btn-sm">
+                  <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>Kembali ke chat</span>
+                </button>
+                <button type="button" onClick={handleFinalSubmit} className="btn btn-dark">
+                  <span>Susun timeline lengkap</span>
+                  <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </div>
+              {buildError ? <InlineError>{buildError}</InlineError> : null}
+            </div>
           ) : (
             <>
-              <div className="card-cream min-w-0 p-3.5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <Sparkles aria-hidden="true" className="h-4 w-4 shrink-0 text-ebony" />
-                    <span className="truncate font-medium text-cafe-noir">
-                      Rencana awal: <em className="not-italic font-semibold">&ldquo;{activePrompt}&rdquo;</em>
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="badge text-[11px]">Adaptif</span>
-                    <button
-                      type="button"
-                      onClick={() => setIsEditingPrompt(true)}
-                      className="btn btn-outline btn-sm"
-                    >
-                      <Edit2 aria-hidden="true" className="h-3 w-3" />
-                      <span>Ubah cerita</span>
-                    </button>
-                  </div>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="badge text-[11px]">Adaptif</span>
                 {aiQuestionBundle?.promptSummary ? (
-                  <p className="mt-2 border-t border-grullo/35 pt-2 text-xs text-coffee">
-                    {aiQuestionBundle.promptSummary}
-                  </p>
-                ) : null}
-                {aiQuestionBundle?.detectedHighlights?.length ? (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {aiQuestionBundle.detectedHighlights.map((item) => (
-                      <span key={item} className="chip py-1 text-[11px]">
-                        {item}
-                      </span>
-                    ))}
-                  </div>
+                  <p className="text-xs text-coffee">{aiQuestionBundle.promptSummary}</p>
                 ) : null}
               </div>
 
               <PlanningExtractionStatus status={extractionStatusProp} error={aiError} retry={retry} />
 
-              {isReviewScreen ? (
-                <div className="space-y-4 animate-rise">
-                  <div>
-                    <span className="badge">Siap untuk petualangan</span>
-                    <h2 className="mt-2 text-2xl font-bold text-cafe-noir">Periksa rencana perjalananmu</h2>
-                    <p className="muted mt-1">
-                      Pastikan seluruh preferensi sudah sesuai, atau klik tombol ubah di tiap baris sebelum menyusun timeline.
-                    </p>
-                  </div>
-
-                  <div className="space-y-2.5">
-                    <ReviewEditRow
-                      icon={Compass}
-                      label="Destinasi Pilihan"
-                      value={destinationLabel}
-                      onEdit={() => handleEditFromReview('destination')}
-                      editLabel="Ubah destinasi"
-                    />
-                    <ReviewEditRow
-                      icon={MapPin}
-                      label="Kota Keberangkatan"
-                      value={prefs.origin?.value?.trim() || 'Belum dipilih'}
-                      onEdit={() => handleEditFromReview('origin')}
-                      editLabel="Ubah kota keberangkatan"
-                    />
-                    <ReviewEditRow
-                      icon={Calendar}
-                      label="Durasi Perjalanan"
-                      value={`${prefs.duration?.value || 3} Hari`}
-                      onEdit={() => handleEditFromReview('duration')}
-                      editLabel="Ubah durasi"
-                    />
-                    <ReviewEditRow
-                      icon={Wallet}
-                      label="Estimasi Anggaran"
-                      value={
-                        prefs.budget?.value
-                          ? `${formatRupiah(prefs.budget.value)} (${
-                              prefs.budget.basis === 'per_person'
-                                ? `per orang · total ${formatRupiah(standardSummary.budget)}`
-                                : prefs.budget.basis === 'unknown'
-                                  ? 'pilih basis'
-                                  : 'total'
-                            })`
-                          : 'Belum ditentukan'
-                      }
-                      onEdit={() => handleEditFromReview('budget')}
-                      editLabel="Ubah anggaran"
-                    />
-                    <ReviewEditRow
-                      icon={Users}
-                      label="Rekan & Jumlah Peserta"
-                      value={`${prefs.travellers?.value || 1} orang${prefs.travelGroup?.value ? ` (${prefs.travelGroup.value})` : ''}`}
-                      onEdit={() => handleEditFromReview('companions')}
-                      editLabel="Ubah peserta"
-                    />
-                    <ReviewEditRow
-                      icon={Car}
-                      label="Moda Transportasi"
-                      value={
-                        transportModes.find((mode) => mode.id === prefs.transport?.value)?.label || 'Belum dipilih'
-                      }
-                      onEdit={() => handleEditFromReview('transport')}
-                      editLabel="Ubah transportasi"
-                    />
-                    <ReviewEditRow
-                      icon={Heart}
-                      label="Minat Wisata"
-                      value={
-                        prefs.interests?.value?.length
-                          ? prefs.interests.value
-                              .map((tag) => interestOptions.find((o) => o.id === tag)?.label || tag)
-                              .join(', ')
-                          : 'Pantai & Alam'
-                      }
-                      onEdit={() => handleEditFromReview('interests')}
-                      editLabel="Ubah minat"
-                    />
-                  </div>
-
-                  {customAnswerItems.length > 0 ? (
-                    <div className="card-cream p-3.5">
-                      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-coffee">
-                        Preferensi Tambahan dari Ceritamu
-                      </p>
-                      <ul className="space-y-1 text-xs text-coffee">
-                        {customAnswerItems.map((item) => (
-                          <li key={item.question}>
-                            <span>{item.question}:</span>{' '}
-                            <strong className="text-cafe-noir">{item.answer}</strong>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-grullo/35 pt-4">
-                    <button type="button" onClick={handleBack} className="btn btn-outline btn-sm">
-                      <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-                      <span>Kembali</span>
-                    </button>
-                    <button type="button" onClick={handleFinalSubmit} className="btn btn-dark">
-                      <span>Susun timeline lengkap</span>
-                      <ArrowRight aria-hidden="true" className="h-4 w-4" />
-                    </button>
-                  </div>
-                  {buildError ? <InlineError>{buildError}</InlineError> : null}
-                </div>
-              ) : currentQuestion ? (
-                <div>
-                  <PromptQuestionCard
-                    key={currentQuestion.id}
-                    question={currentQuestion}
-                    prefs={prefs}
-                    customAnswers={customAnswers}
-                    onUpdateField={(field, updates) => {
-                      setStepError('')
-                      updateField(field, updates)
-                    }}
-                    onCustomAnswer={(qId, qTitle, val, lbl) => {
-                      setStepError('')
-                      updateCustomAnswer(qId, qTitle, val, lbl)
-                    }}
-                    error={stepError}
-                  />
-
-                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-grullo/35 pt-4">
-                    <button type="button" onClick={handleBack} className="btn btn-outline btn-sm">
-                      <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-                      <span>Kembali</span>
-                    </button>
-
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      {!currentQuestion.required && !editingReviewQuestion ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStepError('')
-                            setCurrentStep(clampedStep + 1)
-                            window.scrollTo(0, 0)
-                          }}
-                          className="btn btn-outline btn-sm"
-                        >
-                          Lewati pertanyaan ini
-                        </button>
-                      ) : null}
-                      <button type="button" onClick={handleNext} className="btn btn-ebony">
-                        <span>
-                          {editingReviewQuestion
-                            ? 'Simpan perubahan'
-                            : clampedStep >= questions.length - 1
-                              ? 'Lihat ringkasan'
-                              : 'Lanjut'}
-                        </span>
-                        <ArrowRight aria-hidden="true" className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : null}
+              <ConversationalPlanningChat
+                messages={messages}
+                criteriaStatus={criteriaStatus}
+                isProcessingReply={isProcessingReply}
+                buildingTimeline={buildingTimeline}
+                buildError={buildError}
+                onSendReply={(text) => {
+                  setBuildError('')
+                  sendChatReply(text)
+                }}
+                onEditPrompt={() => setIsEditingPrompt(true)}
+                onComplete={handleFinalSubmit}
+                showBackToReview
+                onShowReview={() => setShowReviewScreen(true)}
+              />
             </>
           )}
         </DepthCard>
@@ -583,17 +528,24 @@ export default function AdaptiveOnboardingPage() {
                 {prefs.origin?.value?.trim() || 'Belum dipilih'} → {destinationLabel}
               </li>
               <li>
-                <strong>Durasi:</strong> {standardSummary.days} Hari
+                <strong>Durasi:</strong>{' '}
+                {prefs.duration?.status === 'known' ? `${standardSummary.days} Hari` : 'Belum dipilih'}
               </li>
               <li>
                 <strong>Anggaran:</strong>{' '}
                 {standardSummary.budgetSpecified
-                  ? `${formatRupiah(standardSummary.budget)} (${standardSummary.travellers} Orang)`
+                  ? `${formatRupiah(standardSummary.budget)} (${
+                      prefs.budget?.basis === 'unknown'
+                        ? 'belum jelas total/per orang'
+                        : `${standardSummary.travellers} Orang`
+                    })`
                   : 'Belum ditentukan'}
               </li>
               <li>
                 <strong>Transportasi:</strong>{' '}
-                {transportModes.find((m) => m.id === standardSummary.transport)?.label || 'Belum dipilih'}
+                {prefs.transport?.status === 'known'
+                  ? transportModes.find((m) => m.id === standardSummary.transport)?.label || 'Belum dipilih'
+                  : 'Belum dipilih'}
               </li>
               <li>
                 <strong>Minat:</strong>{' '}
@@ -618,7 +570,7 @@ export default function AdaptiveOnboardingPage() {
             <button
               type="button"
               onClick={handleFinalSubmit}
-              disabled={!activePrompt || buildingTimeline}
+              disabled={!activePrompt || buildingTimeline || isProcessingReply}
               className="btn btn-dark flex-1"
             >
               Langsung Itinerary

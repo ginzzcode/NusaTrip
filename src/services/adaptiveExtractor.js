@@ -1,4 +1,5 @@
-import { travellerOrigins } from '../data/destinations.js'
+import { destinationById, interestOptions, transportModes, travellerOrigins } from '../data/destinations.js'
+import { formatRupiah } from '../lib/format.js'
 
 /**
  * Pemetaan kata kunci destinasi ke ID destinasi internal NusaTrip.
@@ -14,7 +15,7 @@ const DESTINATION_KEYWORDS = [
   { keys: ['bromo', 'gunung bromo', 'tengger', 'probolinggo'], id: 'bromo', label: 'Bromo dan Tengger' },
   { keys: ['kawah ijen', 'ijen', 'banyuwangi'], id: 'ijen', label: 'Kawah Ijen' },
   { keys: ['borobudur', 'magelang'], id: 'borobudur', label: 'Borobudur dan Magelang' },
-  { keys: ['yogyakarta', 'jogja', 'malioboro', 'prambanan', 'sleman'], id: 'prambanan', label: 'Prambanan dan Yogyakarta' },
+  { keys: ['yogyakarta', 'jogja', 'yogya', 'malioboro', 'prambanan', 'sleman'], id: 'prambanan', label: 'Prambanan dan Yogyakarta' },
   { keys: ['danau toba', 'toba', 'samosir'], id: 'danau-toba', label: 'Danau Toba dan Samosir' },
   { keys: ['belitung', 'tanjung tinggi'], id: 'belitung', label: 'Belitung dan Tanjung Tinggi' },
   { keys: ['rinjani', 'sembalun', 'lombok'], id: 'rinjani', label: 'Sembalun dan Gunung Rinjani' },
@@ -22,6 +23,17 @@ const DESTINATION_KEYWORDS = [
   { keys: ['sumba'], id: 'sumba', label: 'Sumba Barat Daya' },
   { keys: ['wakatobi'], id: 'wakatobi', label: 'Taman Nasional Wakatobi' },
 ]
+
+const CITY_ALIASES = {
+  jkt: 'Jakarta',
+  bdg: 'Bandung',
+  sby: 'Surabaya',
+  smg: 'Semarang',
+  jogja: 'Yogyakarta',
+  yogya: 'Yogyakarta',
+  dps: 'Denpasar',
+  solo: 'Surakarta',
+}
 
 const KNOWN_CITIES = [
   ...travellerOrigins,
@@ -98,11 +110,34 @@ const CUSTOM_DESTINATION_KEYWORDS = [
   { keys: ['wae rebo'], label: 'Wae Rebo' },
 ]
 
+const INDONESIAN_NUMBERS = {
+  satu: 1,
+  seorang: 1,
+  dua: 2,
+  berdua: 2,
+  tiga: 3,
+  bertiga: 3,
+  empat: 4,
+  berempat: 4,
+  lima: 5,
+  berlima: 5,
+  enam: 6,
+  berenam: 6,
+  tujuh: 7,
+  bertujuh: 7,
+  delapan: 8,
+  berdelapan: 8,
+  sembilan: 9,
+  sepuluh: 10,
+}
+
 const NON_PLACE_STOPWORDS = new Set([
   'mana', 'sana', 'sini', 'situ', 'luar', 'kota', 'pulau', 'pantai', 'gunung', 'alam', 'tempat',
   'wisata', 'liburan', 'rencana', 'traveling', 'travelling', 'budget', 'anggaran', 'dana', 'biaya',
-  'hemat', 'santai', 'keluarga', 'pasangan', 'teman', 'sendiri', 'rombongan', 'hari', 'minggu',
-  'orang', 'rp', 'idr', 'hotel', 'villa', 'vila', 'destinasi', 'suatu', 'indonesia',
+  'hemat', 'santai', 'keluarga', 'pasangan', 'teman', 'temen', 'sendiri', 'rombongan', 'hari', 'minggu',
+  'orang', 'rp', 'idr', 'hotel', 'villa', 'vila', 'destinasi', 'suatu', 'indonesia', 'total', 'semua',
+  'bebas', 'terserah', 'bingung', 'belum', 'tau', 'tahu', 'aja', 'dong', 'nih', 'ya', 'oke', 'siap',
+  'pesawat', 'kereta', 'kapal', 'sewa', 'mobil', 'motor', 'kuliner', 'budaya', 'bahari',
 ])
 
 function toTitleCase(value) {
@@ -117,8 +152,9 @@ function toTitleCase(value) {
 function matchKnownCity(candidate) {
   const clean = String(candidate || '').trim().toLowerCase()
   if (!clean) return ''
+  if (CITY_ALIASES[clean]) return CITY_ALIASES[clean]
   for (const city of KNOWN_CITIES) {
-    if (clean === city.toLowerCase() || clean.includes(city.toLowerCase())) {
+    if (clean === city.toLowerCase() || containsWholePhrase(clean, city.toLowerCase())) {
       return city
     }
   }
@@ -128,6 +164,13 @@ function matchKnownCity(candidate) {
 function containsWholePhrase(haystack, phrase) {
   const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?:$|[^\\p{L}\\p{N}])`, 'iu').test(haystack)
+}
+
+function parseIndonesianNumberToken(token) {
+  if (!token) return null
+  const lower = String(token).trim().toLowerCase()
+  if (/^\d+$/.test(lower)) return parseInt(lower, 10)
+  return INDONESIAN_NUMBERS[lower] ?? null
 }
 
 /**
@@ -206,7 +249,7 @@ export function extractPreferences(promptText = '') {
 
   // 2. KOTA KEBERANGKATAN (ORIGIN) — hanya dianggap known bila user eksplisit menulis kota asal
   const originFromMatch = text.match(
-    /(?:berangkat\s+dari|start\s+from|start\s+dari|asal\s+dari|mulai\s+dari|dari|asal)\s+([a-zA-Z\s.]{2,36}?)(?=\s+(?:ke|menuju|di|selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|suka|\d)|[,.;!?]|$)/i,
+    /(?:berangkat\s+dari|start\s+from|start\s+dari|asal\s+dari|mulai\s+dari|dari|asal)\s+([a-zA-Z\s.]{2,36}?)(?=\s+(?:ke|menuju|di|selama|untuk|bersama|bareng|dengan|budget|anggaran|dana|biaya|modal|naik|suka|aja|sih|ya|\d)|[,.;!?]|$)/i,
   )
   if (originFromMatch) {
     const candidate = originFromMatch[1].trim()
@@ -229,13 +272,19 @@ export function extractPreferences(promptText = '') {
   }
 
   // 3. DURASI (DAYS)
-  const dayMatch = text.match(/(\d+)\s*(?:hari|day|hr)/i)
-  if (dayMatch) {
-    const days = parseInt(dayMatch[1], 10)
-    if (!isNaN(days) && days > 0) {
-      result.duration = { status: 'known', value: Math.min(21, Math.max(1, days)) }
+  const dayDigitMatch = text.match(/(\d+)\s*(?:hari|day|hr|h\d+m)/i)
+  const dayWordMatch = text.match(/\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\s*(?:hari|day)\b/i)
+  if (dayDigitMatch) {
+    const days = parseInt(dayDigitMatch[1], 10)
+    if (!isNaN(days) && days >= 1 && days <= 30) {
+      result.duration = { status: 'known', value: days }
     }
-  } else if (text.includes('seminggu') || text.includes('1 minggu')) {
+  } else if (dayWordMatch) {
+    const days = parseIndonesianNumberToken(dayWordMatch[1])
+    if (days && days >= 1 && days <= 30) {
+      result.duration = { status: 'known', value: days }
+    }
+  } else if (text.includes('seminggu') || text.includes('1 minggu') || text.includes('semingguan')) {
     result.duration = { status: 'known', value: 7 }
   } else if (text.includes('one day trip') || text.includes('sehari') || text.includes('1 hari')) {
     result.duration = { status: 'known', value: 1 }
@@ -244,57 +293,55 @@ export function extractPreferences(promptText = '') {
   }
 
   // 4. REKAN PERJALANAN (TRAVEL COMPANIONS) & JUMLAH ORANG (TRAVELLERS)
+  const wordPaxMatch = text.match(/\b(berdua|bertiga|berempat|berlima|berenam|bertujuh|berdelapan)\b/i)
+  const wordCountPaxMatch = text.match(/\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\s*(?:orang|anggota|peserta|pax|org)\b/i)
+  const digitPaxMatch = text.match(/(\d+)\s*(?:orang|anggota|peserta|teman|temen|pax|org)/i)
+  const parsedPax = digitPaxMatch
+    ? parseInt(digitPaxMatch[1], 10)
+    : wordCountPaxMatch
+      ? parseIndonesianNumberToken(wordCountPaxMatch[1])
+      : wordPaxMatch
+        ? parseIndonesianNumberToken(wordPaxMatch[1])
+        : null
+
   if (text.includes('sendiri') || text.includes('solo') || text.includes('sendirian')) {
     result.travelGroup = { status: 'known', value: 'sendiri' }
     result.travellers = { status: 'known', value: 1 }
   } else if (
     text.includes('pasangan') ||
-    text.includes('berdua') ||
     text.includes('suami') ||
     text.includes('istri') ||
     text.includes('pacar') ||
     text.includes('honeymoon') ||
-    text.includes('bulan madu')
+    text.includes('bulan madu') ||
+    (text.includes('berdua') && !text.includes('teman') && !text.includes('temen') && !text.includes('keluarga'))
   ) {
     result.travelGroup = { status: 'known', value: 'pasangan' }
     result.travellers = { status: 'known', value: 2 }
-  } else if (text.includes('keluarga') || text.includes('family') || text.includes('anak')) {
+  } else if (text.includes('keluarga') || text.includes('family') || text.includes('anak') || text.includes('ortu')) {
     result.travelGroup = { status: 'known', value: 'keluarga' }
-    const paxMatch = text.match(/(\d+)\s*(?:orang|anggota|pax)/i)
-    if (paxMatch) {
-      result.travellers = { status: 'known', value: parseInt(paxMatch[1], 10) }
-    } else {
-      result.travellers = { status: 'unknown', value: null }
+    if (parsedPax && parsedPax >= 1 && parsedPax <= 100) {
+      result.travellers = { status: 'known', value: parsedPax }
     }
-  } else if (text.includes('teman') || text.includes('kawan') || text.includes('sahabat') || text.includes('bareng')) {
+  } else if (text.includes('teman') || text.includes('temen') || text.includes('kawan') || text.includes('sahabat') || text.includes('bareng')) {
     result.travelGroup = { status: 'known', value: 'teman' }
-    const paxMatch = text.match(/(\d+)\s*(?:orang|teman|pax)/i)
-    if (paxMatch) {
-      result.travellers = { status: 'known', value: parseInt(paxMatch[1], 10) }
-    } else {
-      result.travellers = { status: 'unknown', value: null }
+    if (parsedPax && parsedPax >= 1 && parsedPax <= 100) {
+      result.travellers = { status: 'known', value: parsedPax }
     }
   } else if (text.includes('rombongan') || text.includes('kantor') || text.includes('grup')) {
     result.travelGroup = { status: 'known', value: 'rombongan' }
-    const paxMatch = text.match(/(\d+)\s*(?:orang|pax)/i)
-    if (paxMatch) {
-      result.travellers = { status: 'known', value: parseInt(paxMatch[1], 10) }
-    } else {
-      result.travellers = { status: 'unknown', value: null }
+    if (parsedPax && parsedPax >= 1 && parsedPax <= 100) {
+      result.travellers = { status: 'known', value: parsedPax }
     }
-  } else {
-    const paxMatch = text.match(/(\d+)\s*(?:orang|pax)/i)
-    if (paxMatch) {
-      const p = parseInt(paxMatch[1], 10)
-      result.travellers = { status: 'known', value: p }
-      if (p === 1) result.travelGroup = { status: 'known', value: 'sendiri' }
-      else if (p === 2) result.travelGroup = { status: 'known', value: 'pasangan' }
-    }
+  } else if (parsedPax && parsedPax >= 1 && parsedPax <= 100) {
+    result.travellers = { status: 'known', value: parsedPax }
+    if (parsedPax === 1) result.travelGroup = { status: 'known', value: 'sendiri' }
+    else if (parsedPax === 2) result.travelGroup = { status: 'known', value: 'pasangan' }
   }
 
   // 5. ANGGARAN (BUDGET) — parse juta/ribu/bertitik maupun angka polos setelah rp/budget/anggaran
-  const budgetJutaMatch = text.match(/(?:rp\.?|idr)?\s*(\d+(?:[.,]\d+)?)\s*(?:jt|juta|million)/i)
-  const budgetRibuMatch = text.match(/(?:rp\.?|idr)?\s*(\d+(?:[.,]\d+)?)\s*(?:rb|ribu)/i)
+  const budgetJutaMatch = text.match(/(?:rp\.?|idr)?\s*(\d+(?:[.,]\d+)?)\s*(?:jt|juta|jutaan|million)/i)
+  const budgetRibuMatch = text.match(/(?:rp\.?|idr)?\s*(\d+(?:[.,]\d+)?)\s*(?:rb|ribu|ribuan|k\b)/i)
   const budgetGroupedMatch = text.match(/(?:rp\.?|idr|budget|anggaran|dana|biaya|modal|sekitar|maksimal|max)?\s*[:=]?\s*(\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+)/i)
   const budgetPlainMatch = text.match(/(?:rp\.?|idr|budget|anggaran|dana|biaya|modal|sekitar|maksimal|max)\s*[:=]?\s*(\d{5,12})/i)
 
@@ -314,9 +361,9 @@ export function extractPreferences(promptText = '') {
   }
 
   if (extractedBudget) {
-    const hasPerPerson = /(?:per\s*orang|\/orang|per\s*pax|\/pax|tiap\s*orang|masing-masing)/i.test(text)
+    const hasPerPerson = /(?:per\s*orang|perorang|\/orang|per\s*pax|\/pax|tiap\s*orang|masing-masing|per\s*kepala)/i.test(text)
     const hasPerDay = /(?:per\s*hari|\/hari|tiap\s*hari)/i.test(text)
-    const hasTotal = /(?:total|semuanya|keseluruhan|seluruh\s*perjalanan)/i.test(text)
+    const hasTotal = /(?:total|semuanya|keseluruhan|seluruh\s*perjalanan|gabungan|buat\s*semua|untuk\s*semua|(?:buat|untuk)\s*(?:berdua|bertiga|berempat|berlima|sekeluarga|\d+\s*orang))/i.test(text)
 
     let basis = 'unknown'
     if (hasPerPerson && hasPerDay) {
@@ -344,16 +391,16 @@ export function extractPreferences(promptText = '') {
   if (text.includes('bahari') || text.includes('snorkeling') || text.includes('diving') || text.includes('menyelam') || text.includes('laut') || text.includes('kapal') || text.includes('karang')) {
     interestList.push('bahari')
   }
-  if (text.includes('alam') || text.includes('satwa') || text.includes('hutan') || text.includes('danau') || text.includes('sawah') || text.includes('healing')) {
+  if (text.includes('alam') || text.includes('satwa') || text.includes('hutan') || text.includes('danau') || text.includes('sawah') || text.includes('healing') || text.includes('curug') || text.includes('air terjun')) {
     interestList.push('alam')
   }
-  if (text.includes('gunung') || text.includes('mendaki') || text.includes('kawah') || text.includes('trekking') || text.includes('pendakian')) {
+  if (text.includes('gunung') || text.includes('mendaki') || text.includes('kawah') || text.includes('trekking') || text.includes('hiking') || text.includes('pendakian')) {
     interestList.push('gunung')
   }
-  if (text.includes('budaya') || text.includes('candi') || text.includes('sejarah') || text.includes('tradisi') || text.includes('pura') || text.includes('adat')) {
+  if (text.includes('budaya') || text.includes('candi') || text.includes('sejarah') || text.includes('tradisi') || text.includes('pura') || text.includes('adat') || text.includes('museum') || text.includes('heritage')) {
     interestList.push('budaya')
   }
-  if (text.includes('kuliner') || text.includes('makan') || text.includes('kopi') || text.includes('jajanan') || text.includes('warung')) {
+  if (text.includes('kuliner') || text.includes('makan') || text.includes('kopi') || text.includes('kafe') || text.includes('cafe') || text.includes('jajanan') || text.includes('warung') || text.includes('jajan')) {
     interestList.push('kuliner')
   }
 
@@ -371,13 +418,13 @@ export function extractPreferences(promptText = '') {
   }
 
   // 8. TRANSPORTASI (selaras dengan transportModes catalog: pesawat, kereta, kapal, sewa)
-  if (text.includes('kereta') || text.includes('kai')) {
+  if (text.includes('kereta') || text.includes('kai') || text.includes('whoosh')) {
     result.transport = { status: 'known', value: 'kereta' }
-  } else if (text.includes('kapal') || text.includes('feri') || text.includes('pinisi') || text.includes('perahu')) {
+  } else if (text.includes('kapal') || text.includes('feri') || text.includes('ferry') || text.includes('pinisi') || text.includes('perahu') || text.includes('pelni')) {
     result.transport = { status: 'known', value: 'kapal' }
-  } else if (text.includes('mobil') || text.includes('rental') || text.includes('sewa') || text.includes('roadtrip') || text.includes('motor')) {
+  } else if (text.includes('mobil') || text.includes('rental') || text.includes('sewa') || text.includes('roadtrip') || text.includes('road trip') || text.includes('motor') || containsWholePhrase(text, 'bus') || containsWholePhrase(text, 'travel')) {
     result.transport = { status: 'known', value: 'sewa' }
-  } else if (text.includes('pesawat') || text.includes('terbang')) {
+  } else if (text.includes('pesawat') || text.includes('terbang') || text.includes('flight')) {
     result.transport = { status: 'known', value: 'pesawat' }
   }
 
@@ -389,6 +436,530 @@ export function extractPreferences(promptText = '') {
   }
 
   return result
+}
+
+const VALID_TRANSPORT_SET = new Set(['pesawat', 'kereta', 'kapal', 'sewa'])
+
+export function evaluateFormCriteria(prefs = {}) {
+  const destReady = prefs.destination?.status === 'known'
+  const destLabel = destReady
+    ? destinationById[prefs.destination?.destinationId || prefs.destination?.value]?.name
+      || prefs.destination?.destinationText
+      || prefs.destination?.label
+      || 'Rekomendasi AI'
+    : 'Belum ditentukan'
+
+  const originReady = prefs.origin?.status === 'known' && Boolean(prefs.origin?.value?.trim())
+  const durationReady = prefs.duration?.status === 'known' && Number(prefs.duration?.value) >= 1 && Number(prefs.duration?.value) <= 30
+  const budgetAmount = Number(prefs.budget?.value)
+  const budgetReady = prefs.budget?.status === 'known' && Number.isFinite(budgetAmount) && budgetAmount > 0 && prefs.budget?.basis && prefs.budget.basis !== 'unknown'
+  const travellersCount = Number(prefs.travellers?.value)
+  const companionsReady = prefs.travellers?.status === 'known' && Number.isFinite(travellersCount) && travellersCount >= 1
+  const interestsReady = prefs.interests?.status === 'known' && Array.isArray(prefs.interests?.value) && prefs.interests.value.length > 0
+  const transportReady = prefs.transport?.status === 'known' && VALID_TRANSPORT_SET.has(prefs.transport?.value)
+
+  const criteria = [
+    { id: 'destination', label: 'Tujuan', done: destReady, valueText: destLabel },
+    { id: 'origin', label: 'Kota Asal', done: originReady, valueText: originReady ? prefs.origin.value.trim() : 'Belum ada' },
+    { id: 'duration', label: 'Durasi', done: durationReady, valueText: durationReady ? `${prefs.duration.value} hari` : 'Belum ada' },
+    {
+      id: 'budget',
+      label: 'Anggaran',
+      done: budgetReady,
+      valueText: Number.isFinite(budgetAmount) && budgetAmount > 0
+        ? `${formatRupiah(budgetAmount)}${prefs.budget?.basis === 'per_person' ? ' / org' : prefs.budget?.basis === 'unknown' ? ' (belum jelas total/per org)' : ' (total)'}`
+        : 'Belum ada',
+    },
+    {
+      id: 'companions',
+      label: 'Peserta',
+      done: companionsReady,
+      valueText: companionsReady
+        ? `${travellersCount} org${prefs.travelGroup?.value ? ` (${prefs.travelGroup.value})` : ''}`
+        : prefs.travelGroup?.status === 'known'
+          ? `${prefs.travelGroup.value} (? orang)`
+          : 'Belum ada',
+    },
+    {
+      id: 'interests',
+      label: 'Minat',
+      done: interestsReady,
+      valueText: interestsReady
+        ? prefs.interests.value.map((id) => interestOptions.find((o) => o.id === id)?.label || id).join(', ')
+        : 'Belum ada',
+    },
+    {
+      id: 'transport',
+      label: 'Transportasi',
+      done: transportReady,
+      valueText: transportReady
+        ? transportModes.find((m) => m.id === prefs.transport.value)?.label || prefs.transport.value
+        : 'Belum ada',
+    },
+  ]
+
+  const missingFields = criteria.filter((c) => !c.done).map((c) => c.id)
+  return {
+    isComplete: missingFields.length === 0,
+    completedCount: criteria.length - missingFields.length,
+    totalRequired: criteria.length,
+    missingFields,
+    criteria,
+  }
+}
+
+function cleanShortPlaceCandidate(rawText) {
+  const cleaned = String(rawText || '')
+    .toLowerCase()
+    .replace(/\b(dari|berangkat|asal|kota|di|ke|menuju|aja|saja|sih|dong|ya|nih|kok|deh|saya|aku|kami|kita|mau|rencananya|rencana)\b/gi, ' ')
+    .replace(/[^a-z\s]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!cleaned) return ''
+  const words = cleaned.split(' ').filter(Boolean)
+  if (words.length === 0 || words.length > 3) return ''
+  if (words.some((w) => NON_PLACE_STOPWORDS.has(w))) return ''
+  return matchKnownCity(cleaned) || toTitleCase(cleaned)
+}
+
+/**
+ * Ekstraksi jawaban chat multi-turn dengan konteks pertanyaan terakhir AI (`askedFields`)
+ * serta deteksi kriteria form yang belum valid.
+ */
+export function extractConversationalReply(replyText = '', currentPrefs = {}, askedFields = []) {
+  const trimmed = String(replyText || '').trim()
+  const lower = trimmed.toLowerCase()
+  const base = extractPreferences(trimmed)
+  const patch = {}
+  const updatedFields = []
+  const validationIssues = []
+  const asked = new Set(askedFields || [])
+
+  // Copy direct explicit extractions first
+  if (base.destination.status === 'known') {
+    patch.destination = base.destination
+    updatedFields.push('destination')
+  }
+  if (base.origin.status === 'known') {
+    patch.origin = base.origin
+    updatedFields.push('origin')
+  }
+  if (base.duration.status === 'known') {
+    patch.duration = base.duration
+    updatedFields.push('duration')
+  }
+  if (base.travelGroup.status === 'known') {
+    patch.travelGroup = base.travelGroup
+    updatedFields.push('companions')
+  }
+  if (base.travellers.status === 'known') {
+    patch.travellers = base.travellers
+    if (!updatedFields.includes('companions')) updatedFields.push('companions')
+  }
+  if (base.interests.status === 'known' && base.interests.value?.length) {
+    patch.interests = base.interests
+    updatedFields.push('interests')
+  }
+  if (base.travelStyle.status === 'known') {
+    patch.travelStyle = base.travelStyle
+  }
+  if (base.transport.status === 'known') {
+    patch.transport = base.transport
+    updatedFields.push('transport')
+  }
+  if (base.accommodation.status === 'known') {
+    patch.accommodation = base.accommodation
+  }
+
+  // Handle budget amount and basis updates cleanly across turns
+  const hasPerPersonPhrase = /(?:per\s*orang|perorang|\/orang|per\s*pax|\/pax|tiap\s*orang|masing-masing|per\s*kepala)/i.test(lower)
+  const hasPerDayPhrase = /(?:per\s*hari|\/hari|tiap\s*hari)/i.test(lower)
+  const hasTotalPhrase = /(?:total|semuanya|semua|keseluruhan|gabungan|buat\s*semua|untuk\s*semua)/i.test(lower)
+
+  if (base.budget.status === 'known' && base.budget.value > 0) {
+    let resolvedBasis = base.budget.basis
+    const effectivePax = patch.travellers?.value || currentPrefs.travellers?.value
+    if (resolvedBasis === 'unknown' && effectivePax === 1) resolvedBasis = 'total'
+    patch.budget = { status: 'known', value: base.budget.value, basis: resolvedBasis }
+    updatedFields.push('budget')
+  } else if ((asked.has('budget') || currentPrefs.budget?.status === 'known') && (hasPerPersonPhrase || hasPerDayPhrase || hasTotalPhrase)) {
+    const existingVal = currentPrefs.budget?.value
+    if (existingVal > 0) {
+      const nextBasis = hasPerPersonPhrase && hasPerDayPhrase
+        ? 'per_person_per_day'
+        : hasPerPersonPhrase
+          ? 'per_person'
+          : hasPerDayPhrase
+            ? 'per_day'
+            : 'total'
+      patch.budget = { status: 'known', value: existingVal, basis: nextBasis }
+      updatedFields.push('budget')
+    }
+  }
+
+  // Contextual short-answer parsing & explicit open-destination phrasing
+  if (!patch.destination && /(?:destinasi(?:nya)?\s*(?:pilihin|terserah|bebas|rekomendasi|carikan)|pilihin\s*(?:destinasi|tujuan|ai)|carikan\s*rekomendasi)/i.test(lower)) {
+    patch.destination = {
+      status: 'known',
+      value: null,
+      destinationId: null,
+      destinationText: '',
+      label: 'Rekomendasi AI',
+    }
+    updatedFields.push('destination')
+  }
+
+  if (asked.has('destination') && !patch.destination) {
+    if (/(?:pilihin|rekomendasi|carikan|terserah|bebas|belum\s*(?:tau|tahu|ada|menentukan)|kamu\s*aja|apa\s*aja|open)/i.test(lower)) {
+      patch.destination = {
+        status: 'known',
+        value: null,
+        destinationId: null,
+        destinationText: '',
+        label: 'Rekomendasi AI',
+      }
+      updatedFields.push('destination')
+    } else {
+      const destCity = cleanShortPlaceCandidate(trimmed)
+      if (destCity && !asked.has('origin')) {
+        patch.destination = {
+          status: 'known',
+          value: 'custom',
+          destinationId: '',
+          destinationText: destCity,
+          label: destCity,
+        }
+        updatedFields.push('destination')
+      }
+    }
+  }
+
+  if (asked.has('origin') && !patch.origin) {
+    const matchedCity = matchKnownCity(lower) || cleanShortPlaceCandidate(trimmed)
+    // Avoid hijacking a destination-only answer when user answered destination in the same sentence without "dari"
+    if (matchedCity && (!patch.destination || patch.destination.label?.toLowerCase() !== matchedCity.toLowerCase())) {
+      patch.origin = { status: 'known', value: matchedCity }
+      updatedFields.push('origin')
+    }
+  }
+
+  if (asked.has('duration') && !patch.duration) {
+    const rawNumMatch = lower.match(/\b(\d+)\b/)
+    const wordNumMatch = lower.match(/\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\b/)
+    const rawNum = rawNumMatch ? parseInt(rawNumMatch[1], 10) : wordNumMatch ? parseIndonesianNumberToken(wordNumMatch[1]) : null
+    if (rawNum !== null && !/juta|jt|ribu|rb|orang|pax/.test(lower)) {
+      if (rawNum >= 1 && rawNum <= 30) {
+        patch.duration = { status: 'known', value: rawNum }
+        updatedFields.push('duration')
+      } else {
+        validationIssues.push({
+          field: 'duration',
+          message: `Durasi ${rawNum} hari belum bisa disusun nih — NusaTrip saat ini mendukung 1 sampai 30 hari. Mau berapa hari jadinya?`,
+        })
+      }
+    }
+  }
+
+  // Check explicit out-of-range duration even outside asked.has('duration')
+  const explicitDaysMatch = lower.match(/(\d+)\s*(?:hari|day|hr)\b/i)
+  if (explicitDaysMatch && !patch.duration) {
+    const rawDays = parseInt(explicitDaysMatch[1], 10)
+    if (rawDays < 1 || rawDays > 30) {
+      validationIssues.push({
+        field: 'duration',
+        message: `Wah, ${rawDays} hari di luar batas form (1–30 hari) nih! Kira-kira mau diset berapa hari ya?`,
+      })
+    }
+  }
+  if (/(\d+)\s*bulan/i.test(lower) && !patch.duration) {
+    validationIssues.push({
+      field: 'duration',
+      message: 'Saat ini durasi rencana perjalanan maksimal 30 hari dulu ya. Mau diset berapa hari nih?',
+    })
+  }
+
+  if (asked.has('companions') && !patch.travellers) {
+    const bareNum = lower.match(/^\s*(\d+)\s*$/)
+    const wordNum = lower.match(/\b(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|berdua|bertiga|berempat|berlima|berenam|bertujuh|berdelapan)\b/)
+    const count = bareNum ? parseInt(bareNum[1], 10) : wordNum ? parseIndonesianNumberToken(wordNum[1]) : null
+    if (count && count >= 1 && count <= 100) {
+      patch.travellers = { status: 'known', value: count }
+      if (!patch.travelGroup && currentPrefs.travelGroup?.status !== 'known') {
+        patch.travelGroup = {
+          status: 'known',
+          value: count === 1 ? 'sendiri' : count === 2 ? 'pasangan' : 'teman',
+        }
+      }
+      if (!updatedFields.includes('companions')) updatedFields.push('companions')
+    } else if (patch.travelGroup && currentPrefs.travellers?.status !== 'known') {
+      validationIssues.push({
+        field: 'companions',
+        message: `Oke siap bareng ${patch.travelGroup.value}! Totalnya berapa orang yang berangkat nih?`,
+      })
+    }
+  }
+
+  if (asked.has('interests') && !patch.interests) {
+    if (/(?:apa\s*aja|bebas|terserah|semua|campur)/i.test(lower)) {
+      patch.interests = { status: 'known', value: ['alam', 'kuliner', 'budaya'] }
+      updatedFields.push('interests')
+    }
+  }
+
+  if (asked.has('budget') && !patch.budget) {
+    const smallBareNumber = lower.match(/^\s*(\d{1,4})\s*$/)
+    if (smallBareNumber) {
+      validationIssues.push({
+        field: 'budget',
+        message: `Angka ${smallBareNumber[1]} itu maksudnya Rp ${smallBareNumber[1]} juta atau berapa ya? Tulis lengkap misalnya "3 juta total" ya!`,
+      })
+    } else if (/(?:murah|hemat|irit|terjangkau|bebas|terserah|fleksibel|unlimited)/i.test(lower) && currentPrefs.budget?.status !== 'known') {
+      validationIssues.push({
+        field: 'budget',
+        message: 'Bisa banget kita atur biar hemat! Cuma form butuh satu angka patokan dulu — kira-kira maksimal berapa nih (misal Rp 2 juta total atau Rp 1 juta per orang)?',
+      })
+    }
+  }
+
+  // Check if budget amount is known now (either newly or previously) but basis is still unknown
+  const nextBudget = patch.budget || currentPrefs.budget
+  const nextPax = patch.travellers?.value || currentPrefs.travellers?.value
+  if (nextBudget?.status === 'known' && nextBudget.basis === 'unknown') {
+    if (nextPax === 1) {
+      patch.budget = { ...nextBudget, basis: 'total' }
+    } else {
+      validationIssues.push({
+        field: 'budget',
+        message: `Budget ${formatRupiah(nextBudget.value)} itu buat total semua orang atau per orang nih?`,
+      })
+    }
+  }
+
+  if (asked.has('transport') && !patch.transport) {
+    if (/(?:jalan\s*kaki|sepeda|ojek|bajaj|becak)/i.test(lower)) {
+      validationIssues.push({
+        field: 'transport',
+        message: 'Moda utama yang tersedia di sistem adalah Pesawat, Kereta & darat, Sewa kendaraan, atau Kapal. Mau pakai yang mana nih?',
+      })
+    }
+  }
+
+  return {
+    patch,
+    updatedFields: Array.from(new Set(updatedFields)),
+    validationIssues,
+  }
+}
+
+function buildQuickRepliesForFields(missingFields, prefs, destObj) {
+  const primary = missingFields[0]
+  if (!primary) return []
+
+  if (primary === 'destination') {
+    return [
+      { value: 'open', label: 'Pilihin AI aja', replyText: 'Belum menentukan, pilihin AI aja yang paling cocok' },
+      { value: 'ubud-sawah', label: 'Bali (Ubud)', replyText: 'Ke Ubud Bali' },
+      { value: 'prambanan', label: 'Yogyakarta', replyText: 'Ke Yogyakarta' },
+      { value: 'labuan-bajo', label: 'Labuan Bajo', replyText: 'Ke Labuan Bajo' },
+      { value: 'Bandung', label: 'Bandung', replyText: 'Ke Bandung' },
+    ]
+  }
+  if (primary === 'origin') {
+    return ['Jakarta', 'Bandung', 'Surabaya', 'Yogyakarta', 'Semarang', 'Medan'].map((city) => ({
+      value: city,
+      label: city,
+      replyText: `Berangkat dari ${city}`,
+    }))
+  }
+  if (primary === 'duration') {
+    return [
+      { value: '1', label: '1 Hari (PP)', replyText: '1 hari aja' },
+      { value: '3', label: '3 Hari', replyText: '3 hari' },
+      { value: '4', label: '4 Hari', replyText: '4 hari' },
+      { value: '7', label: '1 Minggu', replyText: '7 hari' },
+    ]
+  }
+  if (primary === 'budget') {
+    if (prefs.budget?.status === 'known' && prefs.budget?.basis === 'unknown') {
+      return [
+        { value: 'total', label: 'Total semua', replyText: 'Total untuk semua orang' },
+        { value: 'per_person', label: 'Per orang', replyText: 'Per orang ya' },
+      ]
+    }
+    return [
+      { value: '2000000', label: 'Rp 2 Juta total', replyText: 'Budget sekitar Rp 2 juta total' },
+      { value: '5000000', label: 'Rp 5 Juta total', replyText: 'Budget sekitar Rp 5 juta total' },
+      { value: '10000000', label: 'Rp 10 Juta total', replyText: 'Budget sekitar Rp 10 juta total' },
+    ]
+  }
+  if (primary === 'companions') {
+    if (prefs.travelGroup?.status === 'known' && prefs.travellers?.status !== 'known') {
+      return [
+        { value: '2', label: '2 Orang', replyText: 'Berdua (2 orang)' },
+        { value: '3', label: '3 Orang', replyText: '3 orang' },
+        { value: '4', label: '4 Orang', replyText: '4 orang' },
+        { value: '6', label: '6 Orang', replyText: '6 orang' },
+      ]
+    }
+    return [
+      { value: 'sendiri', label: 'Sendiri (1 org)', replyText: 'Sendiri aja 1 orang' },
+      { value: 'pasangan', label: 'Berdua pasangan', replyText: 'Berdua sama pasangan' },
+      { value: 'teman', label: 'Bareng 3 teman', replyText: 'Bareng teman 3 orang' },
+      { value: 'keluarga', label: 'Keluarga 4 orang', replyText: 'Sama keluarga 4 orang' },
+    ]
+  }
+  if (primary === 'interests') {
+    return [
+      { value: 'pantai,kuliner', label: 'Pantai & Kuliner', replyText: 'Suka pantai dan kuliner' },
+      { value: 'alam,gunung', label: 'Alam & Gunung', replyText: 'Suka alam dan gunung' },
+      { value: 'budaya,kuliner', label: 'Budaya & Kuliner', replyText: 'Suka budaya dan kuliner' },
+      { value: 'bahari,pantai', label: 'Bahari & Snorkeling', replyText: 'Suka bahari dan pantai' },
+    ]
+  }
+  if (primary === 'transport') {
+    const destProvince = destObj?.province || ''
+    const javaSet = new Set(['DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'Jawa Timur'])
+    const list = transportModes.filter((m) => !(m.id === 'kereta' && destProvince && !javaSet.has(destProvince)))
+    return list.map((mode) => ({
+      value: mode.id,
+      label: mode.label,
+      replyText: `Naik ${mode.label.toLowerCase()}`,
+    }))
+  }
+  return []
+}
+
+function casualQuestionForField(field, prefs) {
+  const destName = prefs.destination?.label || destinationById[prefs.destination?.value]?.name || ''
+  if (field === 'destination') {
+    return 'kamu udah ada tujuan destinasi belum (atau mau aku pilihin yang paling cocok)?'
+  }
+  if (field === 'origin') {
+    return `rencananya mau berangkat dari kota mana nih${destName && destName !== 'Rekomendasi AI' ? ` menuju ${destName}` : ''}?`
+  }
+  if (field === 'duration') {
+    return 'mau jalan berapa hari ya?'
+  }
+  if (field === 'budget') {
+    if (prefs.budget?.status === 'known' && prefs.budget?.basis === 'unknown') {
+      return `budget ${formatRupiah(prefs.budget.value)} itu buat total semua atau per orang ya?`
+    }
+    return 'kira-kira patokan budgetnya berapa (dan itu total atau per orang)?'
+  }
+  if (field === 'companions') {
+    if (prefs.travelGroup?.status === 'known' && prefs.travellers?.status !== 'known') {
+      return `total yang ikut bareng ${prefs.travelGroup.value} ada berapa orang nih?`
+    }
+    return 'mau pergi sendiri, berdua pasangan, bareng teman, atau sama keluarga (berapa orang)?'
+  }
+  if (field === 'interests') {
+    return 'paling pengen nikmatin suasana apa aja nih (misal pantai, gunung, alam, bahari, budaya, atau kuliner)?'
+  }
+  if (field === 'transport') {
+    return 'rencananya mau pakai transportasi apa (pesawat, kereta, kapal, atau sewa kendaraan)?'
+  }
+  return ''
+}
+
+const FIELD_ACK_LABELS = {
+  destination: (p) => `tujuan ${p.destination?.label || 'rekomendasi AI'}`,
+  origin: (p) => `berangkat dari ${p.origin?.value}`,
+  duration: (p) => `durasi ${p.duration?.value} hari`,
+  budget: (p) => `budget ${formatRupiah(p.budget?.value)}${p.budget?.basis === 'per_person' ? '/orang' : p.budget?.basis === 'total' ? ' total' : ''}`,
+  companions: (p) => {
+    const pax = p.travellers?.value
+    const grp = p.travelGroup?.value
+    if (pax && grp) return `${pax} orang (${grp})`
+    if (pax) return `${pax} orang`
+    if (grp) return grp === 'sendiri' ? 'pergi sendiri' : `bareng ${grp}`
+    return ''
+  },
+  interests: (p) => `minat ${p.interests?.value?.join(', ')}`,
+  transport: (p) => `naik ${transportModes.find((m) => m.id === p.transport?.value)?.label?.toLowerCase() || p.transport?.value}`,
+}
+
+export function buildConversationalAssistantTurn({
+  prefs,
+  updatedFields = [],
+  validationIssues = [],
+  aiResult = null,
+  isInitial = false,
+}) {
+  const criteriaStatus = evaluateFormCriteria(prefs)
+  const destObj = destinationById[prefs.destination?.destinationId || prefs.destination?.value]
+  const missing = criteriaStatus.missingFields
+  const askedFields = missing.slice(0, 2)
+
+  // Check if remote AI already produced a friendly assistantMessage covering any validation issues
+  const aiAddressesIssues = !validationIssues.length
+    || Boolean(aiResult?.validationNotes?.length)
+    || (aiResult?.assistantMessage && validationIssues.every((issue) => {
+      const msg = aiResult.assistantMessage.toLowerCase()
+      if (issue.field === 'duration') return /hari|durasi|30/.test(msg)
+      if (issue.field === 'budget') return /budget|anggaran|nominal|angka|total|per orang/.test(msg)
+      if (issue.field === 'companions') return /berapa orang|jumlah|peserta/.test(msg)
+      if (issue.field === 'transport') return /transport|pesawat|kereta|kapal|sewa/.test(msg)
+      return true
+    }))
+
+  if (aiResult?.assistantMessage && aiAddressesIssues) {
+    const quickReplies = aiResult.quickReplies?.length
+      ? aiResult.quickReplies.map((opt) => ({ ...opt, replyText: opt.label }))
+      : buildQuickRepliesForFields(missing, prefs, destObj)
+    return {
+      text: aiResult.assistantMessage,
+      askedFields,
+      quickReplies,
+      validationNotes: aiResult.validationNotes || validationIssues.map((v) => v.message),
+      criteriaStatus,
+    }
+  }
+
+  const parts = []
+
+  if (isInitial) {
+    const detected = criteriaStatus.criteria.filter((c) => c.done).map((c) => `${c.label}: ${c.valueText}`)
+    if (detected.length > 0) {
+      parts.push(`Oke siap! Aku udah tangkap beberapa detail dari ceritamu (${detected.join(', ')}).`)
+    } else {
+      parts.push('Halo! Ceritamu udah aku baca nih.')
+    }
+  } else if (updatedFields.length > 0) {
+    const acks = updatedFields
+      .map((f) => FIELD_ACK_LABELS[f]?.(prefs))
+      .filter(Boolean)
+    if (acks.length > 0) {
+      parts.push(`Sip, udah kecatat ${acks.join(', ')}!`)
+    }
+  } else if (!validationIssues.length && !criteriaStatus.isComplete) {
+    parts.push('Oke santai, aku catat dulu ya.')
+  }
+
+  if (validationIssues.length > 0) {
+    parts.push(validationIssues[0].message)
+    const remainingOther = missing.filter((f) => f !== validationIssues[0].field)
+    if (remainingOther.length > 0) {
+      parts.push(`Sekalian kasih tau juga ya: ${casualQuestionForField(remainingOther[0], prefs)}`)
+    }
+  } else if (criteriaStatus.isComplete) {
+    parts.push('Mantap! Semua data yang dibutuhkan udah lengkap nih. Cek ringkasan di sebelah kanan ya — kalau udah cocok, klik "Susun timeline lengkap" di bawah, atau chat aja kalau ada yang mau diganti!')
+  } else {
+    const toAsk = missing.slice(0, 2)
+    const qTexts = toAsk.map((f) => casualQuestionForField(f, prefs)).filter(Boolean)
+    if (qTexts.length === 1) {
+      parts.push(`Biar pas nyusun rencananya, ${qTexts[0]}`)
+    } else if (qTexts.length === 2) {
+      parts.push(`Tinggal lengkapi lagi nih: pertama, ${qTexts[0]} Terus ${qTexts[1]}`)
+    }
+  }
+
+  return {
+    text: parts.join(' '),
+    askedFields,
+    quickReplies: criteriaStatus.isComplete ? [] : buildQuickRepliesForFields(missing, prefs, destObj),
+    validationNotes: validationIssues.map((v) => v.message),
+    criteriaStatus,
+  }
 }
 
 /**

@@ -72,7 +72,7 @@ export function planRevision(itinerary, instruction) {
         cost: stop.cost + 150000,
         activities: [
           ...stop.activities,
-          { day: stop.activities.length, title: 'Naik kuliner lokal', detail: 'Menyusuri warung dan pasar malam bersama pemandu.' },
+          { day: Math.max(1, (stop.endDay || 1) - (stop.startDay || 1) + 1), title: 'Naik kuliner lokal', detail: 'Menyusuri warung dan pasar malam bersama pemandu.' },
         ],
       }
     })
@@ -94,7 +94,7 @@ export function planRevision(itinerary, instruction) {
     changes.push({ target: 'Durasi', text: 'Perjalanan ditambah satu hari di destinasi terakhir.' })
   }
 
-  next.stops = renumber(next.stops)
+  next.stops = renumber(next.stops, next.startDate, next.prefs)
   next.endDate = addDays(next.startDate, next.totalDays - 1)
   next.costs = recalcCosts(next)
   next.updatedAt = new Date().toISOString()
@@ -106,13 +106,25 @@ export function planRevision(itinerary, instruction) {
   return { ok: true, itinerary: next, changes }
 }
 
-function renumber(stops) {
+function renumber(stops, startDate = null, prefs = {}) {
   let cursor = 0
-  return stops.map((stop) => {
-    const length = stop.endDay - stop.startDay + 1
+  return stops.map((stop, idx) => {
+    const length = Math.max(1, (stop.endDay || 1) - (stop.startDay || 1) + 1)
     const startDay = cursor + 1
     cursor += length
-    return { ...stop, startDay, endDay: cursor, date: addDays(stop.date ?? new Date().toISOString().slice(0, 10), 0) }
+    const prev = idx > 0 ? stops[idx - 1] : null
+    const travelIn = prev
+      ? estimateLeg(prev.destinationId, stop.destinationId)
+      : idx === 0 && prefs?.origin
+        ? { hours: stop.travelIn?.hours || 2.5, mode: `Dari ${prefs.origin}, ${prefs.transport || 'pesawat'}` }
+        : stop.travelIn
+    return {
+      ...stop,
+      startDay,
+      endDay: cursor,
+      date: startDate ? addDays(startDate, startDay - 1) : addDays(stop.date ?? new Date().toISOString().slice(0, 10), 0),
+      travelIn,
+    }
   })
 }
 
@@ -250,7 +262,7 @@ export function appendCustomStop(itinerary, cityName) {
 export function removeStop(itinerary, stopId) {
   if (itinerary.stops.length <= 1) return itinerary
   const next = structuredClone(itinerary)
-  next.stops = renumber(next.stops.filter((stop) => stop.id !== stopId))
+  next.stops = renumber(next.stops.filter((stop) => stop.id !== stopId), next.startDate, next.prefs)
   next.totalDays = next.stops.reduce((sum, stop) => sum + (stop.endDay - stop.startDay + 1), 0)
   next.endDate = addDays(next.startDate, next.totalDays - 1)
   next.costs = recalcCosts(next)

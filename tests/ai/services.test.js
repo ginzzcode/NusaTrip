@@ -324,3 +324,49 @@ test('modifyItinerary normalizes removals, empty-day collapses, extra schedule f
   assert.equal(day2[0].order, 1)
   assert.equal(day2[0].destinationId, 'custom-bandung')
 })
+
+test('modifyItinerary supports conversational clarify mode and tripUpdates for days/cost/lodging', async () => {
+  const customTrip = {
+    id: 'trip-conv',
+    updated_at: 'v1',
+    title: 'Trip Ubud',
+    total_days: 2,
+    stops: [
+      {
+        id: 'ubud-0',
+        name: 'Ubud',
+        startDay: 1,
+        endDay: 2,
+        destinationId: 'ubud-sawah',
+        lodging: 'Hotel Ubud',
+        cost: 400000,
+        activities: [
+          { day: 1, title: 'Sawah Pagi', detail: 'Jalan pagi', suggestedVisitMinutes: 90 },
+          { day: 2, title: 'Pasar Ubud', detail: 'Belanja', suggestedVisitMinutes: 90 },
+        ],
+      },
+    ],
+  }
+
+  const clarifyRes = await mockServices([{
+    mode: 'clarify',
+    summary: 'Boleh banget! Mau ganti kegiatan hari ke berapa nih?',
+    followUpQuestion: 'Hari ke berapa yang mau diganti dan mau jadi kegiatan apa?',
+    suggestedReplies: ['Ganti sore hari 1 jadi kafe', 'Buat hari 2 lebih santai'],
+    changes: [],
+  }]).modifyItinerary({ instruction: 'ganti kegiatan dong', history: [{ role: 'user', content: 'halo' }] }, customTrip)
+  assert.equal(clarifyRes.mode, 'clarify')
+  assert.equal(clarifyRes.requiresConfirmation, false)
+  assert.equal(clarifyRes.suggestedReplies.length, 2)
+
+  const extendRes = await mockServices([{
+    mode: 'proposal',
+    summary: 'Ditambah 1 hari jadi 3 hari dan biaya dihemat 15%.',
+    tripUpdates: { totalDays: 3, costFactor: 0.85, lodgingUpdates: [{ stopId: 'ubud-0', lodging: 'Guesthouse Nyaman' }] },
+    changes: [],
+  }]).modifyItinerary({ instruction: 'tambah 1 hari dan bikin lebih murah' }, customTrip)
+  assert.equal(extendRes.requiresConfirmation, true)
+  assert.equal(extendRes.proposed.totalDays, 3)
+  assert.equal(extendRes.proposed.activities.filter((a) => a.day === 3).length, 1)
+  assert.equal(extendRes.tripUpdates.costFactor, 0.85)
+})

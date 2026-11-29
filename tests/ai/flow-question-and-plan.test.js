@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { extractPreferences, getActiveQuestions } from '../../src/services/adaptiveExtractor.js'
+import {
+  buildConversationalAssistantTurn,
+  evaluateFormCriteria,
+  extractConversationalReply,
+  extractPreferences,
+  getActiveQuestions,
+} from '../../src/services/adaptiveExtractor.js'
 import { adaptivePreferences, planningExtraContext, planningPreferences, generatedItinerary } from '../../src/services/aiPlanningAdapter.js'
 import { buildPlanningPromptPayload, buildPromptAlignedQuestions } from '../../src/lib/aiPromptTemplates.js'
 import { createAIServices } from '../../supabase/functions/_shared/ai/services.js'
@@ -285,4 +291,51 @@ test('user-alignment: missing origin/destination must always be asked, plain bud
     prefs: extractPreferences('Liburan budaya 3 hari ke Yogyakarta dari Jakarta naik kereta berdua budget 4 juta'),
   })
   assert.ok(!withTransportBundle.questions.some((q) => q.targetField === 'transport'))
+})
+
+test('conversational planning loop: handles vague/out-of-range replies casually until all form criteria are satisfied', () => {
+  // Turn 1: Initial partial prompt
+  let prefs = extractPreferences('Mau liburan ke Bandung')
+  let eval1 = evaluateFormCriteria(prefs)
+  assert.equal(eval1.isComplete, false)
+  assert.ok(eval1.missingFields.includes('origin'))
+  assert.ok(eval1.missingFields.includes('duration'))
+
+  // Turn 2: User gives invalid budget ("murah aja") and group without pax ("sama temen")
+  const r2 = extractConversationalReply('sama temen, budget murah aja, durasi 45 hari', prefs, ['origin', 'duration'])
+  prefs = { ...prefs, ...r2.patch }
+  assert.equal(prefs.duration.status, 'unknown')
+  assert.equal(prefs.budget.status, 'unknown')
+  assert.equal(prefs.travelGroup.value, 'teman')
+  assert.ok(r2.validationIssues.length >= 1)
+  const turn2 = buildConversationalAssistantTurn({
+    prefs,
+    updatedFields: r2.updatedFields,
+    validationIssues: r2.validationIssues,
+  })
+  assert.equal(turn2.criteriaStatus.isComplete, false)
+  assert.match(turn2.text, /45 hari|maksimal 30/i)
+
+  // Turn 3: User replies naturally in casual Indonesian with remaining details
+  const r3 = extractConversationalReply(
+    'berempat dari Jakarta, 3 hari aja, budget 6jt total, naik kereta, suka kuliner sama alam',
+    prefs,
+    turn2.askedFields,
+  )
+  prefs = { ...prefs, ...r3.patch }
+  const eval3 = evaluateFormCriteria(prefs)
+  assert.equal(eval3.isComplete, true)
+  assert.equal(prefs.origin.value, 'Jakarta')
+  assert.equal(prefs.duration.value, 3)
+  assert.equal(prefs.travellers.value, 4)
+  assert.equal(prefs.budget.value, 6000000)
+  assert.equal(prefs.budget.basis, 'total')
+  assert.equal(prefs.transport.value, 'kereta')
+  const turn3 = buildConversationalAssistantTurn({
+    prefs,
+    updatedFields: r3.updatedFields,
+    validationIssues: r3.validationIssues,
+  })
+  assert.equal(turn3.criteriaStatus.isComplete, true)
+  assert.match(turn3.text, /lengkap/i)
 })

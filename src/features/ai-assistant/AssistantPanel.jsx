@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { CornerDownRight, Sparkles } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Check, CornerDownRight, Send, Sparkles, X } from 'lucide-react'
 import Notice from '../../components/ui/Notice'
 import { InlineError } from '../../components/ui/States'
 import { appendCustomStop, appendStop, quickInstructions, removeStop } from '../../services/aiMock'
@@ -8,14 +8,47 @@ import { addDays } from '../../lib/format'
 import { estimateLeg } from '../../data/routes'
 import { destinationList } from '../../data/destinations'
 
+const BADGE_STYLE = {
+  add: 'bg-[#EEF3EA] text-ebony border-ebony/35',
+  remove: 'bg-[#FAEDEA] text-danger border-danger/30',
+  update: 'bg-[#FAF9EC] text-cafe-noir border-grullo/50',
+  trip: 'bg-ebony/10 text-ebony-dark border-ebony/25',
+}
+
 export default function AssistantPanel({ itinerary, onChange, assistant, onNotice }) {
   const [instruction, setInstruction] = useState('')
   const [addId, setAddId] = useState('')
   const [customCity, setCustomCity] = useState('')
+  const chatScrollRef = useRef(null)
+
+  const messages = assistant.messages || []
+  const suggestedReplies = assistant.suggestedReplies || []
+
+  useEffect(() => {
+    const el = chatScrollRef.current
+    if (el) {
+      el.scrollTop = el.scrollHeight
+    }
+  }, [messages.length, assistant.busy, assistant.pending])
 
   const available = destinationList.filter(
     (destination) => !itinerary.stops.some((stop) => stop.destinationId === destination.id),
   )
+
+  const submitMessage = (textToSend) => {
+    if (assistant.busy) return
+    const clean = String(textToSend || '').trim()
+    if (!clean) {
+      if (assistant.canRetryLast) {
+        assistant.retryLast?.()
+        return
+      }
+      assistant.ask('')
+      return
+    }
+    setInstruction('')
+    assistant.ask(clean)
+  }
 
   return (
     <div className="space-y-4">
@@ -29,18 +62,16 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
         </div>
 
         <p className="muted mt-1 mb-2.5 text-xs">
-          Minta AI mengganti aktivitas, menghemat biaya, atau menambah tempat makan.
+          Ngobrol santai aja buat ganti aktivitas, hemat biaya, tambah kuliner, atau ubah hari.
         </p>
 
+        {/* Quick instruction chips */}
         <div className="mb-2.5 flex flex-wrap gap-1.5">
           {quickInstructions.map((item) => (
             <button
               key={item.id}
               type="button"
-              onClick={() => {
-                setInstruction(item.prompt)
-                assistant.ask(item.prompt)
-              }}
+              onClick={() => submitMessage(item.prompt)}
               disabled={assistant.busy}
               className="chip text-left"
             >
@@ -49,11 +80,130 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
           ))}
         </div>
 
+        {/* Conversational Chat Feed */}
+        <div
+          ref={chatScrollRef}
+          aria-label="Percakapan dengan Asisten AI"
+          className="mb-2.5 max-h-[300px] space-y-2 overflow-y-auto rounded-[16px] border border-grullo/40 bg-white/80 p-3"
+        >
+          {messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={`chat-bubble mb-1.5 px-3.5 py-2.5 text-xs leading-relaxed ${
+                msg.role === 'user' ? 'chat-user max-w-[85%]' : 'chat-ai max-w-[94%]'
+              }`}
+            >
+              {msg.role === 'assistant' ? (
+                <p>
+                  <strong className="text-ebony">Asisten:</strong> {msg.text}
+                </p>
+              ) : (
+                <p>{msg.text}</p>
+              )}
+            </div>
+          ))}
+
+          {assistant.busy ? (
+            <div role="status" className="chat-bubble chat-ai max-w-[85%] px-3.5 py-2.5 text-xs text-coffee">
+              Asisten lagi cek jadwal dan nyiapin usulan buat kamu...
+            </div>
+          ) : null}
+
+          {!assistant.busy && suggestedReplies.length > 0 && !assistant.pending ? (
+            <div className="pt-1">
+              <p className="mb-1.5 text-[11px] font-semibold text-coffee">Pilih cepat atau ketik balasanmu sendiri:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {suggestedReplies.map((reply) => (
+                  <button
+                    key={reply}
+                    type="button"
+                    onClick={() => submitMessage(reply)}
+                    className="chip py-1 text-left text-[11px]"
+                  >
+                    {reply}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {assistant.pending ? (
+            <div className="card mt-2 animate-menu-in border-ebony bg-[#FAF9EC] p-3.5" role="status">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-ebony">Usulan perubahan</p>
+                <span className="badge text-[10.5px]">{assistant.pending.changes.length} penyesuaian</span>
+              </div>
+
+              <ul className="mt-2.5 space-y-2 text-xs text-cafe-noir">
+                {assistant.pending.changes.map((change, index) => (
+                  <li
+                    key={`${change.target}-${index}`}
+                    className="rounded-[12px] border border-grullo/35 bg-white p-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="flex items-center gap-1.5 font-bold text-cafe-noir">
+                        <CornerDownRight
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 text-ebony"
+                          strokeWidth={2}
+                        />
+                        <span>{change.target}</span>
+                      </span>
+                      {change.actionLabel ? (
+                        <span
+                          className={`rounded-pill border px-2 py-0.5 text-[10px] font-semibold ${
+                            BADGE_STYLE[change.action] || BADGE_STYLE.update
+                          }`}
+                        >
+                          {change.actionLabel}
+                        </span>
+                      ) : null}
+                    </div>
+                    {(change.before || change.after) ? (
+                      <div className="mt-1 space-y-0.5 pl-5 text-[11px] text-coffee">
+                        {change.before && change.action !== 'add' ? (
+                          <p className="line-through opacity-75">Sebelum: {change.before}</p>
+                        ) : null}
+                        {change.after ? (
+                          <p className="font-medium text-ebony-dark">Sesudah: {change.after}</p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <p className="mt-1 pl-5 text-[11.5px] text-coffee">{change.text}</p>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={assistant.apply}
+                  disabled={assistant.busy}
+                  className="btn btn-ebony btn-sm flex-1"
+                >
+                  <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>Terapkan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={assistant.discard}
+                  disabled={assistant.busy}
+                  className="btn btn-outline btn-sm flex-1"
+                >
+                  <X aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>Batalkan</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Chat Input Composer */}
         <form
           className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            assistant.ask(instruction)
+            submitMessage(instruction)
           }}
         >
           <div>
@@ -65,68 +215,46 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
               rows={2}
               value={instruction}
               onChange={(event) => setInstruction(event.target.value)}
-              placeholder="Ganti aktivitas sore jadi kafe..."
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  submitMessage(instruction)
+                }
+              }}
+              placeholder="Contoh: Ganti aktivitas sore hari 1 jadi kafe santai..."
               className="textarea min-h-[54px] resize-y py-2 text-xs"
             />
           </div>
           <button type="submit" className="btn btn-ebony btn-sm w-full" disabled={assistant.busy}>
-            {assistant.busy ? 'Menghitung usulan...' : 'Usulkan perubahan'}
+            <Send aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>{assistant.busy ? 'Menghitung usulan...' : 'Usulkan perubahan'}</span>
           </button>
         </form>
 
         {assistant.error ? (
-          <div className="mt-2.5">
+          <div className="mt-2.5 space-y-1.5">
             <InlineError>{assistant.error}</InlineError>
-          </div>
-        ) : null}
-
-        {assistant.empty ? (
-          <p role="status" className="mt-2.5 text-xs text-coffee">
-            Tidak ada perubahan aman yang diusulkan. Perjelas kegiatan yang ingin diubah lalu kirim lagi.
-          </p>
-        ) : null}
-
-        {assistant.pending ? (
-          <div className="card mt-3 animate-menu-in border-ebony p-3.5" role="status">
-            <p className="text-xs font-bold uppercase tracking-wider text-ebony">Usulan perubahan</p>
-            <ul className="mt-2 space-y-1.5 text-xs text-cafe-noir">
-              {assistant.pending.changes.map((change, index) => (
-                <li key={index} className="flex gap-2">
-                  <CornerDownRight
-                    aria-hidden="true"
-                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ebony"
-                    strokeWidth={2}
-                  />
-                  <span>
-                    <strong className="text-ebony">{change.target}:</strong> {change.text}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-3 flex gap-2">
+            {assistant.canRetryLast && !assistant.error.includes('Supabase') ? (
               <button
                 type="button"
-                onClick={assistant.apply}
+                onClick={() => assistant.retryLast?.()}
                 disabled={assistant.busy}
-                className="btn btn-ebony btn-sm flex-1"
+                className="btn btn-outline btn-sm"
               >
-                Terapkan
+                Coba kirim ulang
               </button>
-              <button
-                type="button"
-                onClick={assistant.discard}
-                disabled={assistant.busy}
-                className="btn btn-outline btn-sm flex-1"
-              >
-                Batalkan
-              </button>
-            </div>
+            ) : null}
+            {assistant.error.includes('Supabase') ? (
+              <p className="text-[11.5px] text-coffee">
+                Fitur edit AI aktif jika kamu masuk dengan akun email/Google (bukan sesi demo lokal).
+              </p>
+            ) : null}
           </div>
         ) : null}
 
         <div className="mt-3">
           <Notice>
-            Usulan AI memerlukan sesi Supabase yang aktif. Tinjau sebelum menerapkan.
+            Usulan AI memerlukan sesi Supabase yang aktif. Tinjau perubahan sebelum klik Terapkan.
           </Notice>
         </div>
       </section>
@@ -260,11 +388,16 @@ function move(itinerary, index, direction) {
 function renumber(itinerary) {
   let cursor = 0
   itinerary.stops = itinerary.stops.map((stop, index) => {
-    const length = stop.endDay - stop.startDay + 1
+    const length = Math.max(1, (stop.endDay || 1) - (stop.startDay || 1) + 1)
     const startDay = cursor + 1
     cursor += length
     const previous = index > 0 ? itinerary.stops[index - 1] : null
-    const travelIn = previous ? { ...estimateLeg(previous.destinationId, stop.destinationId) } : stop.travelIn
+    const travelIn = previous
+      ? { ...estimateLeg(previous.destinationId, stop.destinationId) }
+      : {
+          hours: 2.5,
+          mode: `Dari ${itinerary.prefs?.origin || 'titik awal'}, ${itinerary.prefs?.transport || 'pesawat'}`,
+        }
     return {
       ...stop,
       startDay,

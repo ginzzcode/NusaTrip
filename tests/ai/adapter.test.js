@@ -18,9 +18,80 @@ test('review maps only changed activity and preserves unrelated activity object 
   proposed.activities[0].suggestedVisitMinutes = 30
   const result = reviewAIProposal(trip, { requiresConfirmation: true, base, proposed, changes: [{ type: 'update', activityId: base.activities[0].id, reason: 'Santai' }] }, 'Santai')
   assert.equal(result.itinerary.stops[0].activities[1], trip.stops[0].activities[1])
+  assert.equal(result.itinerary.stops[0].activities[0].title, 'Pertama')
+  assert.equal(result.itinerary.stops[0].activities[0].detail, 'Budaya')
   assert.equal(result.itinerary.stops[0].cost, trip.stops[0].cost)
   assert.equal(trip.stops[0].activities[0].suggestedVisitMinutes, undefined)
   assert.equal(result.itinerary.revisions.length, 1)
+  assert.equal(result.changes[0].target, 'Hari 1 · Pertama')
+  assert.equal(result.changes[0].actionLabel, 'Diubah')
+})
+
+test('review preserves untouched sibling titles on renumber and applies tripUpdates cleanly', () => {
+  const trip = {
+    totalDays: 2,
+    startDate: '2026-12-01',
+    endDate: '2026-12-02',
+    prefs: { origin: 'Jakarta', travellers: 2, transport: 'pesawat', budget: 4000000 },
+    stops: [
+      {
+        id: 'ubud-0',
+        destinationId: 'ubud-sawah',
+        name: 'Ubud',
+        startDay: 1,
+        endDay: 2,
+        lodging: 'Villa Ubud',
+        cost: 500000,
+        transportCost: 400000,
+        activities: [
+          { day: 1, title: 'Sarapan Pagi', detail: 'Bubur lokal', startTime: '08:00', endTime: '09:30', timeSlot: 'pagi' },
+          { day: 1, title: 'Sawah Tegallalang', detail: 'Jalan santai', startTime: '10:30', endTime: '12:30', timeSlot: 'siang' },
+          { day: 2, title: 'Pasar Seni', detail: 'Belanja kerajinan', startTime: '09:00', endTime: '11:00', timeSlot: 'pagi' },
+        ],
+      },
+    ],
+  }
+  const base = currentActivities(trip)
+  const proposed = {
+    totalDays: 3,
+    activities: [
+      { ...base.activities[1], order: 1 },
+      base.activities[2],
+      {
+        id: 'ai-add-3-1',
+        day: 3,
+        order: 1,
+        destinationId: 'ubud-sawah',
+        title: 'Kopi Santai Ubud',
+        startTime: '09:00',
+        endTime: '11:00',
+        timeSlot: 'pagi',
+        description: 'Ngopi santai sebelum pulang.',
+        suggestedVisitMinutes: 120,
+      },
+    ],
+  }
+  const res = reviewAIProposal(trip, {
+    requiresConfirmation: true,
+    base,
+    proposed,
+    tripUpdates: {
+      totalDays: 3,
+      costFactor: 0.85,
+      lodgingUpdates: [{ stopId: 'ubud-0', lodging: 'Guesthouse Hemat Ubud' }],
+    },
+    changes: [
+      { type: 'remove', activityId: base.activities[0].id, reason: 'Buat pagi lebih santai' },
+      { type: 'update', activityId: base.activities[1].id, reason: 'Menyesuaikan urutan kegiatan pada hari tersebut.' },
+      { type: 'add', activity: proposed.activities[2], reason: 'Tambah hari santai di Ubud' },
+    ],
+  }, 'Tambah 1 hari santai dan hemat biaya')
+  assert.equal(res.itinerary.totalDays, 3)
+  assert.equal(res.itinerary.endDate, '2026-12-03')
+  assert.equal(res.itinerary.stops[0].lodging, 'Guesthouse Hemat Ubud')
+  assert.equal(res.itinerary.stops[0].activities[0].title, 'Sawah Tegallalang')
+  assert.equal(res.itinerary.stops[0].activities[2].title, 'Kopi Santai Ubud')
+  assert.ok(!res.changes.some((c) => c.target.includes(':activity:')))
 })
 
 test('review rejects stale local state and unsupported cross-block edits', () => {

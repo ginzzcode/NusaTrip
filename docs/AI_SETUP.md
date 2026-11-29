@@ -118,7 +118,7 @@ The existing itinerary assistant is wired to real `ai.modifyItinerary()`: it sec
 
 The current timeline groups activities into destination blocks. Its adapter safely refuses proposals that move activities outside those blocks. The backend supports validated cross-destination activity proposals, but this legacy timeline does not apply them. Total-day/cost changes are intentionally not part of modification proposals.
 
-Both `/rencana?prompt=...` and `/onboarding?prompt=...` now extract preferences through the real endpoint, show loading/error/retry states, and preserve fields edited while inference is pending. Budget basis is converted to a total only when enough information is available. `/rekomendasi` requests real ranking/explanations and generates actual AI activities after destination selection. There is no mock-success fallback. Catalog photos/labels and explicitly illustrative local cost/transport estimates remain application data. Saving a generated plan awaits Supabase success; preferences and estimates survive a cloud-only reload through `planning_metadata`.
+Both `/rencana?prompt=...` and `/onboarding?prompt=...` now extract preferences through the real endpoint, show loading/error/retry states, and preserve fields edited while inference is pending. Budget basis is converted to a total only when enough information is available. `/rekomendasi` requests real ranking/explanations and generates actual AI activities after destination selection. Real sessions use the AI endpoint; demo/test sessions intentionally fall back to local scoring and generation. The live browser check asserts `source: "ai"` on a real session so a fallback cannot pass as provider success. Catalog photos/labels and explicitly illustrative local cost/transport estimates remain application data. Saving a generated plan awaits Supabase success; preferences and estimates survive a cloud-only reload through `planning_metadata`.
 
 ## 4. Provider compatibility and switching
 
@@ -174,7 +174,7 @@ $env:RUN_AI_LIVE = 'true'
 node --env-file=.env scripts/test-ai-live.mjs
 ```
 
-To also test the actual browser/cloud flow, first run `npm run dev -- --port 5182`, set `$env:RUN_AI_BROWSER = 'true'`, then run the same command. The browser uses a real temporary session, no intercepted AI/database responses, and clears the trip cache before reloading the saved plan.
+To also test the actual browser/cloud flow, first run `npm run dev -- --port 5182`, set `$env:RUN_AI_BROWSER = 'true'`, then run the same command. The browser uses a real temporary session and no intercepted AI/database responses. It asserts the saved record came from the provider (`source: "ai"`), captures an activity title, clears the local trip cache, and checks that the same activity is still visible after reload.
 
 ## 6. Security and factual boundaries
 
@@ -205,18 +205,19 @@ To also test the actual browser/cloud flow, first run `npm run dev -- --port 518
 
 ## Verification record
 
-Executed on 2026-11-18:
+Latest verification run on 2026-11-29 (the PostgreSQL row is from an earlier linked-project run):
 
 | Check | Actual result |
 | --- | --- |
-| `npm run test:ai` | 30 passed (mocked provider/auth/database boundaries) |
-| `npm run test:ai:ui` | 16 passed (8 flows each on desktop and mobile, mocked network) |
-| `npm run build` | Passed |
-| `npm run lint` | Exit 0, 12 warnings, including existing patterns and two request-loading effects |
+| `npm run test:ai` | 54 passed (mocked provider/auth/database boundaries) |
+| `npm run test:ai:ui` | 24 passed (12 flows each on desktop and mobile, mocked network) |
+| `npm run build` | Passed; only the existing >500 kB chunk-size warning |
+| `npm run lint` | Exit 0, no reported warnings |
 | Deno entrypoint check | Passed |
-| Real hosted feature test | Healthy provider; extraction, recommendations, generation, proposal-only modification, Indonesian chat, and anonymous rejection passed |
-| PostgreSQL `ai_security.sql` | Passed on linked project in a rolled-back transaction: ownership, cross-user access, preference references, per-user quota |
+| Real hosted feature test | Healthy provider; extraction, prompt-aligned questions, recommendations, generation, proposal-only modification, Indonesian chat, and anonymous rejection passed |
+| Real browser/cloud test | Passed with a real temporary session: recommendation, generation, `source: "ai"`, Supabase save, local-cache clear, and cloud-only reload |
+| PostgreSQL `ai_security.sql` | Previously passed on the linked project in a rolled-back transaction: ownership, cross-user access, preference references, per-user quota |
 
-All three migrations and the `ai` function were deployed to the linked NusaTrip project with permission. Existing AI secrets were not replaced. The real provider test used the configured `nemotron-3.5-lightning` model and cleaned up its temporary account/data. Frontend hosting deployment was not performed; run the local app or deploy the new frontend build separately. Whole-site performance, motion, about-page, dependency audit, and unrelated regression suites were not rerun for this change.
+All three migrations and the `ai` function were deployed to the linked NusaTrip project with permission. Existing AI secrets were not replaced. The live tests used the configured `nemotron-3.5-lightning` model and deleted only their temporary account/data. An earlier full live run hit a `modifyItinerary` 504; the latest run passed. Do not treat that as a guarantee against provider latency. Frontend hosting deployment was not performed; run the local app or deploy the new frontend build separately. Whole-site performance, motion, about-page, dependency audit, and unrelated regression suites were not rerun for this change.
 
-Interface verification covers planning and the existing assistant integration, with no visual redesign. Existing charcoal/amber direction, layout, typography, spacing, and icons were retained. Recorded interactions: extraction error -> safe message -> retry; pending extraction -> manual field edit retained; recommendation error -> retry -> results; keyboard top selection -> selected state; generate -> saved itinerary; clear cache and reload -> cloud activities retained; empty recommendations -> no invented results and disabled generation; assistant Cancel -> no commit; keyboard submit -> review; Apply -> conditional update; stale version -> refused update. Desktop/mobile tests assert no horizontal overflow and no uncaught page errors. See `docs/AI_DELIVERY_CHECK.md` for the scoped interface gate, not a whole-site accessibility certification.
+Interface verification covers planning and the existing assistant integration, with no visual redesign. The AI surfaces use the current warm editorial tokens and existing components. Recorded interactions: extraction error -> safe message -> retry; pending extraction -> manual field edit retained; recommendation error -> retry -> results; keyboard top selection -> selected state; generate -> saved itinerary with `source: "ai"`; clear cache and reload -> cloud activities retained; empty recommendations -> no invented results and disabled generation; assistant Cancel -> no commit; keyboard submit -> review; Apply -> conditional update; stale version -> refused update. Desktop/mobile tests assert no horizontal overflow and no uncaught page errors. Recommendation reason text measured `rgb(108, 82, 52)` at 13.5px on a white/cream card (7.25:1 on white); the primary CTA is white on `#546745` (6.10:1). This is targeted verification, not a complete screen-reader or axe audit. See `docs/AI_DELIVERY_CHECK.md` for the scoped interface gate, not a whole-site accessibility certification.

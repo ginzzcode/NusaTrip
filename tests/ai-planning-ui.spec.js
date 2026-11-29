@@ -48,35 +48,68 @@ async function setup(page) {
   return errors
 }
 
-test('MOCKED planning: mandatory initial prompt gate, loading animation, and prompt-matched AI questions', async ({ page }) => {
+test('MOCKED planning: mandatory initial prompt gate, loading animation, and conversational AI chat', async ({ page }) => {
   const errors = await setup(page)
   let release
+  let calls = 0
   await page.route('**/functions/v1/ai', async (route) => {
+    calls += 1
     const payload = route.request().postDataJSON()
     expect(payload.feature).toBe('generateQuestions')
-    expect(payload.text).toContain('Honeymoon santai 4 hari di Ubud Bali dari Jakarta')
-    await new Promise((resolve) => { release = resolve })
-    await route.fulfill({
+    if (calls === 1) {
+      expect(payload.text).toContain('Honeymoon santai 4 hari di Ubud Bali dari Jakarta')
+      await new Promise((resolve) => { release = resolve })
+      return route.fulfill({
+        json: {
+          ok: true,
+          data: buildQuestionsResponse(
+            {
+              destination: { value: 'Ubud, Bali', status: 'known' },
+              origin: { value: 'Jakarta', status: 'known' },
+              duration: { value: 4, status: 'known' },
+              companions: { value: 'pasangan', status: 'known' },
+              travellers: { value: 2, status: 'known' },
+              interests: { value: ['budaya'], status: 'known' },
+              travelStyle: { value: 'santai', status: 'known' },
+              budget: { value: null, status: 'unknown' },
+              budgetType: { value: null, status: 'unknown' },
+            },
+            [
+              {
+                id: 'q-honeymoon-budget',
+                targetField: 'budget',
+                title: 'Kisaran anggaran honeymoon santai 4 hari di Ubud?',
+                subtitle: 'Membantu menyesuaikan pilihan vila privat dan kegiatan tenang berdua dari Jakarta.',
+                contextReason: 'Disesuaikan untuk rencana honeymoon Ubud 4 hari.',
+                inputType: 'budget',
+                required: true,
+                options: [
+                  { value: '8000000', label: 'Rp 8 Juta', description: 'Nyaman untuk pasangan' },
+                  { value: '15000000', label: 'Rp 15 Juta', description: 'Eksklusif di Ubud' },
+                ],
+              },
+            ],
+          ),
+        },
+      })
+    }
+    return route.fulfill({
       json: {
         ok: true,
-        data: buildQuestionsResponse(
-          { destination: { value: 'Ubud, Bali', status: 'known' }, duration: { value: 4, status: 'known' }, travelStyle: { value: 'santai', status: 'known' } },
-          [
-            {
-              id: 'q-honeymoon-budget',
-              targetField: 'budget',
-              title: 'Kisaran anggaran honeymoon santai 4 hari di Ubud?',
-              subtitle: 'Membantu menyesuaikan pilihan vila privat dan kegiatan tenang berdua dari Jakarta.',
-              contextReason: 'Disesuaikan untuk rencana honeymoon Ubud 4 hari.',
-              inputType: 'budget',
-              required: true,
-              options: [
-                { value: '8000000', label: 'Rp 8 Juta', description: 'Nyaman untuk pasangan' },
-                { value: '15000000', label: 'Rp 15 Juta', description: 'Eksklusif di Ubud' },
-              ],
-            },
-          ],
-        ),
+        data: {
+          ...buildQuestionsResponse({
+            destination: { value: 'Ubud, Bali', status: 'known' },
+            origin: { value: 'Jakarta', status: 'known' },
+            duration: { value: 4, status: 'known' },
+            companions: { value: 'pasangan', status: 'known' },
+            travellers: { value: 2, status: 'known' },
+            interests: { value: ['budaya'], status: 'known' },
+            budget: { value: 8000000, status: 'known' },
+            budgetType: { value: 'total', status: 'known' },
+            transport: { value: 'pesawat', status: 'known' },
+          }, []),
+          assistantMessage: 'Mantap! Budget Rp 8 juta total dan pesawat dari Jakarta udah kecatat ya. Semua data udah lengkap nih!',
+        },
       },
     })
   })
@@ -100,12 +133,15 @@ test('MOCKED planning: mandatory initial prompt gate, loading animation, and pro
   await expect.poll(() => typeof release).toBe('function')
   release()
 
-  await expect(page.getByRole('heading', { name: 'Kisaran anggaran honeymoon santai 4 hari di Ubud?' })).toBeVisible()
-  await expect(page.getByText('Disesuaikan untuk rencana honeymoon Ubud 4 hari.')).toBeVisible()
+  await expect(page.getByRole('log', { name: 'Percakapan perencanaan perjalanan' })).toBeVisible()
+  await expect(page.getByText(/Asisten NusaTrip:/).first()).toBeVisible()
+  await page.getByLabel('Balas pesan asisten AI').fill('Budgetnya 8 juta total, naik pesawat aja')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByRole('button', { name: 'Susun timeline lengkap' })).toBeVisible()
   expect(errors).toEqual([])
 })
 
-test('MOCKED planning: extraction loading, safe retry and preserve user edits', async ({ page }) => {
+test('MOCKED planning: extraction loading, safe retry and preserve user chat replies', async ({ page }) => {
   const errors = await setup(page)
   let calls = 0
   let release
@@ -113,7 +149,7 @@ test('MOCKED planning: extraction loading, safe retry and preserve user edits', 
     calls++
     expect(route.request().postDataJSON().feature).toBe('generateQuestions')
     if (calls === 1) return route.fulfill({ status: 504, json: { ok: false, error: { code: 'TIMEOUT', message: 'SECRET' } } })
-    await new Promise((resolve) => { release = resolve })
+    if (calls === 2) await new Promise((resolve) => { release = resolve })
     await route.fulfill({ json: { ok: true, data: buildQuestionsResponse() } })
   })
   await page.goto('/rencana?prompt=Rencana%20budaya%20dua%20hari')
@@ -121,7 +157,8 @@ test('MOCKED planning: extraction loading, safe retry and preserve user edits', 
   await expect(page.getByText('SECRET')).toHaveCount(0)
   await page.getByRole('button', { name: 'Baca ulang dengan AI' }).click()
   await expect(page.getByRole('status')).toContainText('membaca preferensi')
-  await page.getByRole('button', { name: 'Bandung', exact: true }).click()
+  await page.getByLabel('Balas pesan asisten AI').fill('Berangkat dari Bandung, tujuannya Yogyakarta')
+  await page.getByRole('button', { name: 'Kirim' }).click()
   await expect.poll(() => typeof release).toBe('function')
   release()
   await expect(page.getByText('Preferensi dari AI siap ditinjau.', { exact: false })).toBeVisible()
@@ -411,28 +448,119 @@ test('MOCKED planning: inferred AI guesses are ignored and missing origin/destin
   })
 
   await page.goto('/rencana?prompt=Liburan%20kuliner%202%20hari%20berdua%20budget%204%20juta%20total')
-  // Wait through loading animation
-  await expect(page.getByRole('heading', { name: 'Ritme perjalanan seperti apa yang diinginkan?' })).toBeVisible({ timeout: 10000 })
-  await page.getByRole('button', { name: 'Lanjut' }).click()
+  // Wait through loading animation into chat loop
+  await expect(page.getByRole('log', { name: 'Percakapan perencanaan perjalanan' })).toBeVisible({ timeout: 10000 })
+  // Injected AI guesses (Jakarta, Bali) were rejected so origin, destination, and transport remain incomplete
+  await expect(page.getByText('Chat Adaptif · 4/7 data lengkap')).toBeVisible()
 
-  // Injected origin question MUST appear (inferred Jakarta was rejected)
-  await expect(page.getByRole('heading', { name: /kota mana kamu berangkat/i })).toBeVisible()
-  await page.getByRole('button', { name: 'Semarang', exact: true }).click()
-  await page.getByRole('button', { name: 'Lanjut' }).click()
+  // User replies naturally in chat with Semarang, Bandung, and sewa kendaraan
+  await page.getByLabel('Balas pesan asisten AI').fill('Aku berangkat dari Semarang, tujuannya ke Bandung, naik mobil sewa ya')
+  await page.getByRole('button', { name: 'Kirim' }).click()
 
-  // Injected destination question MUST appear (inferred Bali was rejected)
-  await expect(page.getByRole('heading', { name: /destinasi/i })).toBeVisible()
-  await page.getByLabel(/Atau tulis kota \/ destinasi keinginanmu/i).fill('Bandung')
-  await page.getByRole('button', { name: /Lanjut/ }).click()
-
-  // Injected transport question MUST appear when not provided in prompt
-  await expect(page.getByRole('heading', { name: /transportasi/i })).toBeVisible()
-  await page.getByRole('button', { name: /Kereta dan darat|Sewa kendaraan/i }).first().click()
+  await expect(page.getByRole('button', { name: 'Susun timeline lengkap' })).toBeVisible({ timeout: 10000 })
   await page.getByRole('button', { name: 'Susun timeline lengkap' }).click()
 
   await expect(page).toHaveURL(/\/itinerary\/[0-9a-f-]{36}$/, { timeout: 15000 })
   await expect(page.getByRole('heading', { level: 1, name: 'Perjalanan ke Bandung' })).toBeVisible()
   await expect(page.getByText('berangkat dari Semarang')).toBeVisible()
   await expect(page.getByText('Rp 4.000.000').first()).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('MOCKED planning: multi-turn chat validates non-compliant replies casually and loops until complete', async ({ page }) => {
+  const errors = await setup(page)
+  await page.addInitScript(() => localStorage.removeItem('nusatrip-ai:last-builder'))
+  let turn = 0
+
+  await page.route('**/functions/v1/ai', async (route) => {
+    const payload = route.request().postDataJSON()
+    if (payload.feature === 'generateQuestions') {
+      turn += 1
+      if (turn === 1) {
+        return route.fulfill({
+          json: {
+            ok: true,
+            data: buildQuestionsResponse(
+              {
+                destination: { value: 'Bandung', status: 'known' },
+                origin: { value: null, status: 'unknown' },
+                duration: { value: null, status: 'unknown' },
+                budget: { value: null, status: 'unknown' },
+                budgetType: { value: null, status: 'unknown' },
+                travellers: { value: null, status: 'unknown' },
+                companions: { value: null, status: 'unknown' },
+                interests: { value: null, status: 'unknown' },
+                transport: { value: null, status: 'unknown' },
+              },
+              [],
+            ),
+          },
+        })
+      }
+      if (turn === 2) {
+        return route.fulfill({
+          json: {
+            ok: true,
+            data: {
+              ...buildQuestionsResponse(
+                {
+                  destination: { value: 'Bandung', status: 'known' },
+                  origin: { value: 'Jakarta', status: 'known' },
+                  duration: { value: null, status: 'unknown' },
+                  budget: { value: null, status: 'unknown' },
+                  budgetType: { value: null, status: 'unknown' },
+                  travellers: { value: null, status: 'unknown' },
+                  companions: { value: 'teman', status: 'known' },
+                  interests: { value: ['kuliner'], status: 'known' },
+                  transport: { value: null, status: 'unknown' },
+                },
+                [],
+              ),
+              assistantMessage: 'Oke siap, dari Jakarta bareng temen dan suka kuliner ya! Cuma 45 hari kepanjangan nih (maksimal 30 hari) dan budgetnya butuh patokan angka. Mau berapa hari, total berapa orang, budgetnya berapa, terus naik apa?',
+            },
+          },
+        })
+      }
+      return route.fulfill({
+        json: {
+          ok: true,
+          data: {
+            ...buildQuestionsResponse(
+              {
+                destination: { value: 'Bandung', status: 'known' },
+                origin: { value: 'Jakarta', status: 'known' },
+                duration: { value: 3, status: 'known' },
+                budget: { value: 6000000, status: 'known' },
+                budgetType: { value: 'total', status: 'known' },
+                travellers: { value: 4, status: 'known' },
+                companions: { value: 'teman', status: 'known' },
+                interests: { value: ['kuliner'], status: 'known' },
+                transport: { value: 'kereta', status: 'known' },
+              },
+              [],
+            ),
+            assistantMessage: 'Mantap, semua data udah lengkap nih! Yuk langsung susun timelinenya!',
+          },
+        },
+      })
+    }
+    return route.fulfill({ json: { ok: true, data: { recommendations: [] } } })
+  })
+
+  await page.goto('/rencana?prompt=Mau%20liburan%20ke%20Bandung')
+  await expect(page.getByText('Chat Adaptif · 1/7 data lengkap')).toBeVisible({ timeout: 10000 })
+
+  // Reply 1: invalid duration (45 hari), vague budget (murah aja), missing headcount
+  await page.getByLabel('Balas pesan asisten AI').fill('dari Jakarta bareng temen, suka kuliner, 45 hari, budget murah aja')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByText(/maksimal 30 hari/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Susun timeline lengkap' })).toHaveCount(0)
+
+  // Reply 2: user replies casually with valid criteria
+  await page.getByLabel('Balas pesan asisten AI').fill('oh maaf, 3 hari aja berempat, budget 6jt total, naik kereta')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+
+  await expect(page.getByText('Chat Adaptif · 7/7 data lengkap')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Susun timeline lengkap' })).toBeVisible()
   expect(errors).toEqual([])
 })

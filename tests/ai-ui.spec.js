@@ -78,12 +78,82 @@ test('MOCKED AI UI: loading, review, cancel, keyboard submit and explicit apply'
   await panel.getByRole('button', { name: 'Usulkan perubahan' }).focus()
   await page.keyboard.press('Enter')
   await expect(panel.getByRole('button', { name: 'Terapkan', exact: true })).toBeVisible()
+  // Readable target & diff feedback (never raw internal IDs)
+  await expect(panel.getByText('Hari 1 · Kunjungan budaya')).toBeVisible()
+  await expect(panel.getByText('ubud-0:activity:0')).toHaveCount(0)
   await panel.getByRole('button', { name: 'Terapkan', exact: true }).click()
   await expect.poll(commits).toBe(1)
-  await expect(page.getByText('Kegiatan yang diusulkan', { exact: false }).first()).toBeVisible()
+  await expect(page.getByText('Kunjungan budaya').first()).toBeVisible()
+  await expect(page.getByText('~30 mnt').first()).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Terapkan', exact: true })).toHaveCount(0)
   expect(errors).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('MOCKED AI UI: conversational clarify loop then apply edit cleanly', async ({ page }) => {
+  let calls = 0
+  const { panel, errors, commits } = await setup(page, async (route) => {
+    calls += 1
+    const payload = route.request().postDataJSON()
+    expect(payload.feature).toBe('modifyItinerary')
+    if (calls === 1) {
+      return route.fulfill({
+        json: {
+          ok: true,
+          data: {
+            mode: 'clarify',
+            summary: 'Boleh banget! Mau ganti kegiatan hari ke berapa dan jadi apa nih?',
+            followUpQuestion: 'Boleh banget! Mau ganti kegiatan hari ke berapa dan jadi apa nih?',
+            suggestedReplies: ['Ganti ke Kafe Santai Ubud di hari 1'],
+            changes: [],
+            tripId: remoteId,
+            baseUpdatedAt: '2026-11-18T00:00:00Z',
+            base,
+            proposed: base,
+            requiresConfirmation: false,
+          },
+        },
+      })
+    }
+    expect(payload.history.length).toBeGreaterThanOrEqual(2)
+    return route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          mode: 'proposal',
+          summary: 'Sip, aktivitas pertama kuganti ke Kafe Santai Ubud ya.',
+          changes: [
+            {
+              type: 'update',
+              activityId: base.activities[0].id,
+              reason: 'Diganti menjadi sesi santai di kafe sesuai permintaanmu.',
+              patch: { title: 'Kafe Santai Ubud', description: 'Ngopi santai menikmati suasana Ubud.' },
+            },
+          ],
+          tripId: remoteId,
+          baseUpdatedAt: '2026-11-18T00:00:00Z',
+          base,
+          proposed: {
+            ...base,
+            activities: [{ ...base.activities[0], title: 'Kafe Santai Ubud', description: 'Ngopi santai menikmati suasana Ubud.' }],
+          },
+          requiresConfirmation: true,
+        },
+      },
+    })
+  })
+
+  await panel.getByRole('textbox', { name: 'Permintaan perubahan' }).fill('ganti kegiatannya dong')
+  await panel.getByRole('button', { name: 'Usulkan perubahan' }).click()
+  await expect(panel.getByText(/Mau ganti kegiatan hari ke berapa/)).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Terapkan', exact: true })).toHaveCount(0)
+
+  await panel.getByRole('button', { name: 'Ganti ke Kafe Santai Ubud di hari 1' }).click()
+  await expect(panel.getByRole('button', { name: 'Terapkan', exact: true })).toBeVisible()
+  await panel.getByRole('button', { name: 'Terapkan', exact: true }).click()
+  await expect.poll(commits).toBe(1)
+  await expect(page.getByText('Kafe Santai Ubud').first()).toBeVisible()
+  expect(errors).toEqual([])
 })
 
 test('MOCKED AI UI: safe error then successful manual retry', async ({ page }) => {

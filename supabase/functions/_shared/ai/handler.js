@@ -27,7 +27,7 @@ async function readPayload(request) {
   } catch { throw new AIError('INVALID_INPUT') }
 }
 
-export function createHandler({ env, authenticate, consumeQuota, loadTrip, clientFactory = createAIClient, logUsage = null }) {
+export function createHandler({ env, authenticate, consumeQuota, loadTrip, clientFactory = createAIClient, logUsage }) {
   return async (request) => {
     const headers = {
       'Access-Control-Allow-Origin': '*',

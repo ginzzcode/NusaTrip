@@ -51,14 +51,10 @@ test('planning, review, map selection and zoom retain the identity', async ({ pa
   await expect(page.getByText('Adaptif', { exact: true })).toBeVisible({ timeout: 10000 })
   await assertLayout(page)
   await page.screenshot({ path: `${evidence}/identity-onboarding-${testInfo.project.name}.png`, fullPage: true })
-  for (let i = 0; i < 10; i++) {
-    if (await page.getByRole('button', { name: 'Susun timeline lengkap', exact: true }).isVisible()) break
-    const openDest = page.getByRole('button', { name: /Belum menentukan, carikan rekomendasi AI/ })
-    if (await openDest.isVisible().catch(() => false)) await openDest.click()
-    const transportBtn = page.getByRole('button', { name: /Sewa kendaraan|Pesawat/i }).first()
-    if (await transportBtn.isVisible().catch(() => false)) await transportBtn.click()
-    await page.getByRole('button', { name: /Lanjut|Lihat ringkasan/ }).click()
-  }
+  await page.getByLabel('Balas pesan asisten AI').fill('Destinasinya pilihin AI aja dan naik pesawat ya')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByRole('button', { name: 'Susun timeline lengkap', exact: true })).toBeVisible({ timeout: 10000 })
+  await page.getByRole('button', { name: 'Lihat ringkasan detail' }).click()
   await expect(page.getByRole('button', { name: 'Susun timeline lengkap', exact: true })).toBeVisible()
   await assertLayout(page)
   await page.screenshot({ path: `${evidence}/identity-review-${testInfo.project.name}.png`, fullPage: true })

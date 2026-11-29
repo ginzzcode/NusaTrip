@@ -128,6 +128,25 @@ export function normalizeRawQuestionsOutput(raw) {
   const promptSummary = clampString(raw.promptSummary ?? raw.summary, 2000)
   if (!promptSummary) return raw
 
+  const assistantMessage = clampString(raw.assistantMessage ?? raw.reply ?? raw.message, 2000)
+  const validationNotes = Array.isArray(raw.validationNotes)
+    ? raw.validationNotes.map((item) => clampString(item, 200)).filter(Boolean).slice(0, 6)
+    : undefined
+
+  const normalizeOptionsList = (list, max = 10) =>
+    Array.isArray(list)
+      ? list
+        .filter((o) => o && typeof o === 'object' && !Array.isArray(o))
+        .slice(0, max)
+        .map((o) => {
+          const value = clampString(o.value ?? o.id ?? o.label, 200)
+          const label = clampString(o.label ?? o.title ?? o.value, 200)
+          const description = clampString(o.description, 2000)
+          return value && label ? (description ? { value, label, description } : { value, label }) : null
+        })
+        .filter(Boolean)
+      : []
+
   const detectedHighlights = Array.isArray(raw.detectedHighlights)
     ? raw.detectedHighlights.map((item) => clampString(item, 200)).filter(Boolean).slice(0, 8)
     : []
@@ -139,18 +158,7 @@ export function normalizeRawQuestionsOutput(raw) {
     .filter((q) => q && typeof q === 'object' && !Array.isArray(q))
     .map((q, idx) => {
       const targetField = normalizeTargetField(q.targetField)
-      const options = Array.isArray(q.options)
-        ? q.options
-          .filter((o) => o && typeof o === 'object' && !Array.isArray(o))
-          .slice(0, 10)
-          .map((o) => {
-            const value = clampString(o.value ?? o.id ?? o.label, 200)
-            const label = clampString(o.label ?? o.title ?? o.value, 200)
-            const description = clampString(o.description, 2000)
-            return value && label ? (description ? { value, label, description } : { value, label }) : null
-          })
-          .filter(Boolean)
-        : []
+      const options = normalizeOptionsList(q.options, 10)
       const title = clampString(q.title, 200)
       const contextReason = clampString(q.contextReason, 2000)
       const subtitle = clampString(q.subtitle, 2000) || contextReason || title
@@ -172,11 +180,16 @@ export function normalizeRawQuestionsOutput(raw) {
     })
     .filter((q) => Boolean(q.title && q.subtitle))
 
+  const quickReplies = normalizeOptionsList(raw.quickReplies, 8)
+
   return {
     promptSummary,
+    ...(assistantMessage ? { assistantMessage } : {}),
+    ...(validationNotes?.length ? { validationNotes } : {}),
     detectedHighlights,
     preferences,
     questions,
+    ...(quickReplies.length ? { quickReplies } : {}),
   }
 }
 
@@ -300,13 +313,68 @@ function clampInt(value, min, max, fallback) {
   return Math.max(min, Math.min(max, Math.round(num)))
 }
 
+function normalizeTripUpdates(rawUpdates, baseTotalDays) {
+  if (!rawUpdates || typeof rawUpdates !== 'object' || Array.isArray(rawUpdates)) return undefined
+  const out = {}
+  if (rawUpdates.totalDays !== undefined && rawUpdates.totalDays !== null) {
+    const nextDays = clampInt(rawUpdates.totalDays, 1, 30, baseTotalDays)
+    if (nextDays !== baseTotalDays) out.totalDays = nextDays
+  }
+  if (rawUpdates.budget !== undefined && rawUpdates.budget !== null) {
+    const num = typeof rawUpdates.budget === 'number' ? rawUpdates.budget : Number(String(rawUpdates.budget).replace(/[^\d.]/g, ''))
+    if (Number.isFinite(num) && num >= 0 && num <= 1e12) out.budget = Math.round(num)
+  }
+  if (rawUpdates.transport !== undefined && rawUpdates.transport !== null) {
+    const t = clampString(rawUpdates.transport, 40).toLowerCase()
+    if (validTransportIds.has(t)) out.transport = t
+  }
+  if (rawUpdates.costFactor !== undefined && rawUpdates.costFactor !== null) {
+    const cf = Number(rawUpdates.costFactor)
+    if (Number.isFinite(cf) && cf >= 0.4 && cf <= 2.5 && Math.abs(cf - 1) >= 0.01) {
+      out.costFactor = Math.round(cf * 100) / 100
+    }
+  }
+  if (Array.isArray(rawUpdates.lodgingUpdates)) {
+    const cleaned = rawUpdates.lodgingUpdates
+      .filter((item) => item && typeof item === 'object' && !Array.isArray(item))
+      .slice(0, 10)
+      .map((item) => {
+        const stopId = clampString(item.stopId, 200)
+        const stopName = clampString(item.stopName, 200)
+        const lodging = clampString(item.lodging, 200)
+        if (!lodging || (!stopId && !stopName)) return null
+        return { ...(stopId ? { stopId } : {}), ...(stopName ? { stopName } : {}), lodging }
+      })
+      .filter(Boolean)
+    if (cleaned.length) out.lodgingUpdates = cleaned
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
   if (!base || !Array.isArray(base.activities)) return raw
 
-  const totalDays = clampInt(base.totalDays, 1, 30, 1)
+  const baseTotalDays = clampInt(base.totalDays, 1, 30, 1)
+  const tripUpdates = normalizeTripUpdates(raw.tripUpdates, baseTotalDays)
+  const totalDays = tripUpdates?.totalDays ?? baseTotalDays
   const summary = clampString(raw.summary ?? raw.message ?? raw.ringkasan, 2000) || 'Usulan penyesuaian itinerary.'
+  const followUpQuestion = clampString(raw.followUpQuestion ?? raw.question, 2000)
+  const suggestedReplies = Array.isArray(raw.suggestedReplies)
+    ? raw.suggestedReplies.map((item) => clampString(item, 200)).filter(Boolean).slice(0, 6)
+    : undefined
   const rawChanges = Array.isArray(raw.changes) ? raw.changes : []
+  const requestedClarify = clampString(raw.mode, 24).toLowerCase() === 'clarify'
+
+  if (requestedClarify && rawChanges.length === 0 && !tripUpdates) {
+    return {
+      mode: 'clarify',
+      summary,
+      followUpQuestion: followUpQuestion || summary,
+      ...(suggestedReplies?.length ? { suggestedReplies } : {}),
+      changes: [],
+    }
+  }
 
   const baseById = new Map()
   const dayDestMap = new Map()
@@ -314,7 +382,7 @@ export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds)
     baseById.set(act.id, act)
     if (!dayDestMap.has(act.day)) dayDestMap.set(act.day, act.destinationId)
   })
-  const fallbackDestId = base.activities[0]?.destinationId || 'ubud-sawah'
+  const fallbackDestId = base.activities[base.activities.length - 1]?.destinationId || base.activities[0]?.destinationId || 'ubud-sawah'
 
   const opById = new Map()
   const adds = []
@@ -360,7 +428,7 @@ export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds)
           : item
       const cleanPatch = normalizeOptionalActFields(patchSource)
       if (patchSource.day !== undefined && patchSource.day !== null) {
-        const nextDay = clampInt(patchSource.day, 1, totalDays, existingBase.day)
+        const nextDay = clampInt(patchSource.day, 1, totalDays, Math.min(totalDays, existingBase.day))
         cleanPatch.day = nextDay
         if (dayDestMap.has(nextDay) && dayDestMap.get(nextDay) !== existingBase.destinationId) {
           cleanPatch.destinationId = dayDestMap.get(nextDay)
@@ -446,6 +514,18 @@ export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds)
     }
   }
 
+  // If totalDays was shortened, ensure any base activities beyond target totalDays are removed.
+  if (totalDays < baseTotalDays) {
+    for (const act of base.activities) {
+      if (act.day > totalDays) {
+        const op = opById.get(act.id)
+        if (!op || !op.patch?.day || op.patch.day > totalDays) {
+          opById.set(act.id, { type: 'remove', activityId: act.id, reason: `Jadwal dipadatkan menjadi ${totalDays} hari.` })
+        }
+      }
+    }
+  }
+
   // Simulate post-edit state so days never become empty and order per day stays strictly 1..N
   const sim = new Map(base.activities.map((act, idx) => [act.id, { ...act, _seq: idx, _wasAdded: false }]))
   for (const op of opById.values()) {
@@ -480,6 +560,22 @@ export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds)
           if (Object.keys(fixedPatch).length === 0) opById.delete(orig.id)
           else opById.set(orig.id, { ...movedFromDay, patch: fixedPatch })
           sim.set(orig.id, { ...orig, ...fixedPatch, day: d, destinationId: orig.destinationId, _seq: orig.order || 1, _wasAdded: false })
+        } else if (d > baseTotalDays) {
+          const newId = `ai-add-${d}-extra`
+          const newAct = {
+            id: newId,
+            day: d,
+            order: 1,
+            destinationId: fallbackDestId,
+            title: 'Eksplorasi santai & kuliner lokal',
+            startTime: '09:00',
+            endTime: '12:00',
+            timeSlot: 'pagi',
+            description: 'Waktu fleksibel untuk menikmati suasana lokal dan kuliner khas di hari tambahan.',
+            suggestedVisitMinutes: 150,
+          }
+          adds.push({ type: 'add', activity: newAct, reason: `Menambahkan agenda untuk Hari ${d}.` })
+          sim.set(newId, { ...newAct, _seq: 2000 + d, _wasAdded: true })
         }
       }
     }
@@ -516,9 +612,16 @@ export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds)
     })
   }
 
+  const finalChanges = [...opById.values(), ...adds].slice(0, 40)
+  const effectiveMode = requestedClarify && !finalChanges.length && !tripUpdates ? 'clarify' : 'proposal'
+
   return {
+    ...(effectiveMode === 'clarify' ? { mode: 'clarify' } : {}),
     summary,
-    changes: [...opById.values(), ...adds].slice(0, 40),
+    ...(followUpQuestion ? { followUpQuestion } : {}),
+    ...(suggestedReplies?.length ? { suggestedReplies } : {}),
+    changes: finalChanges,
+    ...(tripUpdates ? { tripUpdates } : {}),
   }
 }
 
@@ -526,6 +629,10 @@ export function applyProposal(base, proposal, allowed = catalogIds) {
   const parsed = modificationsSchema.safeParse(proposal)
   if (!parsed.success) throw new AIError('INVALID_OUTPUT')
   const original = validateItinerary(base, allowed)
+  const targetTotalDays = parsed.data.tripUpdates?.totalDays ?? original.totalDays
+  if (parsed.data.mode === 'clarify' && !parsed.data.changes.length && !parsed.data.tripUpdates) {
+    return original
+  }
   const activities = new Map(original.activities.map((a) => [a.id, { ...a }]))
   const touched = new Set()
   for (const change of parsed.data.changes) {
@@ -541,7 +648,7 @@ export function applyProposal(base, proposal, allowed = catalogIds) {
       else activities.set(id, { ...activities.get(id), ...change.patch })
     }
   }
-  return validateItinerary({ totalDays: original.totalDays, activities: [...activities.values()] }, allowed)
+  return validateItinerary({ totalDays: targetTotalDays, activities: [...activities.values()] }, allowed)
 }
 
 export function tripActivities(trip) {
@@ -552,20 +659,83 @@ export function tripActivities(trip) {
     return result
   }
   if (!Array.isArray(trip.stops) || trip.stops.length > 30) throw new AIError('INVALID_INPUT')
+  const totalDays = Math.max(1, Math.min(30, Number(trip.total_days) || 1))
   const activities = []
   for (const stop of trip.stops || []) {
     for (const [index, item] of (stop.activities || []).entries()) {
       if (activities.length >= 120) throw new AIError('INVALID_INPUT')
-      const absoluteDay = stop.startDay + (item.day || 1) - 1
-      activities.push({ id: `${stop.id}:activity:${index}`, day: absoluteDay,
+      const absoluteDay = Math.max(1, Math.min(totalDays, (Number(stop.startDay) || 1) + (Number(item.day) || 1) - 1))
+      const titleStr = String(item.title || '').trim()
+      const detailStr = String(item.detail || '').trim()
+      const description = ([titleStr, detailStr].filter(Boolean).join('. ') || 'Kegiatan terjadwal').slice(0, 2000)
+      const minutes = Math.max(5, Math.min(720, Number(item.suggestedVisitMinutes) || 60))
+      activities.push({
+        id: `${stop.id}:activity:${index}`,
+        day: absoluteDay,
         order: activities.filter((a) => a.day === absoluteDay).length + 1,
-        destinationId: stop.destinationId, description: `${item.title}. ${item.detail || ''}`,
-        suggestedVisitMinutes: item.suggestedVisitMinutes || 60 })
+        destinationId: stop.destinationId,
+        description,
+        suggestedVisitMinutes: minutes,
+      })
     }
   }
-  const result = validateItinerary({ totalDays: trip.total_days, activities }, allowed)
-  if (JSON.stringify(result).length > 40000) throw new AIError('INVALID_INPUT')
-  return result
+  const hasAllDaysPopulated = Array.from({ length: totalDays }, (_, i) => i + 1)
+    .every((day) => activities.some((a) => a.day === day))
+  if (hasAllDaysPopulated) {
+    const result = validateItinerary({ totalDays, activities }, allowed)
+    if (JSON.stringify(result).length > 40000) throw new AIError('INVALID_INPUT')
+    return result
+  }
+  const parsed = itinerarySchema.safeParse({ totalDays, activities })
+  if (!parsed.success) throw new AIError('INVALID_OUTPUT')
+  for (const act of parsed.data.activities) requireId(act.destinationId, allowed)
+  if (JSON.stringify(parsed.data).length > 40000) throw new AIError('INVALID_INPUT')
+  return parsed.data
+}
+
+function buildScheduleContext(trip, base) {
+  const stops = Array.isArray(trip?.stops) ? trip.stops : []
+  const prefs = trip?.planning_metadata?.prefs || {}
+  const stopMeta = stops.map((stop) => ({
+    stopId: stop.id,
+    name: stop.name,
+    area: stop.area,
+    province: stop.province,
+    destinationId: stop.destinationId,
+    startDay: stop.startDay,
+    endDay: stop.endDay,
+    lodging: stop.lodging,
+    costPerPerson: stop.cost,
+  }))
+  const richActivities = []
+  for (const stop of stops) {
+    for (const [index, item] of (stop.activities || []).entries()) {
+      const id = `${stop.id}:activity:${index}`
+      const baseMatch = base.activities.find((a) => a.id === id)
+      richActivities.push({
+        id,
+        day: baseMatch?.day || Math.max(1, (Number(stop.startDay) || 1) + (Number(item.day) || 1) - 1),
+        destinationName: stop.name,
+        title: item.title,
+        startTime: item.startTime,
+        endTime: item.endTime,
+        timeSlot: item.timeSlot,
+        placeQuery: item.placeQuery,
+        transportNote: item.transportNote,
+        detail: item.detail,
+      })
+    }
+  }
+  return {
+    title: trip?.title || 'Perjalanan NusaTrip',
+    origin: trip?.origin || prefs?.origin || '',
+    budget: Number(trip?.budget ?? prefs?.budget) || 0,
+    travellers: Number(prefs?.travellers) || 1,
+    transport: prefs?.transport || '',
+    travelStyle: prefs?.travelStyle || '',
+    stops: stopMeta,
+    activities: richActivities.slice(0, 80),
+  }
 }
 
 const FEATURE_REPAIR_HINTS = {
@@ -643,18 +813,29 @@ export function createAIServices(client) {
     modifyItinerary: (input, trip) => {
       const allowed = collectTripAllowedIds(trip)
       const base = tripActivities(trip)
+      const scheduleContext = buildScheduleContext(trip, base)
       return structured(
         'modifyItinerary',
-        { instruction: input.instruction, itinerary: base },
+        {
+          instruction: input.instruction,
+          ...(Array.isArray(input.history) && input.history.length ? { history: input.history } : {}),
+          itinerary: base,
+          scheduleContext,
+        },
         modificationsSchema,
-        (proposal) => ({
-          ...proposal,
-          tripId: trip.id,
-          baseUpdatedAt: trip.updated_at,
-          base,
-          proposed: applyProposal(base, proposal, allowed),
-          requiresConfirmation: true,
-        }),
+        (proposal) => {
+          const hasChanges = proposal.changes.length > 0 || Boolean(proposal.tripUpdates)
+          const isClarify = proposal.mode === 'clarify' && !hasChanges
+          return {
+            ...proposal,
+            mode: isClarify ? 'clarify' : 'proposal',
+            tripId: trip.id,
+            baseUpdatedAt: trip.updated_at,
+            base,
+            proposed: isClarify ? base : applyProposal(base, proposal, allowed),
+            requiresConfirmation: !isClarify && hasChanges,
+          }
+        },
         input.options,
         (raw) => normalizeRawModificationsOutput(raw, base, allowed),
       )

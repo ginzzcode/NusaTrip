@@ -1,11 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ai } from '../services/ai'
-import { extractPreferences } from '../services/adaptiveExtractor'
+import {
+  buildConversationalAssistantTurn,
+  evaluateFormCriteria,
+  extractConversationalReply,
+  extractPreferences,
+} from '../services/adaptiveExtractor'
 import { adaptivePreferences } from '../services/aiPlanningAdapter'
 import { buildPlanningPromptPayload, buildPromptAlignedQuestions } from '../lib/aiPromptTemplates'
 import { destinationById } from '../data/destinations'
 
 const NEVER_INFER_FIELDS = new Set(['destination', 'origin', 'duration', 'budget', 'budgetType', 'dates', 'transport'])
+
+function makeMsgId(prefix = 'plan-msg') {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+}
 
 function makeEmptyPrefs(promptText = '', destinationId = '') {
   const base = extractPreferences(promptText)
@@ -23,6 +32,75 @@ function makeEmptyPrefs(promptText = '', destinationId = '') {
     rawPrompt: promptText,
     customAnswers: {},
   }
+}
+
+function toBackendPreferences(prefs = {}) {
+  const fieldOrUnknown = (entry, fallbackStatus = 'known') => {
+    if (!entry || entry.status === 'unknown' || entry.value === null || entry.value === undefined || entry.value === '') {
+      return { value: null, status: 'unknown' }
+    }
+    return { value: entry.value, status: entry.status === 'inferred' ? 'inferred' : fallbackStatus }
+  }
+
+  const destKnown = prefs.destination?.status === 'known'
+  const destVal = destKnown
+    ? (destinationById[prefs.destination?.destinationId || prefs.destination?.value]?.name
+      || prefs.destination?.destinationText
+      || prefs.destination?.label
+      || 'Terbuka (rekomendasi AI)')
+    : null
+
+  const budgetVal = Number(prefs.budget?.value)
+  const hasBudget = prefs.budget?.status === 'known' && Number.isFinite(budgetVal) && budgetVal >= 0
+  const validBasis = ['total', 'per_person', 'per_day', 'per_person_per_day'].includes(prefs.budget?.basis)
+    ? prefs.budget.basis
+    : null
+
+  const interestsVal = Array.isArray(prefs.interests?.value) && prefs.interests.value.length
+    ? prefs.interests.value.slice(0, 20)
+    : null
+
+  return {
+    destination: destVal ? { value: String(destVal).slice(0, 200), status: 'known' } : { value: null, status: 'unknown' },
+    origin: fieldOrUnknown(prefs.origin),
+    dates: prefs.dates?.value && (prefs.dates.value.start || prefs.dates.value.end)
+      ? { value: prefs.dates.value, status: prefs.dates.status || 'known' }
+      : { value: null, status: 'unknown' },
+    duration: prefs.duration?.status === 'known' && Number(prefs.duration.value) >= 1 && Number(prefs.duration.value) <= 30
+      ? { value: Math.round(Number(prefs.duration.value)), status: 'known' }
+      : { value: null, status: 'unknown' },
+    budget: hasBudget ? { value: Math.round(budgetVal), status: 'known' } : { value: null, status: 'unknown' },
+    budgetType: validBasis ? { value: validBasis, status: 'known' } : { value: null, status: 'unknown' },
+    travellers: prefs.travellers?.status === 'known' && Number(prefs.travellers.value) >= 1 && Number(prefs.travellers.value) <= 100
+      ? { value: Math.round(Number(prefs.travellers.value)), status: 'known' }
+      : { value: null, status: 'unknown' },
+    companions: fieldOrUnknown(prefs.travelGroup),
+    interests: interestsVal ? { value: interestsVal, status: prefs.interests.status || 'known' } : { value: null, status: 'unknown' },
+    transport: fieldOrUnknown(prefs.transport),
+    travelStyle: fieldOrUnknown(prefs.travelStyle),
+    accommodation: fieldOrUnknown(prefs.accommodation),
+  }
+}
+
+function buildInitialMessagesFromSession(startPrompt, prefs, bundle) {
+  if (!startPrompt) return []
+  const turn = buildConversationalAssistantTurn({
+    prefs,
+    aiResult: bundle,
+    isInitial: true,
+  })
+  return [
+    { id: 'user-init', role: 'user', text: startPrompt },
+    {
+      id: 'ai-init',
+      role: 'assistant',
+      text: turn.text,
+      highlights: bundle?.detectedHighlights || [],
+      quickReplies: turn.quickReplies,
+      askedFields: turn.askedFields,
+      validationNotes: turn.validationNotes,
+    },
+  ]
 }
 
 export function buildStandardPrefsFromState({ prefs, activePrompt = '', customAnswerLabels = {}, aiQuestionBundle = null }) {
@@ -120,22 +198,44 @@ export function useAdaptivePlanning({
     return 'idle'
   })
   const [isRetrying, setIsRetrying] = useState(false)
+  const [isProcessingReply, setIsProcessingReply] = useState(false)
   const [aiError, setAiError] = useState('')
   const [aiQuestionBundle, setAiQuestionBundle] = useState(() =>
     initialSession?.aiQuestionBundle ||
     (startPrompt ? buildPromptAlignedQuestions({ promptText: startPrompt, prefs: initialSession || makeEmptyPrefs(startPrompt, destinationId) }) : null),
   )
+  const [messages, setMessages] = useState(() => {
+    if (Array.isArray(initialSession?.messages) && initialSession.messages.length > 0) {
+      return initialSession.messages
+    }
+    if (initialPrompt && !initialSession) {
+      return [{ id: 'user-init', role: 'user', text: initialPrompt }]
+    }
+    if (startPrompt) {
+      const p = initialSession || makeEmptyPrefs(startPrompt, destinationId)
+      const b = initialSession?.aiQuestionBundle || buildPromptAlignedQuestions({ promptText: startPrompt, prefs: p })
+      return buildInitialMessagesFromSession(startPrompt, p, b)
+    }
+    return []
+  })
 
   const editedFieldsRef = useRef(new Set())
   const retryAtRef = useRef(0)
   const prefsRef = useRef(prefs)
+  const messagesRef = useRef(messages)
   const customAnswerLabelsRef = useRef(customAnswerLabels)
+  const replyControllerRef = useRef(null)
+
   useEffect(() => {
     prefsRef.current = prefs
   }, [prefs])
   useEffect(() => {
+    messagesRef.current = messages
+  }, [messages])
+  useEffect(() => {
     customAnswerLabelsRef.current = customAnswerLabels
   }, [customAnswerLabels])
+  useEffect(() => () => replyControllerRef.current?.abort(), [])
 
   const onSyncDraftRef = useRef(onSyncDraft)
   useEffect(() => {
@@ -144,7 +244,7 @@ export function useAdaptivePlanning({
 
   const hasMutatedRef = useRef(false)
 
-  // Simpan progres sesi agar refresh tidak menghilangkan rencana yang sedang diisi
+  // Simpan progres sesi agar refresh tidak menghilangkan rencana maupun riwayat chat
   useEffect(() => {
     if (!activePrompt || !hasMutatedRef.current) return
     try {
@@ -156,12 +256,13 @@ export function useAdaptivePlanning({
           customAnswers,
           customAnswerLabels,
           aiQuestionBundle,
+          messages,
         }),
       )
     } catch {
       // Abaikan kegagalan storage
     }
-  }, [storage, storageKey, activePrompt, prefs, customAnswers, customAnswerLabels, aiQuestionBundle])
+  }, [storage, storageKey, activePrompt, prefs, customAnswers, customAnswerLabels, aiQuestionBundle, messages])
 
   useEffect(() => {
     if (!analysisRequest?.text) return
@@ -211,10 +312,29 @@ export function useAdaptivePlanning({
           prefs: merged,
           aiResult: remoteResult.questions ? remoteResult : null,
         })
+        const turn = buildConversationalAssistantTurn({
+          prefs: merged,
+          aiResult: remoteResult,
+          isInitial: true,
+        })
 
         hasMutatedRef.current = true
         setPrefs(merged)
         setAiQuestionBundle(bundle)
+        setMessages((prev) => {
+          const userInit = prev.find((m) => m.id === 'user-init') || { id: 'user-init', role: 'user', text }
+          const aiInitMsg = {
+            id: 'ai-init',
+            role: 'assistant',
+            text: turn.text,
+            highlights: bundle.detectedHighlights || [],
+            quickReplies: turn.quickReplies,
+            askedFields: turn.askedFields,
+            validationNotes: turn.validationNotes,
+          }
+          const extraTurns = prev.filter((m) => m.id !== 'user-init' && m.id !== 'ai-init')
+          return [userInit, aiInitMsg, ...extraTurns]
+        })
         setAiError('')
         setStatus('ready')
         setIsRetrying(false)
@@ -233,7 +353,30 @@ export function useAdaptivePlanning({
 
         const currentPrefs = prefsRef.current
         const bundle = buildPromptAlignedQuestions({ promptText: text, prefs: currentPrefs })
+        const turn = buildConversationalAssistantTurn({
+          prefs: currentPrefs,
+          aiResult: null,
+          isInitial: true,
+        })
+
         setAiQuestionBundle(bundle)
+        setMessages((prev) => {
+          const userInit = prev.find((m) => m.id === 'user-init') || { id: 'user-init', role: 'user', text }
+          const hasAssistant = prev.some((m) => m.role === 'assistant')
+          if (hasAssistant) return prev
+          return [
+            userInit,
+            {
+              id: 'ai-init',
+              role: 'assistant',
+              text: turn.text,
+              highlights: bundle.detectedHighlights || [],
+              quickReplies: turn.quickReplies,
+              askedFields: turn.askedFields,
+              validationNotes: turn.validationNotes,
+            },
+          ]
+        })
 
         if (err.code === 'UNAUTHORIZED') {
           setAiError('')
@@ -259,8 +402,13 @@ export function useAdaptivePlanning({
       if (!trimmed) return
       hasMutatedRef.current = true
       editedFieldsRef.current = new Set()
+      replyControllerRef.current?.abort()
+      setIsProcessingReply(false)
+
       const localInitial = makeEmptyPrefs(trimmed, destinationId)
       const localBundle = buildPromptAlignedQuestions({ promptText: trimmed, prefs: localInitial })
+      const initialTurn = buildConversationalAssistantTurn({ prefs: localInitial, isInitial: true })
+
       setActivePrompt(trimmed)
       setPrefs(localInitial)
       setCustomAnswers({})
@@ -269,6 +417,18 @@ export function useAdaptivePlanning({
       setIsRetrying(false)
       setStatus('loading')
       setAiQuestionBundle(localBundle)
+      setMessages([
+        { id: 'user-init', role: 'user', text: trimmed },
+        {
+          id: 'ai-init',
+          role: 'assistant',
+          text: initialTurn.text,
+          highlights: localBundle.detectedHighlights || [],
+          quickReplies: initialTurn.quickReplies,
+          askedFields: initialTurn.askedFields,
+          validationNotes: initialTurn.validationNotes,
+        },
+      ])
       onSyncDraftRef.current?.(
         buildStandardPrefsFromState({
           prefs: localInitial,
@@ -285,6 +445,130 @@ export function useAdaptivePlanning({
       }))
     },
     [destinationId, minLoadingMs],
+  )
+
+  const sendChatReply = useCallback(
+    async (replyText) => {
+      const trimmed = String(replyText || '').trim()
+      if (!trimmed || isProcessingReply) return
+
+      hasMutatedRef.current = true
+      const currentPrefs = prefsRef.current
+      const prevMessages = messagesRef.current
+      const lastAssistant = [...prevMessages].reverse().find((m) => m.role === 'assistant')
+      const lastAskedFields = lastAssistant?.askedFields?.length
+        ? lastAssistant.askedFields
+        : evaluateFormCriteria(currentPrefs).missingFields.slice(0, 2)
+
+      const userMsg = { id: makeMsgId('user'), role: 'user', text: trimmed }
+      const historyForAI = prevMessages
+        .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.text?.trim())
+        .slice(-12)
+        .map((m) => ({ role: m.role, content: String(m.text).trim().slice(0, 1800) }))
+
+      // Instant local conversational extraction + form criteria check
+      const localResult = extractConversationalReply(trimmed, currentPrefs, lastAskedFields)
+      const optimisticPrefs = {
+        ...currentPrefs,
+        ...localResult.patch,
+        rawPrompt: activePrompt || currentPrefs.rawPrompt,
+      }
+      for (const fieldKey of localResult.updatedFields) {
+        editedFieldsRef.current.add(fieldKey)
+      }
+
+      setMessages((prev) => [...prev, userMsg])
+      setPrefs(optimisticPrefs)
+      setIsProcessingReply(true)
+      setAiError('')
+
+      const combinedPromptNote = [activePrompt, trimmed].filter(Boolean).join('\n• ')
+      onSyncDraftRef.current?.(
+        buildStandardPrefsFromState({
+          prefs: optimisticPrefs,
+          activePrompt: combinedPromptNote,
+          customAnswerLabels: customAnswerLabelsRef.current,
+          aiQuestionBundle,
+        }),
+      )
+
+      replyControllerRef.current?.abort()
+      const controller = new AbortController()
+      replyControllerRef.current = controller
+
+      let remoteResult = null
+      try {
+        remoteResult = await ai.generateQuestions(
+          {
+            text: trimmed,
+            history: historyForAI,
+            preferences: toBackendPreferences(optimisticPrefs),
+          },
+          { signal: controller.signal },
+        )
+      } catch (err) {
+        if (controller.signal.aborted) return
+        if (err?.code && err.code !== 'UNAUTHORIZED') {
+          retryAtRef.current = Date.now() + (err.retryAfter || 0)
+        }
+      }
+
+      if (controller.signal.aborted) return
+
+      let finalPrefs = optimisticPrefs
+      if (remoteResult?.preferences) {
+        const adapted = adaptivePreferences(remoteResult.preferences, makeEmptyPrefs('', destinationId))
+        finalPrefs = { ...optimisticPrefs }
+        for (const [key, val] of Object.entries(adapted)) {
+          if (!val?.status || val.status === 'unknown') continue
+          if (NEVER_INFER_FIELDS.has(key) && val.status !== 'known') continue
+          // Keep explicit local extraction from the latest reply if AI missed it
+          if (localResult.patch[key]?.status === 'known') continue
+          if (finalPrefs[key]?.status !== 'known') {
+            finalPrefs[key] = val
+          }
+        }
+      }
+
+      const nextBundle = buildPromptAlignedQuestions({
+        promptText: activePrompt || trimmed,
+        prefs: finalPrefs,
+        aiResult: remoteResult?.questions ? remoteResult : null,
+      })
+
+      const turn = buildConversationalAssistantTurn({
+        prefs: finalPrefs,
+        updatedFields: localResult.updatedFields,
+        validationIssues: localResult.validationIssues,
+        aiResult: remoteResult,
+        isInitial: false,
+      })
+
+      setPrefs(finalPrefs)
+      setAiQuestionBundle(nextBundle)
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: makeMsgId('ai'),
+          role: 'assistant',
+          text: turn.text,
+          quickReplies: turn.quickReplies,
+          askedFields: turn.askedFields,
+          validationNotes: turn.validationNotes,
+        },
+      ])
+      setIsProcessingReply(false)
+
+      onSyncDraftRef.current?.(
+        buildStandardPrefsFromState({
+          prefs: finalPrefs,
+          activePrompt: combinedPromptNote,
+          customAnswerLabels: customAnswerLabelsRef.current,
+          aiQuestionBundle: nextBundle,
+        }),
+      )
+    },
+    [activePrompt, aiQuestionBundle, destinationId, isProcessingReply],
   )
 
   const retry = useCallback(() => {
@@ -350,11 +634,14 @@ export function useAdaptivePlanning({
   }, [activePrompt, aiQuestionBundle])
 
   const resetPrompt = useCallback(() => {
+    replyControllerRef.current?.abort()
     setActivePrompt('')
     setStatus('idle')
+    setIsProcessingReply(false)
     setAiError('')
     setIsRetrying(false)
     setAnalysisRequest(null)
+    setMessages([])
     try {
       storage.removeItem(storageKey)
     } catch {
@@ -373,17 +660,23 @@ export function useAdaptivePlanning({
     [prefs, activePrompt, customAnswerLabels, aiQuestionBundle],
   )
 
+  const criteriaStatus = useMemo(() => evaluateFormCriteria(prefs), [prefs])
+
   return {
     activePrompt,
     prefs,
     setPrefs,
     status,
     isRetrying,
+    isProcessingReply,
     aiError,
     aiQuestionBundle,
+    messages,
+    criteriaStatus,
     customAnswers,
     customAnswerLabels,
     submitPrompt,
+    sendChatReply,
     retry,
     updateField,
     updateCustomAnswer,

@@ -2,6 +2,11 @@ import { createClient } from '@supabase/supabase-js'
 import { createHandler } from '../_shared/ai/handler.js'
 import { AIError } from '../_shared/ai/errors.js'
 
+// The function uses an untyped client; RPC names are owned by the migrations.
+type UntypedRpc = {
+  rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: { message?: string } | null }>
+}
+
 Deno.serve(createHandler({
   env: (key: string) => Deno.env.get(key),
   authenticate: async (token: string) => {
@@ -23,7 +28,7 @@ Deno.serve(createHandler({
   },
   loadTrip: async ({ db, user }: { db: ReturnType<typeof createClient>, user: { id: string } }, tripId: string) => {
     const { data, error } = await db.from('trips')
-      .select('id,user_id,total_days,stops,ai_plan,updated_at').eq('id', tripId).eq('user_id', user.id).maybeSingle()
+      .select('id,user_id,title,total_days,budget,origin,stops,ai_plan,planning_metadata,updated_at').eq('id', tripId).eq('user_id', user.id).maybeSingle()
     if (error) throw new AIError('INTERNAL')
     return data
   },
@@ -31,7 +36,7 @@ Deno.serve(createHandler({
     { db }: { db: ReturnType<typeof createClient> },
     entry: { feature: string; status: string; errorCode: string | null; durationMs: number; totalTokens: number },
   ) => {
-    await db.rpc('log_ai_usage', {
+    await (db as unknown as UntypedRpc).rpc('log_ai_usage', {
       p_feature: entry.feature,
       p_status: entry.status,
       p_error_code: entry.errorCode,
