@@ -123,11 +123,14 @@ test('multi-viewport UI/UX sweep: 360px hingga 1440px bebas overflow dan respons
     }
   }
 
-  // Verifikasi responsivitas container adaptif saat jendela diperbesar ke 1600px vs 768px vs 390px
-  await page.setViewportSize({ width: 1600, height: 900 })
+  // Verifikasi responsivitas container adaptif saat jendela diperbesar ke 1920px vs 768px vs 390px
+  await page.setViewportSize({ width: 1920, height: 1080 })
   await page.goto('/')
   const wideShellWidth = await page.locator('.app-shell').evaluate((el) => el.getBoundingClientRect().width)
-  expect(wideShellWidth).toBeGreaterThan(1280)
+  expect(wideShellWidth).toBeGreaterThan(1750)
+  const monasRect = await page.locator('#monasStage').evaluate((el) => el.getBoundingClientRect())
+  const navRect = await page.locator('.navbar').evaluate((el) => el.getBoundingClientRect())
+  expect(monasRect.top).toBeGreaterThanOrEqual(navRect.bottom - 2)
   const wideOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
   expect(wideOverflow).toBe(false)
 

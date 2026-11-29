@@ -322,34 +322,32 @@ export default function Monas3D({ heroRef }) {
     flameGroup.add(glowSprite)
     monasBody.add(flameGroup)
 
+    monasBody.updateMatrixWorld(true)
+    const restBox = new THREE.Box3().setFromObject(monasBody)
+    const restSize = restBox.getSize(new THREE.Vector3())
+    const restCenter = restBox.getCenter(new THREE.Vector3())
+
+    monasBody.position.set(-restCenter.x, -restCenter.y, -restCenter.z)
     rootPivot.add(monasBody)
 
     const shadowDisc = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(1.75, 36)), shadowMat)
     shadowDisc.rotation.x = -Math.PI / 2
+    shadowDisc.position.set(0, -restSize.y / 2 - 0.03, 0)
     rootPivot.add(shadowDisc)
 
     function fitMonasToCamera() {
-      monasBody.position.set(0, 0, 0)
-      monasBody.updateMatrixWorld(true)
-      const box = new THREE.Box3().setFromObject(monasBody)
-      const size = box.getSize(new THREE.Vector3())
-      const center = box.getCenter(new THREE.Vector3())
-
-      monasBody.position.set(-center.x, -center.y, -center.z)
-      shadowDisc.position.set(0, -size.y / 2 - 0.03, 0)
-
-      const rotDiameter = Math.hypot(size.x, size.z)
-      const totalHeight = size.y + 0.16
+      const rotDiameter = Math.hypot(restSize.x, restSize.z)
+      const totalHeight = restSize.y + 0.16
 
       const vFov = THREE.MathUtils.degToRad(camera.fov)
       const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect)
 
-      const distV = ((totalHeight / 2) / Math.tan(vFov / 2)) * 1.18
-      const distH = ((rotDiameter / 2) / Math.tan(hFov / 2)) * 1.04 + rotDiameter / 2
+      const distV = ((totalHeight / 2) / Math.tan(vFov / 2)) * 1.16
+      const distH = ((rotDiameter / 2) / Math.tan(hFov / 2)) * 1.06 + rotDiameter / 2
 
       const safeDist = Math.max(distV, distH)
-      camera.position.set(0, 0.18, safeDist)
-      camera.lookAt(0, 0.08, 0)
+      camera.position.set(0, 0.08, safeDist)
+      camera.lookAt(0, 0.04, 0)
     }
     fitMonasToCamera()
 
