@@ -1,7 +1,14 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ExternalLink, Plus, RotateCcw, Save, Trash2 } from 'lucide-react'
+import { normalizeMemberLinks } from '../../services/aboutService'
 import DepthCard from '../ui/DepthCard'
+
+const createEmptyLink = () => ({
+  id: `link-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+  label: '',
+  url: '',
+})
 
 const EMPTY_MEMBER = () => ({
   id: `member-${Date.now().toString(36)}`,
@@ -9,8 +16,20 @@ const EMPTY_MEMBER = () => ({
   role: '',
   bio: '',
   photo: '',
-  links: { github: '', linkedin: '', portfolio: '' },
+  links: [],
 })
+
+const normalizeMembersForForm = (members) => {
+  if (!Array.isArray(members) || members.length === 0) return [EMPTY_MEMBER()]
+  return members.map((member, index) => ({
+    id: member?.id || `member-${index + 1}`,
+    name: member?.name || '',
+    role: member?.role || '',
+    bio: member?.bio || '',
+    photo: member?.photo || '',
+    links: normalizeMemberLinks(member?.links, { preserveEmpty: true }),
+  }))
+}
 
 export default function AboutEditorPanel({ initialAbout, onSave, onReset }) {
   const formId = useId()
@@ -19,7 +38,7 @@ export default function AboutEditorPanel({ initialAbout, onSave, onReset }) {
     introduction: initialAbout?.introduction || '',
     story: initialAbout?.story || '',
     email: initialAbout?.email || '',
-    members: initialAbout?.members?.length ? initialAbout.members : [EMPTY_MEMBER()],
+    members: normalizeMembersForForm(initialAbout?.members),
   }))
   const [saving, setSaving] = useState(false)
   const [statusMsg, setStatusMsg] = useState('')
@@ -31,12 +50,40 @@ export default function AboutEditorPanel({ initialAbout, onSave, onReset }) {
     }))
   }
 
-  const updateMemberLink = (idx, key, val) => {
+  const addMemberLink = (idx) => {
     setForm((prev) => ({
       ...prev,
-      members: prev.members.map((m, i) =>
-        i === idx ? { ...m, links: { ...(m.links || {}), [key]: val } } : m,
-      ),
+      members: prev.members.map((m, i) => {
+        if (i !== idx) return m
+        const current = Array.isArray(m.links) ? m.links : []
+        if (current.length >= 8) return m
+        return { ...m, links: [...current, createEmptyLink()] }
+      }),
+    }))
+  }
+
+  const updateMemberLink = (idx, linkIdx, patch) => {
+    setForm((prev) => ({
+      ...prev,
+      members: prev.members.map((m, i) => {
+        if (i !== idx) return m
+        const current = Array.isArray(m.links) ? m.links : []
+        return {
+          ...m,
+          links: current.map((item, j) => (j === linkIdx ? { ...item, ...patch } : item)),
+        }
+      }),
+    }))
+  }
+
+  const removeMemberLink = (idx, linkIdx) => {
+    setForm((prev) => ({
+      ...prev,
+      members: prev.members.map((m, i) => {
+        if (i !== idx) return m
+        const current = Array.isArray(m.links) ? m.links : []
+        return { ...m, links: current.filter((_, j) => j !== linkIdx) }
+      }),
     }))
   }
 
@@ -52,7 +99,7 @@ export default function AboutEditorPanel({ initialAbout, onSave, onReset }) {
         introduction: saved.introduction || '',
         story: saved.story || '',
         email: saved.email || '',
-        members: saved.members?.length ? saved.members : [EMPTY_MEMBER()],
+        members: normalizeMembersForForm(saved.members),
       })
       setStatusMsg('Profil About Me berhasil disimpan dan langsung tampil di halaman Tentang kami.')
     } catch (err) {
@@ -73,7 +120,7 @@ export default function AboutEditorPanel({ initialAbout, onSave, onReset }) {
         introduction: reset.introduction || '',
         story: reset.story || '',
         email: reset.email || '',
-        members: reset.members?.length ? reset.members : [EMPTY_MEMBER()],
+        members: normalizeMembersForForm(reset.members),
       })
       setStatusMsg('About Me dikembalikan ke template awal.')
     } finally {
@@ -240,7 +287,7 @@ export default function AboutEditorPanel({ initialAbout, onSave, onReset }) {
                     className="textarea py-1.5 text-sm"
                   />
                 </div>
-                <div>
+                <div className="sm:col-span-2">
                   <label htmlFor={`${formId}-m-photo-${idx}`} className="mb-1 block text-xs text-coffee">
                     URL Foto
                   </label>
@@ -254,47 +301,86 @@ export default function AboutEditorPanel({ initialAbout, onSave, onReset }) {
                     className="input min-h-[38px] py-1.5 text-xs"
                   />
                 </div>
-                <div>
-                  <label htmlFor={`${formId}-m-gh-${idx}`} className="mb-1 block text-xs text-coffee">
-                    GitHub URL
-                  </label>
-                  <input
-                    id={`${formId}-m-gh-${idx}`}
-                    type="url"
-                    maxLength={300}
-                    value={member.links?.github || ''}
-                    onChange={(e) => updateMemberLink(idx, 'github', e.target.value)}
-                    placeholder="https://github.com/username"
-                    className="input min-h-[38px] py-1.5 text-xs"
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`${formId}-m-li-${idx}`} className="mb-1 block text-xs text-coffee">
-                    LinkedIn URL
-                  </label>
-                  <input
-                    id={`${formId}-m-li-${idx}`}
-                    type="url"
-                    maxLength={300}
-                    value={member.links?.linkedin || ''}
-                    onChange={(e) => updateMemberLink(idx, 'linkedin', e.target.value)}
-                    placeholder="https://linkedin.com/in/username"
-                    className="input min-h-[38px] py-1.5 text-xs"
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`${formId}-m-port-${idx}`} className="mb-1 block text-xs text-coffee">
-                    Portofolio URL
-                  </label>
-                  <input
-                    id={`${formId}-m-port-${idx}`}
-                    type="url"
-                    maxLength={300}
-                    value={member.links?.portfolio || ''}
-                    onChange={(e) => updateMemberLink(idx, 'portfolio', e.target.value)}
-                    placeholder="https://domainanda.com"
-                    className="input min-h-[38px] py-1.5 text-xs"
-                  />
+
+                <div className="sm:col-span-2 space-y-2.5 border-t border-grullo/30 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-coffee">
+                      Tombol Tautan Pengembang ({Array.isArray(member.links) ? member.links.length : 0}/8)
+                    </span>
+                    <button
+                      type="button"
+                      disabled={(member.links?.length || 0) >= 8}
+                      onClick={() => addMemberLink(idx)}
+                      className="btn btn-outline btn-sm"
+                    >
+                      <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+                      <span>Tambah tombol</span>
+                    </button>
+                  </div>
+
+                  {!member.links?.length ? (
+                    <p className="text-xs text-coffee/85">
+                      Belum ada tombol tautan. Klik &quot;Tambah tombol&quot; untuk menambahkan label dan link direct bebas (mis. Instagram, GitHub, Portofolio, atau Website).
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {member.links.map((linkItem, linkIdx) => (
+                        <div
+                          key={linkItem.id || linkIdx}
+                          className="grid gap-2 rounded-[12px] border border-grullo/35 bg-white/60 p-2.5 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.35fr)_auto] sm:items-end"
+                        >
+                          <div>
+                            <label
+                              htmlFor={`${formId}-m-${idx}-l-label-${linkIdx}`}
+                              className="mb-1 block text-[11px] font-medium text-coffee"
+                            >
+                              Label tombol {linkIdx + 1}
+                            </label>
+                            <input
+                              id={`${formId}-m-${idx}-l-label-${linkIdx}`}
+                              type="text"
+                              maxLength={40}
+                              value={linkItem.label || ''}
+                              onChange={(e) => updateMemberLink(idx, linkIdx, { label: e.target.value })}
+                              placeholder="Contoh: Instagram, GitHub, Portofolio"
+                              className="input min-h-[38px] py-1.5 text-xs"
+                            />
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor={`${formId}-m-${idx}-l-url-${linkIdx}`}
+                              className="mb-1 block text-[11px] font-medium text-coffee"
+                            >
+                              Link direct {linkIdx + 1}
+                            </label>
+                            <input
+                              id={`${formId}-m-${idx}-l-url-${linkIdx}`}
+                              type="url"
+                              maxLength={300}
+                              value={linkItem.url || ''}
+                              onChange={(e) => updateMemberLink(idx, linkIdx, { url: e.target.value })}
+                              placeholder="https://..."
+                              autoCapitalize="none"
+                              autoCorrect="off"
+                              spellCheck={false}
+                              className="input min-h-[38px] py-1.5 text-xs"
+                            />
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => removeMemberLink(idx, linkIdx)}
+                            aria-label={`Hapus tombol ${linkItem.label || linkIdx + 1} pada pembuat ${idx + 1}`}
+                            className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-[10px] border border-grullo/40 px-2.5 text-xs font-medium text-danger hover:bg-danger/5"
+                          >
+                            <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                            <span>Hapus</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </fieldset>

@@ -92,6 +92,32 @@ export default function NewActivityForm({
               className="input min-h-[38px] py-1.5 text-xs"
             />
           </div>
+          <div>
+            <label htmlFor={`${baseId}-new-access`} className="mb-1 block text-xs font-medium text-coffee">
+              Cara ke lokasi / akses (opsional)
+            </label>
+            <input
+              id={`${baseId}-new-access`}
+              type="text"
+              value={draft.accessRoute || ''}
+              onChange={(event) => onChange((d) => ({ ...d, accessRoute: event.target.value }))}
+              placeholder="Misal: Naik kereta/KRL ke Stasiun Kota lalu jalan 5 mnt"
+              className="input min-h-[38px] py-1.5 text-xs"
+            />
+          </div>
+          <div>
+            <label htmlFor={`${baseId}-new-ticket`} className="mb-1 block text-xs font-medium text-coffee">
+              Estimasi tiket &amp; kanal beli (opsional)
+            </label>
+            <input
+              id={`${baseId}-new-ticket`}
+              type="text"
+              value={draft.ticketInfo || ''}
+              onChange={(event) => onChange((d) => ({ ...d, ticketInfo: event.target.value }))}
+              placeholder="Misal: Kisaran Rp 25.000 via Traveloka / loket"
+              className="input min-h-[38px] py-1.5 text-xs"
+            />
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="submit" className="btn btn-ebony btn-sm">

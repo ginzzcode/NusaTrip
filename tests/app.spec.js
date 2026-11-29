@@ -754,6 +754,31 @@ test.describe('STATE PRESERVATION', () => {
       })
     })
 
+    await page.route('**/auth/v1/user**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: '00000000-0000-0000-0000-000000000999',
+          aud: 'authenticated',
+          role: 'authenticated',
+          email: 'sari@gmail.com',
+          app_metadata: { provider: 'google', providers: ['google'] },
+          user_metadata: {
+            full_name: 'Sari Dewi',
+            avatar_url: 'https://lh3.googleusercontent.com/a/sari-avatar=s96-c',
+          },
+        }),
+      })
+    })
+
+    await page.route('**/auth/v1/logout**', async (route) => {
+      await route.fulfill({
+        status: 204,
+        body: '',
+      })
+    })
+
     await page.goto('/login?returnTo=%2Frencana%3Fprompt%3DSnorkeling%2520Raja%2520Ampat%25204%2520hari')
     await page.getByRole('button', { name: /Lanjutkan dengan Google/i }).click()
 

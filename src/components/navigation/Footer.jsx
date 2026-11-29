@@ -39,7 +39,7 @@ export default function Footer() {
       </div>
 
       <div className="mt-4 flex flex-col gap-1 border-t border-grullo/30 pt-4 text-[11.5px] text-coffee sm:flex-row sm:items-center sm:justify-between">
-        <p>NusaTrip AI, 2026 · Perencana Perjalanan Kepulauan Nusantara.</p>
+        <p>NusaTrip, 2026 · Perencana Perjalanan Kepulauan Nusantara.</p>
         <p>{NOTICE.photo}</p>
       </div>
     </footer>

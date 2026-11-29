@@ -11,6 +11,18 @@ test('hero visual layers keep decorative blobs non-interactive and layout overfl
   await expect(page.locator('h1')).toContainText('Pesona Alam &')
   await expect(page.locator('.hero-blobs')).toHaveCSS('pointer-events', 'none')
   await expect(page.locator('.hero-blobs')).toHaveAttribute('aria-hidden', 'true')
+  const heroBgAnimations = await page.evaluate(() => ({
+    centerBlob: getComputedStyle(document.querySelector('.hero-blob--center')).animationName,
+    leftBlob: getComputedStyle(document.querySelector('.hero-blob--left')).animationName,
+    rightBlob: getComputedStyle(document.querySelector('.hero-blob--right')).animationName,
+    auraBefore: getComputedStyle(document.querySelector('.hero-blobs'), '::before').animationName,
+    monasGlow: getComputedStyle(document.querySelector('.monas-back-glow')).animationName,
+  }))
+  expect(heroBgAnimations.centerBlob).toBe('heroBlobFloatCenter')
+  expect(heroBgAnimations.leftBlob).toBe('heroBlobFloatLeft')
+  expect(heroBgAnimations.rightBlob).toBe('heroBlobFloatRight')
+  expect(heroBgAnimations.auraBefore).toBe('heroAuraDriftA')
+  expect(heroBgAnimations.monasGlow).toBe('monasGlowPulse')
   await expect(page.locator('[data-depth-card]').first()).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 
@@ -92,6 +104,8 @@ test('reduced motion keeps content visible and pauses decorative animations', as
   await expect(page.locator('h1')).toBeVisible()
   await expect(page.locator('.motion-toggle')).toHaveCount(0)
   expect(await page.locator('.hero-sparkle').evaluate((element) => getComputedStyle(element).animationName)).toBe('none')
+  expect(await page.locator('.hero-blob--center').evaluate((element) => getComputedStyle(element).animationName)).toBe('none')
+  expect(await page.locator('.monas-back-glow').evaluate((element) => getComputedStyle(element).animationName)).toBe('none')
   await expect(page.getByLabel(/Tanya Asisten AI NusaTrip/)).toBeVisible()
 })
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Mail, Sparkles } from 'lucide-react'
 import DepthCard from '../components/ui/DepthCard'
-import { aboutService } from '../services/aboutService'
+import { aboutService, normalizeMemberLinks, sanitizeProfileHref } from '../services/aboutService'
 import { team as defaultTeam } from '../data/team'
 
 const DEFAULT_MEMBERS = [
@@ -13,7 +13,7 @@ const DEFAULT_MEMBERS = [
     name: 'Lead Product & Frontend',
     role: 'UI/UX & React Engineer',
     bio: 'Merancang pengalaman visual editorial dan integrasi asisten perjalanan interaktif.',
-    links: {},
+    links: [],
   },
   {
     id: 'default-2',
@@ -22,7 +22,7 @@ const DEFAULT_MEMBERS = [
     name: 'AI & Backend Architect',
     role: 'LLM & Routing Engine',
     bio: 'Membangun pipeline prompt adaptif, estimasi biaya, dan optimasi rute wisata.',
-    links: {},
+    links: [],
   },
   {
     id: 'default-3',
@@ -31,27 +31,16 @@ const DEFAULT_MEMBERS = [
     name: 'Data & Curated Travel',
     role: 'Destination Curator',
     bio: 'Mengkurasi data destinasi lokal, kuliner tersembunyi, dan akomodasi ramah budget.',
-    links: {},
+    links: [],
   },
 ]
-
-const LINK_LABELS = { github: 'GitHub', linkedin: 'LinkedIn', portfolio: 'Portofolio' }
-
-function safeProfileUrl(value) {
-  try {
-    const url = new URL(value)
-    return ['https:', 'http:'].includes(url.protocol) ? url.href : null
-  } catch {
-    return null
-  }
-}
 
 function safePortraitSrc(value) {
   if (typeof value !== 'string') return ''
   const trimmed = value.trim()
   if (!trimmed) return ''
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed
-  return safeProfileUrl(trimmed) || ''
+  return sanitizeProfileHref(trimmed) || ''
 }
 
 function getInitials(name, fallback = 'NT') {
@@ -142,10 +131,11 @@ export default function AboutPage() {
           const initials = member.initials || getInitials(member.name, `T${idx + 1}`)
           const bgColors = ['var(--ebony)', 'var(--coffee)', 'var(--cafe-noir)']
           const badgeBg = member.bg || bgColors[idx % bgColors.length]
-          const links = Object.entries(member.links || {}).flatMap(([key, val]) => {
-            const href = safeProfileUrl(val)
-            return href ? [{ key, label: LINK_LABELS[key] || key, href }] : []
-          })
+          const links = normalizeMemberLinks(member.links).map((item, linkIdx) => ({
+            key: item.id || `link-${linkIdx}`,
+            label: item.label,
+            href: item.url,
+          }))
 
           return (
             <DepthCard key={member.id || idx} as="article" reveal className="flex flex-col justify-between">

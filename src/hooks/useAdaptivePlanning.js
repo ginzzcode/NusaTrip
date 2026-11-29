@@ -239,6 +239,7 @@ export function useAdaptivePlanning({
   const messagesRef = useRef(messages)
   const customAnswerLabelsRef = useRef(customAnswerLabels)
   const replyControllerRef = useRef(null)
+  const activeReplyPromiseRef = useRef(null)
 
   useEffect(() => {
     prefsRef.current = prefs
@@ -312,6 +313,10 @@ export function useAdaptivePlanning({
 
         await waitMinDuration()
         if (controller.signal.aborted) return
+        if (activeReplyPromiseRef.current) {
+          await activeReplyPromiseRef.current
+          if (controller.signal.aborted) return
+        }
 
         const baseEmpty = makeEmptyPrefs('', destinationId)
         const adapted = adaptivePreferences(remoteResult.preferences, baseEmpty)
@@ -353,6 +358,7 @@ export function useAdaptivePlanning({
         })
 
         hasMutatedRef.current = true
+        prefsRef.current = merged
         setPrefs(merged)
         setAiQuestionBundle(bundle)
         setMessages((prev) => {
@@ -400,6 +406,7 @@ export function useAdaptivePlanning({
           isInitial: true,
         })
 
+        prefsRef.current = currentPrefs
         setPrefs(currentPrefs)
         setAiQuestionBundle(bundle)
         setMessages((prev) => {
@@ -497,107 +504,123 @@ export function useAdaptivePlanning({
       const controller = new AbortController()
       replyControllerRef.current = controller
 
-      let remoteResult = null
-      let remoteError = null
+      let resolveReply
+      const replyPromise = new Promise((resolve) => {
+        resolveReply = resolve
+      })
+      activeReplyPromiseRef.current = replyPromise
+
       try {
-        remoteResult = await ai.generateQuestions(
-          {
-            text: trimmed,
-            history: historyForAI,
-            preferences: toBackendPreferences(currentPrefs),
-          },
-          { signal: controller.signal },
-        )
-      } catch (err) {
-        if (controller.signal.aborted) return
-        remoteError = err
-        if (err?.code && err.code !== 'UNAUTHORIZED') {
-          retryAtRef.current = Date.now() + (err.retryAfter || 0)
+        let remoteResult = null
+        let remoteError = null
+        try {
+          remoteResult = await ai.generateQuestions(
+            {
+              text: trimmed,
+              history: historyForAI,
+              preferences: toBackendPreferences(currentPrefs),
+            },
+            { signal: controller.signal },
+          )
+        } catch (err) {
+          if (controller.signal.aborted) return
+          remoteError = err
+          if (err?.code && err.code !== 'UNAUTHORIZED') {
+            retryAtRef.current = Date.now() + (err.retryAfter || 0)
+          }
         }
-      }
 
-      if (controller.signal.aborted) return
+        if (controller.signal.aborted) return
 
-      const finalPrefs = { ...currentPrefs, rawPrompt: activePrompt || currentPrefs.rawPrompt }
-      const updatedFields = []
+        const finalPrefs = { ...currentPrefs, rawPrompt: activePrompt || currentPrefs.rawPrompt }
+        const updatedFields = []
 
-      // 1. Primary path: AI analyzes the user's message and delivers structured preferences
-      if (remoteResult?.preferences) {
-        const adapted = adaptivePreferences(remoteResult.preferences, makeEmptyPrefs('', destinationId))
-        for (const [key, val] of Object.entries(adapted)) {
-          if (!val?.status || val.status === 'unknown') continue
-          if (NEVER_INFER_FIELDS.has(key) && val.status !== 'known') continue
-          if (JSON.stringify(val) !== JSON.stringify(finalPrefs[key])) {
-            finalPrefs[key] = val
+        // 1. Primary path: AI analyzes the user's message and delivers structured preferences
+        if (remoteResult?.preferences) {
+          const adapted = adaptivePreferences(remoteResult.preferences, makeEmptyPrefs('', destinationId))
+          for (const [key, val] of Object.entries(adapted)) {
+            if (!val?.status || val.status === 'unknown') continue
+            if (NEVER_INFER_FIELDS.has(key) && val.status !== 'known') continue
+            if (JSON.stringify(val) !== JSON.stringify(finalPrefs[key])) {
+              finalPrefs[key] = val
+              updatedFields.push(key)
+              editedFieldsRef.current.add(key)
+            }
+          }
+        }
+
+        // 2. Fallback only when remote AI did not resolve a field (offline demo / minimal stubs)
+        const fallbackResult = extractConversationalReply(trimmed, finalPrefs, lastAskedFields)
+        for (const [key, patchVal] of Object.entries(fallbackResult.patch)) {
+          if (updatedFields.includes(key)) continue
+          const isBudgetClarification =
+            key === 'budget' && finalPrefs.budget?.basis === 'unknown' && patchVal?.basis && patchVal.basis !== 'unknown'
+          if (finalPrefs[key]?.status !== 'known' || isBudgetClarification) {
+            finalPrefs[key] = patchVal
             updatedFields.push(key)
             editedFieldsRef.current.add(key)
           }
         }
-      }
 
-      // 2. Fallback only when remote AI did not resolve a field (offline demo / minimal stubs)
-      const fallbackResult = extractConversationalReply(trimmed, finalPrefs, lastAskedFields)
-      for (const [key, patchVal] of Object.entries(fallbackResult.patch)) {
-        if (updatedFields.includes(key)) continue
-        const isBudgetClarification =
-          key === 'budget' && finalPrefs.budget?.basis === 'unknown' && patchVal?.basis && patchVal.basis !== 'unknown'
-        if (finalPrefs[key]?.status !== 'known' || isBudgetClarification) {
-          finalPrefs[key] = patchVal
-          updatedFields.push(key)
-          editedFieldsRef.current.add(key)
-        }
-      }
+        const activeIssues = (fallbackResult.validationIssues || []).filter(
+          (issue) => !updatedFields.includes(issue.field) || finalPrefs[issue.field]?.status !== 'known',
+        )
 
-      const activeIssues = (fallbackResult.validationIssues || []).filter(
-        (issue) => !updatedFields.includes(issue.field) || finalPrefs[issue.field]?.status !== 'known',
-      )
+        const nextBundle = buildPromptAlignedQuestions({
+          promptText: activePrompt || trimmed,
+          prefs: finalPrefs,
+          aiResult: remoteResult?.questions ? remoteResult : null,
+        })
 
-      const nextBundle = buildPromptAlignedQuestions({
-        promptText: activePrompt || trimmed,
-        prefs: finalPrefs,
-        aiResult: remoteResult?.questions ? remoteResult : null,
-      })
+        const shouldWarnRemoteFailure =
+          Boolean(remoteError && remoteError.code !== 'UNAUTHORIZED') &&
+          !remoteResult &&
+          updatedFields.length === 0 &&
+          activeIssues.length === 0
 
-      const shouldWarnRemoteFailure =
-        Boolean(remoteError && remoteError.code !== 'UNAUTHORIZED') &&
-        !remoteResult &&
-        updatedFields.length === 0 &&
-        activeIssues.length === 0
+        const turn = buildConversationalAssistantTurn({
+          prefs: finalPrefs,
+          updatedFields: Array.from(new Set(updatedFields)),
+          validationIssues: activeIssues,
+          aiResult: remoteResult,
+          isInitial: false,
+        })
+        const finalTurnText = shouldWarnRemoteFailure
+          ? `Maaf, AI sempat terkendala (${remoteError.message || 'coba kirim ulang'}). Coba tulis ulang sedikit lebih jelas ya — ${turn.text}`
+          : turn.text
 
-      const turn = buildConversationalAssistantTurn({
-        prefs: finalPrefs,
-        updatedFields: Array.from(new Set(updatedFields)),
-        validationIssues: activeIssues,
-        aiResult: remoteResult,
-        isInitial: false,
-      })
-      const finalTurnText = shouldWarnRemoteFailure
-        ? `Maaf, AI sempat terkendala (${remoteError.message || 'coba kirim ulang'}). Coba tulis ulang sedikit lebih jelas ya — ${turn.text}`
-        : turn.text
-
-      setPrefs(finalPrefs)
-      setAiQuestionBundle(nextBundle)
-      setMessages((prev) => [
-        ...prev,
-        {
+        prefsRef.current = finalPrefs
+        setPrefs(finalPrefs)
+        setAiQuestionBundle(nextBundle)
+        const aiReplyMsg = {
           id: makeMsgId('ai'),
           role: 'assistant',
           text: finalTurnText,
           quickReplies: turn.quickReplies,
           askedFields: turn.askedFields,
           validationNotes: turn.validationNotes,
-        },
-      ])
-      setIsProcessingReply(false)
+        }
+        setMessages((prev) => {
+          const next = [...prev, aiReplyMsg]
+          messagesRef.current = next
+          return next
+        })
+        setIsProcessingReply(false)
 
-      onSyncDraftRef.current?.(
-        buildStandardPrefsFromState({
-          prefs: finalPrefs,
-          activePrompt: combinedPromptNote,
-          customAnswerLabels: customAnswerLabelsRef.current,
-          aiQuestionBundle: nextBundle,
-        }),
-      )
+        onSyncDraftRef.current?.(
+          buildStandardPrefsFromState({
+            prefs: finalPrefs,
+            activePrompt: combinedPromptNote,
+            customAnswerLabels: customAnswerLabelsRef.current,
+            aiQuestionBundle: nextBundle,
+          }),
+        )
+      } finally {
+        resolveReply?.()
+        if (activeReplyPromiseRef.current === replyPromise) {
+          activeReplyPromiseRef.current = null
+        }
+      }
     },
     [activePrompt, destinationId, isProcessingReply],
   )
@@ -627,6 +650,7 @@ export function useAdaptivePlanning({
             status: updates && 'status' in updates ? updates.status : 'known',
           },
         }
+        prefsRef.current = next
         onSyncDraftRef.current?.(
           buildStandardPrefsFromState({
             prefs: next,

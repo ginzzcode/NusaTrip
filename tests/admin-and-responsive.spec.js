@@ -78,6 +78,15 @@ test('admin panel: auth gate, AI/user charts, dan live About Me round-trip', asy
   await page.getByLabel('Email kontak publik').fill('studio@nusatrip.example')
   await page.getByLabel('Perkenalan utama').fill('Dikembangkan untuk membantu penyusunan liburan Nusantara.')
   await page.getByLabel('Nama lengkap').first().fill('Dimas Pratama')
+
+  await page.getByRole('button', { name: /Tambah tombol/ }).first().click()
+  await page.getByLabel(/Label tombol 1/).fill('Instagram')
+  await page.getByLabel(/Link direct 1/).fill('https://instagram.com/dimas.travel')
+
+  await page.getByRole('button', { name: /Tambah tombol/ }).first().click()
+  await page.getByLabel(/Label tombol 2/).fill('Portofolio Web')
+  await page.getByLabel(/Link direct 2/).fill('https://dimas.dev')
+
   await page.getByRole('button', { name: 'Simpan Perubahan About Us' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'berhasil disimpan' })).toBeVisible()
 
@@ -86,6 +95,8 @@ test('admin panel: auth gate, AI/user charts, dan live About Me round-trip', asy
   await expect(page.getByText('Studio Uji NusaTrip')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Dimas Pratama' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'studio@nusatrip.example' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Instagram/ })).toHaveAttribute('href', 'https://instagram.com/dimas.travel')
+  await expect(page.getByRole('link', { name: /Portofolio Web/ })).toHaveAttribute('href', 'https://dimas.dev/')
 
   // Kembalikan ke template awal agar kondisi repositori bersih
   await page.goto('/admin')

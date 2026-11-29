@@ -2,6 +2,53 @@ import { supabase, isSupabaseConfigured } from '../lib/supabaseClient'
 import { team as defaultTeam } from '../data/team'
 
 const ABOUT_CACHE_KEY = 'nusatrip:site-about:v1'
+const LEGACY_LINK_LABELS = { github: 'GitHub', linkedin: 'LinkedIn', portfolio: 'Portofolio' }
+
+export function sanitizeProfileHref(value) {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  try {
+    const parsed = new URL(trimmed)
+    return ['https:', 'http:'].includes(parsed.protocol) ? parsed.toString() : ''
+  } catch {
+    return ''
+  }
+}
+
+export function normalizeMemberLinks(rawLinks, { preserveEmpty = false } = {}) {
+  if (Array.isArray(rawLinks)) {
+    return rawLinks.slice(0, 8).flatMap((item, index) => {
+      const id = String(item?.id || `link-${index + 1}`).trim() || `link-${index + 1}`
+      const label = String(item?.label || '').trim().slice(0, 40)
+      const rawUrl = String(item?.url || '').trim().slice(0, 300)
+      if (preserveEmpty) {
+        return [{ id, label, url: rawUrl }]
+      }
+      const safeUrl = sanitizeProfileHref(rawUrl)
+      if (!safeUrl) return []
+      return [{
+        id,
+        label: label || new URL(safeUrl).hostname.replace(/^www\./, '') || 'Tautan',
+        url: safeUrl,
+      }]
+    })
+  }
+
+  if (rawLinks && typeof rawLinks === 'object') {
+    return Object.entries(rawLinks).flatMap(([key, val]) => {
+      const safeUrl = sanitizeProfileHref(val)
+      if (!safeUrl) return []
+      return [{
+        id: `link-${key}`,
+        label: LEGACY_LINK_LABELS[key] || key,
+        url: safeUrl,
+      }]
+    })
+  }
+
+  return []
+}
 
 function normalizeMember(member = {}, index = 0) {
   return {
@@ -10,11 +57,7 @@ function normalizeMember(member = {}, index = 0) {
     role: String(member.role || ''),
     bio: String(member.bio || ''),
     photo: String(member.photo || ''),
-    links: {
-      github: String(member.links?.github || ''),
-      linkedin: String(member.links?.linkedin || ''),
-      portfolio: String(member.links?.portfolio || ''),
-    },
+    links: normalizeMemberLinks(member.links),
   }
 }
 

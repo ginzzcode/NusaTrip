@@ -1092,7 +1092,7 @@ export const QUESTION_DEFINITIONS = [
     id: 'budget',
     code: 'D',
     title: 'Berapa anggaran perjalananmu?',
-    subtitle: 'Pilih estimasi anggaran agar NusaTrip AI bisa merekomendasikan destinasi yang ramah kantong.',
+    subtitle: 'Pilih estimasi anggaran agar NusaTrip bisa merekomendasikan destinasi yang ramah kantong.',
     isApplicable: (prefs) => prefs.budget?.status !== 'known' || prefs.budget?.basis === 'unknown',
     isRequired: true,
   },

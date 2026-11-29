@@ -11,11 +11,7 @@ export const team = {
       role: '',
       bio: '',
       photo: '', // Local image path, for example /team/name.jpg in public/team/.
-      links: {
-        github: '',
-        linkedin: '',
-        portfolio: '',
-      },
+      links: [],
     },
   ],
 }

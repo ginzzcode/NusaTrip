@@ -49,7 +49,7 @@ export default function AmbientMarqueeCarousel() {
   useEffect(() => {
     const element = viewport.current
     const content = track.current
-    if (reduceMotion || !element || !content) return
+    if (reduceMotion || !(element instanceof Element) || !(content instanceof Element)) return
     let frame
     let previousTime = null
     let position = element.scrollLeft

@@ -359,8 +359,12 @@ test('MOCKED planning: direct timeline completion with chronological schedule, m
   await page.getByRole('button', { name: 'Susun timeline lengkap' }).click()
 
   await expect(page).toHaveURL(/\/itinerary\/[0-9a-f-]{36}$/, { timeout: 15000 })
+  await expect(page.getByText('Prosedur Keberangkatan & Tiket Online').first()).toBeVisible()
+  await expect(page.getByText(/Harga tiket di internet:/i).first()).toBeVisible()
   await expect(page.getByText('Sawah Tegallalang Pagi').first()).toBeVisible()
   await expect(page.getByText('08:00 – 10:30').first()).toBeVisible()
+  await expect(page.getByText(/Akses:/i).first()).toBeVisible()
+  await expect(page.getByText(/Tiket & biaya:/i).first()).toBeVisible()
   await expect(page.getByRole('article', { name: 'Overlay detail titik terpilih' })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Petunjuk jalan & segmen rute/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /Buka rute lengkap di Google Maps/ })).toBeVisible()

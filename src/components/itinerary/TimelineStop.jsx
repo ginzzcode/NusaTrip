@@ -1,7 +1,24 @@
 import { useId, useState } from 'react'
-import { Check, Clock, ExternalLink, Hotel, MapPin, MoveRight, Navigation, Pencil, Plus, Trash2, X } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  ExternalLink,
+  Hotel,
+  MapPin,
+  MoveRight,
+  Navigation,
+  Pencil,
+  Plus,
+  Ticket,
+  TrainFront,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { addDays, formatDate, formatHours } from '../../lib/format'
 import { buildGoogleMapsPlaceUrl } from '../../services/googleMapsService'
+import { enrichActivityProcedure } from '../../services/travelProcedureHelper'
 import NewActivityForm from './NewActivityForm'
 
 const SLOT_LABELS = {
@@ -40,6 +57,7 @@ export default function TimelineStop({
   onUpdateStop,
 }) {
   const baseId = useId()
+  const [showTransitGuide, setShowTransitGuide] = useState(true)
   const [editingLodging, setEditingLodging] = useState(false)
   const [lodgingDraft, setLodgingDraft] = useState(stop.lodging || '')
   const [editingIdx, setEditingIdx] = useState(null)
@@ -52,6 +70,8 @@ export default function TimelineStop({
     timeSlot: 'malam',
     placeQuery: stop.area ? `${stop.name}, ${stop.area}` : stop.name,
     transportNote: 'Transport lokal',
+    accessRoute: '',
+    ticketInfo: '',
     detail: '',
   })
 
@@ -75,6 +95,9 @@ export default function TimelineStop({
       timeSlot: activity.timeSlot || 'pagi',
       placeQuery: activity.placeQuery || `${stop.name}, ${stop.area}`,
       transportNote: activity.transportNote || '',
+      accessRoute: activity.accessRoute || '',
+      ticketInfo: activity.ticketInfo || '',
+      procedureStepsText: Array.isArray(activity.procedureSteps) ? activity.procedureSteps.join('\n') : '',
       detail: activity.detail || '',
     })
   }
@@ -82,6 +105,11 @@ export default function TimelineStop({
   const saveEditActivity = (event) => {
     event.preventDefault()
     if (editingIdx === null || !activityDraft || !onUpdateStop) return
+    const nextSteps = String(activityDraft.procedureStepsText || '')
+      .split(/\r?\n+/)
+      .map((s) => s.replace(/^\d+[.)]\s*/, '').trim())
+      .filter(Boolean)
+      .slice(0, 5)
     const nextActivities = (stop.activities || []).map((item, idx) => {
       if (idx !== editingIdx) return item
       return {
@@ -92,6 +120,9 @@ export default function TimelineStop({
         timeSlot: activityDraft.timeSlot || item.timeSlot,
         placeQuery: activityDraft.placeQuery.trim(),
         transportNote: activityDraft.transportNote.trim(),
+        accessRoute: activityDraft.accessRoute.trim(),
+        ticketInfo: activityDraft.ticketInfo.trim(),
+        ...(nextSteps.length ? { procedureSteps: nextSteps } : { procedureSteps: [] }),
         detail: activityDraft.detail.trim() || item.detail,
         suggestedVisitMinutes: calcVisitMinutes(
           activityDraft.startTime,
@@ -125,6 +156,8 @@ export default function TimelineStop({
       timeSlot: 'malam',
       placeQuery: stop.area ? `${stop.name}, ${stop.area}` : stop.name,
       transportNote: 'Kendaraan lokal',
+      accessRoute: '',
+      ticketInfo: '',
       detail: '',
     })
   }
@@ -132,17 +165,22 @@ export default function TimelineStop({
   const saveNewActivity = (event) => {
     event.preventDefault()
     if (addingDay === null || !onUpdateStop || !newActivityDraft.title.trim()) return
-    const added = {
-      day: addingDay,
-      title: newActivityDraft.title.trim(),
-      startTime: newActivityDraft.startTime || '19:00',
-      endTime: newActivityDraft.endTime || '20:30',
-      timeSlot: newActivityDraft.timeSlot || 'malam',
-      placeQuery: newActivityDraft.placeQuery.trim() || stop.name,
-      transportNote: newActivityDraft.transportNote.trim() || 'Transport lokal',
-      detail: newActivityDraft.detail.trim() || `Aktivitas tambahan di ${stop.name}.`,
-      suggestedVisitMinutes: calcVisitMinutes(newActivityDraft.startTime, newActivityDraft.endTime, 90),
-    }
+    const added = enrichActivityProcedure(
+      {
+        day: addingDay,
+        title: newActivityDraft.title.trim(),
+        startTime: newActivityDraft.startTime || '19:00',
+        endTime: newActivityDraft.endTime || '20:30',
+        timeSlot: newActivityDraft.timeSlot || 'malam',
+        placeQuery: newActivityDraft.placeQuery.trim() || stop.name,
+        transportNote: newActivityDraft.transportNote.trim() || 'Transport lokal',
+        ...(newActivityDraft.accessRoute?.trim() ? { accessRoute: newActivityDraft.accessRoute.trim() } : {}),
+        ...(newActivityDraft.ticketInfo?.trim() ? { ticketInfo: newActivityDraft.ticketInfo.trim() } : {}),
+        detail: newActivityDraft.detail.trim() || `Aktivitas tambahan di ${stop.name}.`,
+        suggestedVisitMinutes: calcVisitMinutes(newActivityDraft.startTime, newActivityDraft.endTime, 90),
+      },
+      { stop, destination: stop.destination },
+    )
     onUpdateStop(
       stop.id,
       { activities: sortStopActivities([...(stop.activities || []), added]) },
@@ -264,6 +302,110 @@ export default function TimelineStop({
             )}
           </div>
         </div>
+
+        {/* Prosedur Keberangkatan, Stasiun/Hub & Harga Tiket Online */}
+        {stop.transitGuide ? (
+          <div className="mt-3.5 rounded-[14px] border border-grullo/45 bg-[#FAF9EC] p-3 text-xs sm:p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <TrainFront aria-hidden="true" className="h-4 w-4 text-ebony" />
+                <strong className="text-[13px] font-bold text-cafe-noir">
+                  Prosedur Keberangkatan &amp; Tiket Online
+                </strong>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {stop.transitGuide.bookingSearchUrl ? (
+                  <a
+                    href={stop.transitGuide.bookingSearchUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-outline btn-sm"
+                  >
+                    <Ticket aria-hidden="true" className="h-3.5 w-3.5 text-ebony" />
+                    <span>Cek harga tiket online</span>
+                    <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                  </a>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setShowTransitGuide((prev) => !prev)}
+                  aria-expanded={showTransitGuide}
+                  className="btn btn-outline btn-sm"
+                >
+                  <span>{showTransitGuide ? 'Sembunyikan panduan' : 'Lihat panduan'}</span>
+                  {showTransitGuide ? (
+                    <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+              <div className="rounded-[10px] border border-grullo/35 bg-white px-2.5 py-2">
+                <span className="block text-[10.5px] font-bold uppercase tracking-wider text-coffee">
+                  Titik Naik / Berangkat
+                </span>
+                <p className="mt-0.5 font-medium text-cafe-noir">{stop.transitGuide.departurePoint}</p>
+              </div>
+              <div className="rounded-[10px] border border-grullo/35 bg-white px-2.5 py-2">
+                <span className="block text-[10.5px] font-bold uppercase tracking-wider text-coffee">
+                  Titik Tiba / Turun
+                </span>
+                <p className="mt-0.5 font-medium text-cafe-noir">{stop.transitGuide.arrivalPoint}</p>
+              </div>
+            </div>
+
+            {stop.transitGuide.onlineTicketEstimate ? (
+              <div className="mt-2 rounded-[10px] border border-ebony/25 bg-white px-2.5 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-cafe-noir">
+                    <span className="text-ebony">Harga tiket di internet: </span>
+                    {stop.transitGuide.onlineTicketEstimate}
+                  </p>
+                </div>
+                {stop.transitGuide.bookingPlatforms?.length ? (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-coffee">Kanal pemesanan:</span>
+                    {stop.transitGuide.bookingPlatforms.map((platform) => (
+                      <span
+                        key={platform}
+                        className="rounded-pill border border-grullo/45 bg-old-lace px-2 py-0.5 text-[10.5px] font-medium text-cafe-noir"
+                      >
+                        {platform}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {showTransitGuide && stop.transitGuide.boardingProcedure?.length ? (
+              <div className="mt-2.5 border-t border-grullo/30 pt-2.5">
+                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-ebony">
+                  Langkah Prosedur Perjalanan
+                </p>
+                <ol className="space-y-1.5 text-cafe-noir">
+                  {stop.transitGuide.boardingProcedure.map((stepText, stepIdx) => (
+                    <li key={`${stop.id}-proc-${stepIdx}`} className="flex items-start gap-2 leading-relaxed">
+                      <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-ebony text-[10px] font-bold text-old-lace">
+                        {stepIdx + 1}
+                      </span>
+                      <span>{stepText}</span>
+                    </li>
+                  ))}
+                </ol>
+                {stop.transitGuide.returnNote ? (
+                  <p className="mt-2 text-[11.5px] text-coffee">
+                    <strong className="text-cafe-noir">Catatan pulang: </strong>
+                    {stop.transitGuide.returnNote}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* Timeline Harian Kronologis */}
         <div className="mt-3.5 space-y-3 border-t border-grullo/35 pt-3.5">
@@ -401,6 +543,47 @@ export default function TimelineStop({
                                   className="textarea py-1.5 text-xs"
                                 />
                               </div>
+                              <div>
+                                <label htmlFor={`${baseId}-edit-access`} className="mb-1 block text-xs font-medium text-coffee">
+                                  Rute / cara ke lokasi
+                                </label>
+                                <input
+                                  id={`${baseId}-edit-access`}
+                                  type="text"
+                                  value={activityDraft.accessRoute || ''}
+                                  onChange={(event) => setActivityDraft((d) => ({ ...d, accessRoute: event.target.value }))}
+                                  placeholder="Misal: Naik kereta/ojek ke pintu utama"
+                                  className="input min-h-[38px] py-1.5 text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label htmlFor={`${baseId}-edit-ticket`} className="mb-1 block text-xs font-medium text-coffee">
+                                  Info tiket &amp; estimasi harga
+                                </label>
+                                <input
+                                  id={`${baseId}-edit-ticket`}
+                                  type="text"
+                                  value={activityDraft.ticketInfo || ''}
+                                  onChange={(event) => setActivityDraft((d) => ({ ...d, ticketInfo: event.target.value }))}
+                                  placeholder="Misal: Kisaran Rp 50.000 via Traveloka / loket"
+                                  className="input min-h-[38px] py-1.5 text-xs"
+                                />
+                              </div>
+                              <div className="sm:col-span-2">
+                                <label htmlFor={`${baseId}-edit-steps`} className="mb-1 block text-xs font-medium text-coffee">
+                                  Prosedur langkah demi langkah (1 baris per langkah)
+                                </label>
+                                <textarea
+                                  id={`${baseId}-edit-steps`}
+                                  rows={3}
+                                  value={activityDraft.procedureStepsText || ''}
+                                  onChange={(event) =>
+                                    setActivityDraft((d) => ({ ...d, procedureStepsText: event.target.value }))
+                                  }
+                                  placeholder="1. Tiba di lokasi..."
+                                  className="textarea py-1.5 text-xs"
+                                />
+                              </div>
                             </div>
                             <div className="flex flex-wrap gap-2">
                               <button type="submit" className="btn btn-ebony btn-sm">
@@ -463,6 +646,33 @@ export default function TimelineStop({
                                   <MoveRight aria-hidden="true" className="h-3 w-3 text-ebony" />
                                   {activity.transportNote}
                                 </span>
+                              ) : null}
+                            </div>
+                          ) : null}
+
+                          {(activity.accessRoute || activity.ticketInfo || activity.procedureSteps?.length) ? (
+                            <div className="mt-2 space-y-1.5 rounded-[12px] border border-grullo/35 bg-[#FAF9EC] px-2.5 py-2 text-[11.5px]">
+                              {activity.accessRoute ? (
+                                <p className="text-cafe-noir">
+                                  <strong className="text-ebony">Akses: </strong>
+                                  {activity.accessRoute}
+                                </p>
+                              ) : null}
+                              {activity.ticketInfo ? (
+                                <p className="text-cafe-noir">
+                                  <strong className="text-ebony">Tiket &amp; biaya: </strong>
+                                  {activity.ticketInfo}
+                                </p>
+                              ) : null}
+                              {activity.procedureSteps?.length ? (
+                                <ol className="space-y-0.5 border-t border-grullo/30 pt-1 text-coffee">
+                                  {activity.procedureSteps.map((step, sIdx) => (
+                                    <li key={`${stop.id}-d${relDay}-a${activity._rawIdx}-s${sIdx}`} className="flex items-start gap-1.5">
+                                      <span className="font-bold text-ebony">{sIdx + 1}.</span>
+                                      <span className="text-cafe-noir">{step}</span>
+                                    </li>
+                                  ))}
+                                </ol>
                               ) : null}
                             </div>
                           ) : null}

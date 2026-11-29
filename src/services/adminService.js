@@ -144,7 +144,7 @@ export const adminService = {
       introduction: '',
       story: '',
       email: '',
-      members: [{ id: 'member-1', name: '', role: '', bio: '', photo: '', links: { github: '', linkedin: '', portfolio: '' } }],
+      members: [{ id: 'member-1', name: '', role: '', bio: '', photo: '', links: [] }],
     })
     const live = await callAdminApi({
       action: 'updateAbout',

@@ -14,8 +14,8 @@ test('isAuthorizedAdmin trusts server metadata, profile role, or ADMIN_EMAILS an
   assert.equal(isAuthorizedAdmin(null, 'admin', ''), false)
 })
 
-test('sanitizeAboutPayload filters unsafe URLs and invalid email cleanly', () => {
-  const clean = sanitizeAboutPayload({
+test('sanitizeAboutPayload filters unsafe URLs and invalid email cleanly and supports custom buttons or legacy links', () => {
+  const cleanCustom = sanitizeAboutPayload({
     name: '  Tim NusaTrip  ',
     introduction: 'Membangun perencanaan wisata Indonesia.',
     story: 'Dimulai dari kesulitan merencanakan rute antar pulau.',
@@ -27,21 +27,41 @@ test('sanitizeAboutPayload filters unsafe URLs and invalid email cleanly', () =>
         role: 'Fullstack Engineer',
         bio: 'Membuat AI & Peta',
         photo: 'javascript:alert(1)',
+        links: [
+          { id: 'l1', label: 'Instagram', url: 'https://instagram.com/adit' },
+          { id: 'l2', label: 'Bad Script', url: 'javascript:alert(2)' },
+          { id: 'l3', label: 'Web Pribadi', url: 'https://adit.dev' },
+        ],
+      },
+    ],
+  })
+
+  assert.equal(cleanCustom.team_name, 'Tim NusaTrip')
+  assert.equal(cleanCustom.email, '')
+  assert.equal(cleanCustom.members[0].photo, '')
+  assert.deepEqual(cleanCustom.members[0].links, [
+    { id: 'l1', label: 'Instagram', url: 'https://instagram.com/adit' },
+    { id: 'l3', label: 'Web Pribadi', url: 'https://adit.dev/' },
+  ])
+
+  const cleanLegacy = sanitizeAboutPayload({
+    members: [
+      {
+        id: 'legacy',
+        name: 'Bima',
         links: {
-          github: 'https://github.com/adit',
+          github: 'https://github.com/bima',
           linkedin: 'ftp://bad.link',
-          portfolio: 'https://adit.dev',
+          portfolio: 'https://bima.id',
         },
       },
     ],
   })
 
-  assert.equal(clean.team_name, 'Tim NusaTrip')
-  assert.equal(clean.email, '')
-  assert.equal(clean.members[0].photo, '')
-  assert.equal(clean.members[0].links.github, 'https://github.com/adit')
-  assert.equal(clean.members[0].links.linkedin, '')
-  assert.equal(clean.members[0].links.portfolio, 'https://adit.dev/')
+  assert.deepEqual(cleanLegacy.members[0].links, [
+    { id: 'link-github', label: 'GitHub', url: 'https://github.com/bima' },
+    { id: 'link-portfolio', label: 'Portofolio', url: 'https://bima.id/' },
+  ])
 })
 
 test('aggregateAdminDashboard computes cumulative user growth and AI metrics accurately', () => {

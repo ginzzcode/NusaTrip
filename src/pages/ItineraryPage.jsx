@@ -12,6 +12,7 @@ import ItineraryMap from '../components/itinerary/ItineraryMap'
 import AssistantPanel from '../features/ai-assistant/AssistantPanel'
 import { useAssistant } from '../features/ai-assistant/useAssistant'
 import { assignTimelineSchedule, calibrateCostsToUserBudget, recalcCosts } from '../services/itineraryMock'
+import { normalizeTransitGuide } from '../services/travelProcedureHelper'
 import { removeStop } from '../services/aiMock'
 import { tripService } from '../services/tripService'
 import { destinationById, transportModes } from '../data/destinations'
@@ -234,21 +235,33 @@ export default function ItineraryPage() {
                 transport: nextTransport,
               }
               const transportChanged = nextTransport !== (itinerary.prefs?.transport || 'pesawat')
-              next.stops = next.stops.map((stop, idx) => ({
-                ...stop,
-                ...(transportChanged && nextBudget === 0 ? { transportCost: undefined } : {}),
-                date: addDays(nextStart, (stop.startDay || 1) - 1),
-                travelIn:
-                  idx === 0
-                    ? {
-                        ...stop.travelIn,
-                        mode:
-                          nextTransport === 'pribadi'
-                            ? `Dari ${nextOrigin || 'titik awal'}, kendaraan pribadi (bensin & tol)`
-                            : `Dari ${nextOrigin || 'titik awal'}, ${nextTransport}`,
-                      }
-                    : stop.travelIn,
-              }))
+              const originChanged = nextOrigin !== (itinerary.prefs?.origin || '')
+              next.stops = next.stops.map((stop, idx) => {
+                const updatedStop = {
+                  ...stop,
+                  ...(transportChanged && nextBudget === 0 ? { transportCost: undefined } : {}),
+                  date: addDays(nextStart, (stop.startDay || 1) - 1),
+                  travelIn:
+                    idx === 0
+                      ? {
+                          ...stop.travelIn,
+                          mode:
+                            nextTransport === 'pribadi'
+                              ? `Dari ${nextOrigin || 'titik awal'}, kendaraan pribadi (bensin & tol)`
+                              : `Dari ${nextOrigin || 'titik awal'}, ${nextTransport}`,
+                        }
+                      : stop.travelIn,
+                }
+                if (idx === 0 && (transportChanged || originChanged)) {
+                  updatedStop.transitGuide = normalizeTransitGuide(null, {
+                    origin: nextOrigin,
+                    stop: updatedStop,
+                    transport: nextTransport,
+                    travellers: nextTravellers,
+                  })
+                }
+                return updatedStop
+              })
               const calibrated = nextBudget > 0 ? calibrateCostsToUserBudget(next) : next
               const updated = setItinerary(calibrated)
               setEditingPlan(false)
@@ -572,9 +585,10 @@ function resolveStopDestination(stop) {
 }
 
 function withDestinations(trip) {
+  const rawStops = trip.stops || []
   return {
     ...trip,
-    stops: trip.stops.map((stop) => {
+    stops: rawStops.map((stop, stopIdx) => {
       const destination = resolveStopDestination(stop)
       const dayCounters = new Map()
       const activities = (stop.activities ?? []).map((item) => {
@@ -583,13 +597,23 @@ function withDestinations(trip) {
         dayCounters.set(relDay, idx + 1)
         return assignTimelineSchedule(item, idx, destination, trip.prefs?.transport)
       })
-      return {
+      const nextStop = {
         ...stop,
         travelIn: stop.travelIn ?? { hours: 2, mode: 'Darat' },
         destination,
         lodging: stop.lodging ?? 'Penginapan lokal direkomendasikan',
         activities,
       }
+      const legOrigin = stopIdx === 0
+        ? trip.prefs?.origin || ''
+        : rawStops[stopIdx - 1]?.area || rawStops[stopIdx - 1]?.name || ''
+      nextStop.transitGuide = normalizeTransitGuide(stop.transitGuide, {
+        origin: legOrigin,
+        stop: nextStop,
+        transport: stopIdx === 0 ? trip.prefs?.transport : nextStop.travelIn?.mode || trip.prefs?.transport,
+        travellers: trip.prefs?.travellers || 1,
+      })
+      return nextStop
     }),
   }
 }

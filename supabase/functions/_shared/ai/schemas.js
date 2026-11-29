@@ -67,7 +67,18 @@ export const activitySchema = z.object({
   timeSlot: z.enum(['pagi', 'siang', 'sore', 'malam']).optional(),
   placeQuery: optionalShort,
   transportNote: optionalShort,
+  accessRoute: optionalText,
+  ticketInfo: optionalText,
+  procedureSteps: z.array(text).max(6).optional(),
   description: text, suggestedVisitMinutes: z.number().int().min(5).max(720),
+}).strict()
+const transitGuideSchema = z.object({
+  departurePoint: optionalText,
+  arrivalPoint: optionalText,
+  onlineTicketEstimate: optionalText,
+  bookingPlatforms: z.array(short).max(5).optional(),
+  boardingProcedure: z.array(text).max(6).optional(),
+  returnNote: optionalText,
 }).strict()
 const stopPlanSchema = z.object({
   destinationId: short,
@@ -81,6 +92,7 @@ const stopPlanSchema = z.object({
   travelInHours: z.number().min(0.2).max(48).optional(),
   stayAndActivitiesBudgetShare: z.number().min(0).max(1e12).optional(),
   transportBudgetShare: z.number().min(0).max(1e12).optional(),
+  transitGuide: transitGuideSchema.optional(),
 }).strict()
 
 export const itinerarySchema = z.object({
@@ -143,6 +155,7 @@ export const modificationsSchema = z.object({
       title: optionalShort, startTime: optionalShort, endTime: optionalShort,
       timeSlot: z.enum(['pagi', 'siang', 'sore', 'malam']).optional(),
       placeQuery: optionalShort, transportNote: optionalShort,
+      accessRoute: optionalText, ticketInfo: optionalText, procedureSteps: z.array(text).max(6).optional(),
       description: text.optional(), suggestedVisitMinutes: z.number().int().min(5).max(720).optional(),
     }).strict().refine((v) => Object.keys(v).length > 0) }).strict(),
     z.object({ type: z.literal('remove'), activityId: short, reason: text }).strict(),

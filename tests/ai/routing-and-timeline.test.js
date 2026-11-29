@@ -23,7 +23,17 @@ test('buildItinerary and generatedItinerary generate complete chronological dail
   const localPlan = buildItinerary({ prefs, selectIds: ['ubud-sawah'] })
   assert.ok(localPlan.stops[0].activities.length >= 6)
   assert.ok(localPlan.stops[0].activities.every((item) => Boolean(item.startTime && item.endTime && item.title)))
+  assert.ok(Boolean(localPlan.stops[0].transitGuide?.departurePoint && localPlan.stops[0].transitGuide?.onlineTicketEstimate))
+  assert.ok((localPlan.stops[0].transitGuide?.boardingProcedure?.length || 0) >= 2)
+  assert.ok(localPlan.stops[0].activities.every((item) => Boolean(item.accessRoute && item.ticketInfo && item.procedureSteps?.length)))
   assert.notEqual(localPlan.stops[0].activities[0].title, 'Rencana kegiatan')
+
+  const railTrip = buildItinerary({
+    prefs: { origin: 'Jakarta', destinationText: 'Yogyakarta', days: 2, budget: 2500000, travellers: 2, transport: 'kereta', interests: ['budaya'] },
+    selectIds: ['prambanan'],
+  })
+  assert.match(railTrip.stops[0].transitGuide.departurePoint, /Gambir|Pasar Senen/i)
+  assert.match(railTrip.stops[0].transitGuide.onlineTicketEstimate, /Rp/i)
 
   const aiResponse = {
     totalDays: 3,

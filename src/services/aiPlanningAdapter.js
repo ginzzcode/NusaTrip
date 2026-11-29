@@ -2,6 +2,7 @@ import { destinationById, destinationList, interestOptions, transportModes } fro
 import { haversineKm, resolveOriginLocation } from '../data/originCoordinates.js'
 import { isPlausiblePlaceValue } from './adaptiveExtractor.js'
 import { assignTimelineSchedule, calibrateCostsToUserBudget, recalcCosts } from './itineraryMock.js'
+import { buildDefaultStopTransitGuide, normalizeTransitGuide } from './travelProcedureHelper.js'
 import { estimateBudget } from './recommendMock.js'
 import { estimateLeg } from '../data/routes.js'
 import { addDays, formatRupiah } from '../lib/format.js'
@@ -130,7 +131,7 @@ export function applyCustomDestinationToItinerary(itinerary, prefs = {}, customL
 
   const nextStops = itinerary.stops.map((stop, idx) => {
     if (idx !== 0) return stop
-    return {
+    const nextStop = {
       ...stop,
       name: customDestName,
       area: customDestName,
@@ -147,9 +148,21 @@ export function applyCustomDestinationToItinerary(itinerary, prefs = {}, customL
             ? act.placeQuery
             : `${customDestName}, ${resolvedLoc?.province || 'Indonesia'}`,
         transportNote: normalizeTransportNoteForPrefs(act.transportNote),
+        ...(act.accessRoute ? { accessRoute: rewriteText(normalizeTransportNoteForPrefs(act.accessRoute)) } : {}),
+        ...(act.ticketInfo ? { ticketInfo: rewriteText(act.ticketInfo) } : {}),
+        ...(Array.isArray(act.procedureSteps)
+          ? { procedureSteps: act.procedureSteps.map((s) => rewriteText(normalizeTransportNoteForPrefs(s))) }
+          : {}),
         detail: rewriteText(act.detail),
       })),
     }
+    nextStop.transitGuide = buildDefaultStopTransitGuide({
+      origin: itinerary.prefs?.origin || prefs.origin,
+      stop: nextStop,
+      transport: prefs.transport || itinerary.prefs?.transport,
+      travellers: prefs.travellers || itinerary.prefs?.travellers,
+    })
+    return nextStop
   })
 
   let resolvedTitle = nextStops.length === 1 ? `Perjalanan ke ${customDestName}` : itinerary.title
@@ -371,6 +384,11 @@ export function generatedItinerary(plan, prefs, selected, customLocation = null)
           timeSlot: activity.timeSlot || undefined,
           placeQuery: activity.placeQuery || undefined,
           transportNote: safeTransportNote || (prefs.transport === 'pribadi' ? 'Kendaraan pribadi (bensin & tol)' : undefined),
+          ...(activity.accessRoute ? { accessRoute: activity.accessRoute } : {}),
+          ...(activity.ticketInfo ? { ticketInfo: activity.ticketInfo } : {}),
+          ...(Array.isArray(activity.procedureSteps) && activity.procedureSteps.length
+            ? { procedureSteps: activity.procedureSteps }
+            : {}),
           detail: activity.description,
           suggestedVisitMinutes: activity.suggestedVisitMinutes,
         },
@@ -420,6 +438,12 @@ export function generatedItinerary(plan, prefs, selected, customLocation = null)
         ? 'Tanpa menginap (one day trip)'
         : `Penginapan sesuai anggaran di sekitar ${stop.area}`
     }
+    stop.transitGuide = normalizeTransitGuide(aiStop?.transitGuide, {
+      origin: index === 0 ? prefs.origin : stops[index - 1]?.area || stops[index - 1]?.name,
+      stop,
+      transport: index === 0 ? prefs.transport : stop.travelIn?.mode || prefs.transport,
+      travellers,
+    })
     delete stop._aiStop
   })
 

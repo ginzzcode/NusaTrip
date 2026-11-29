@@ -535,6 +535,17 @@ test('AI-First recommendations and itinerary generation support custom destinati
           travelInHours: 2.5,
           stayAndActivitiesBudgetShare: 2700000,
           transportBudgetShare: 300000,
+          transitGuide: {
+            departurePoint: 'Stasiun Gambir (Jakarta)',
+            arrivalPoint: 'Stasiun Bandung (BD)',
+            onlineTicketEstimate: 'Kisaran Rp 150.000 - Rp 250.000 / orang (cek harga live Access by KAI)',
+            bookingPlatforms: ['Access by KAI', 'Traveloka'],
+            boardingProcedure: [
+              'Pesan tiket H-3 di Access by KAI.',
+              'Tiba di Stasiun Gambir minimal 30 menit sebelum berangkat.',
+            ],
+            returnNote: 'Pulang dari Stasiun Bandung ke Gambir.',
+          },
         },
       ],
       activities: [
@@ -549,6 +560,9 @@ test('AI-First recommendations and itinerary generation support custom destinati
           timeSlot: 'pagi',
           placeQuery: 'Jalan Braga, Bandung',
           transportNote: 'Kendaraan pribadi via tol & parkir',
+          accessRoute: 'Naik ojek/taksi daring 10 menit dari Stasiun Bandung ke Jalan Braga.',
+          ticketInfo: 'Area publik gratis; estimasi sarapan & kopi Rp 45.000 - Rp 85.000/orang.',
+          procedureSteps: ['Turun di pintu selatan Braga', 'Nikmati kuliner pagi sebelum pukul 10:00'],
           description: 'Kuliner pagi dan jelajah kawasan bersejarah.',
           suggestedVisitMinutes: 120,
         },
@@ -576,6 +590,9 @@ test('AI-First recommendations and itinerary generation support custom destinati
   assert.equal(autonomousPlan.title, 'Wisata Kuliner & Alam Bandung Raya')
   assert.equal(autonomousPlan.stops[0].lodging, 'Hotel butik area Dago, Bandung')
   assert.equal(autonomousPlan.stops[0].transportBudgetShare, 300000)
+  assert.equal(autonomousPlan.stops[0].transitGuide.departurePoint, 'Stasiun Gambir (Jakarta)')
+  assert.match(autonomousPlan.stops[0].transitGuide.onlineTicketEstimate, /150\.000/)
+  assert.equal(autonomousPlan.activities[0].procedureSteps.length, 2)
   assert.equal(autonomousPlan.transportAllocationNote, 'Kendaraan pribadi — alokasi bensin & tol')
 })
 

@@ -60,6 +60,34 @@ export function isAuthorizedAdmin(user, profileRole = 'user', adminEmailsEnv = '
   return Boolean(email && allowlist.includes(email))
 }
 
+const LEGACY_LINK_LABELS = { github: 'GitHub', linkedin: 'LinkedIn', portfolio: 'Portofolio' }
+
+function sanitizeMemberLinks(rawLinks) {
+  if (Array.isArray(rawLinks)) {
+    return rawLinks.slice(0, 8).flatMap((item, index) => {
+      const url = sanitizeSafeUrl(item?.url, false)
+      if (!url) return []
+      const label = cleanText(item?.label, 40) || new URL(url).hostname.replace(/^www\./, '') || 'Tautan'
+      const id = cleanText(item?.id, 60) || `link-${index + 1}`
+      return [{ id, label, url }]
+    })
+  }
+
+  if (rawLinks && typeof rawLinks === 'object') {
+    return Object.entries(rawLinks).flatMap(([key, rawUrl]) => {
+      const url = sanitizeSafeUrl(rawUrl, false)
+      if (!url) return []
+      return [{
+        id: `link-${key}`,
+        label: LEGACY_LINK_LABELS[key] || cleanText(key, 40) || 'Tautan',
+        url,
+      }]
+    })
+  }
+
+  return []
+}
+
 export function sanitizeAboutPayload(input) {
   const teamName = cleanText(input?.team_name ?? input?.name, 120)
   const introduction = cleanText(input?.introduction, 1500)
@@ -76,11 +104,7 @@ export function sanitizeAboutPayload(input) {
       role: cleanText(member?.role, 120),
       bio: cleanText(member?.bio, 1200),
       photo: sanitizeSafeUrl(member?.photo, true),
-      links: {
-        github: sanitizeSafeUrl(member?.links?.github, false),
-        linkedin: sanitizeSafeUrl(member?.links?.linkedin, false),
-        portfolio: sanitizeSafeUrl(member?.links?.portfolio, false),
-      },
+      links: sanitizeMemberLinks(member?.links),
     }
   })
 
@@ -91,7 +115,7 @@ export function sanitizeAboutPayload(input) {
     email,
     members: members.length
       ? members
-      : [{ id: 'member-1', name: '', role: '', bio: '', photo: '', links: { github: '', linkedin: '', portfolio: '' } }],
+      : [{ id: 'member-1', name: '', role: '', bio: '', photo: '', links: [] }],
   }
 }
 

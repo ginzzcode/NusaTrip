@@ -27,7 +27,7 @@ test('header and footer navigate to the team page', async ({ page }) => {
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://www.nusatrip.my.id/tentang-kami')
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', 'https://www.nusatrip.my.id/tentang-kami')
   await expect(page.getByLabel('Navigasi ponsel')).toHaveCount(0)
-  await page.locator('header').getByRole('link', { name: 'NusaTrip AI, kembali ke beranda' }).click()
+  await page.locator('header').getByRole('link', { name: 'NusaTrip, kembali ke beranda' }).click()
   await expect(page).toHaveURL('/')
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://www.nusatrip.my.id/')
   await page.getByRole('link', { name: 'Kenali tim pembuat' }).click()

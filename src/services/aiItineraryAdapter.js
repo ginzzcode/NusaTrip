@@ -1,6 +1,7 @@
 import { addDays } from '../lib/format.js'
 import { resolveOriginLocation } from '../data/originCoordinates.js'
 import { calibrateCostsToUserBudget, recalcCosts } from './itineraryMock.js'
+import { normalizeTransitGuide } from './travelProcedureHelper.js'
 
 const DEFAULT_ADD_SLOTS = [
   { startTime: '08:30', endTime: '10:30', timeSlot: 'pagi' },
@@ -276,12 +277,22 @@ export function reviewAIProposal(itinerary, proposal, instruction = '') {
         ...(existingLocal ? {
           ...(existingLocal.placeQuery ? { placeQuery: existingLocal.placeQuery } : {}),
           ...(existingLocal.transportNote ? { transportNote: existingLocal.transportNote } : {}),
+          ...(existingLocal.accessRoute ? { accessRoute: existingLocal.accessRoute } : {}),
+          ...(existingLocal.ticketInfo ? { ticketInfo: existingLocal.ticketInfo } : {}),
+          ...(Array.isArray(existingLocal.procedureSteps) && existingLocal.procedureSteps.length
+            ? { procedureSteps: existingLocal.procedureSteps }
+            : {}),
         } : {}),
         ...(nextStart ? { startTime: nextStart } : {}),
         ...(nextEnd ? { endTime: nextEnd } : {}),
         ...(nextSlot ? { timeSlot: nextSlot } : {}),
         ...(activity.placeQuery ? { placeQuery: activity.placeQuery } : {}),
         ...(activity.transportNote ? { transportNote: activity.transportNote } : {}),
+        ...(activity.accessRoute ? { accessRoute: activity.accessRoute } : {}),
+        ...(activity.ticketInfo ? { ticketInfo: activity.ticketInfo } : {}),
+        ...(Array.isArray(activity.procedureSteps) && activity.procedureSteps.length
+          ? { procedureSteps: activity.procedureSteps }
+          : {}),
         day: activity.day - stop.startDay + 1,
         title: nextTitle,
         detail: nextDetail,
@@ -444,7 +455,7 @@ export function reviewAIProposal(itinerary, proposal, instruction = '') {
         const matchId = upd.stopId && s.id === upd.stopId
         const matchName = upd.stopName && s.name?.toLowerCase().includes(upd.stopName.toLowerCase())
         if (matchId || matchName || (!upd.stopId && !upd.stopName && stops.length === 1)) {
-          return {
+          const renamed = {
             ...s,
             name: upd.name,
             area: upd.area || upd.name,
@@ -452,6 +463,13 @@ export function reviewAIProposal(itinerary, proposal, instruction = '') {
             isCustomDestination: true,
             ...(resolved ? { customCoordinates: { lat: resolved.lat, lng: resolved.lng }, landmass: resolved.landmass } : {}),
           }
+          renamed.transitGuide = normalizeTransitGuide(null, {
+            origin: nextPrefs.origin,
+            stop: renamed,
+            transport: nextPrefs.transport,
+            travellers: nextPrefs.travellers,
+          })
+          return renamed
         }
         return s
       })
@@ -469,27 +487,38 @@ export function reviewAIProposal(itinerary, proposal, instruction = '') {
     nextPrefs.transport = tripUpdates.transport
     const isPribadi = tripUpdates.transport === 'pribadi'
     if (stops.length > 0) {
-      stops = stops.map((s, idx) => ({
-        ...s,
-        ...(prevTransport !== tripUpdates.transport && !tripUpdates.budget ? { transportCost: undefined } : {}),
-        ...(idx === 0
-          ? {
-              travelIn: {
-                ...s.travelIn,
-                mode: isPribadi
-                  ? `Dari ${nextPrefs.origin || 'titik awal'}, kendaraan pribadi (bensin & tol)`
-                  : `Dari ${nextPrefs.origin || 'titik awal'}, ${tripUpdates.transport}`,
-              },
-            }
-          : {}),
-        activities: isPribadi
-          ? (s.activities || []).map((a) =>
-              a.transportNote && /\b(?:sewa|rental)\b/i.test(a.transportNote)
-                ? { ...a, transportNote: 'Kendaraan pribadi (bensin & parkir)' }
-                : a,
-            )
-          : s.activities,
-      }))
+      stops = stops.map((s, idx) => {
+        const nextStop = {
+          ...s,
+          ...(prevTransport !== tripUpdates.transport && !tripUpdates.budget ? { transportCost: undefined } : {}),
+          ...(idx === 0
+            ? {
+                travelIn: {
+                  ...s.travelIn,
+                  mode: isPribadi
+                    ? `Dari ${nextPrefs.origin || 'titik awal'}, kendaraan pribadi (bensin & tol)`
+                    : `Dari ${nextPrefs.origin || 'titik awal'}, ${tripUpdates.transport}`,
+                },
+              }
+            : {}),
+          activities: isPribadi
+            ? (s.activities || []).map((a) =>
+                a.transportNote && /\b(?:sewa|rental)\b/i.test(a.transportNote)
+                  ? { ...a, transportNote: 'Kendaraan pribadi (bensin & parkir)' }
+                  : a,
+              )
+            : s.activities,
+        }
+        if (idx === 0) {
+          nextStop.transitGuide = normalizeTransitGuide(null, {
+            origin: nextPrefs.origin,
+            stop: nextStop,
+            transport: tripUpdates.transport,
+            travellers: nextPrefs.travellers,
+          })
+        }
+        return nextStop
+      })
     }
     shouldRecalcOrCalibrate = true
     changes.push({

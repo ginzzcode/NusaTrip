@@ -67,7 +67,7 @@ export default function Header() {
 
       <Link
         to="/"
-        aria-label="NusaTrip AI, kembali ke beranda"
+        aria-label="NusaTrip, kembali ke beranda"
         className="nav-brand justify-self-start min-[981px]:justify-self-center"
       >
         NUSATRIP

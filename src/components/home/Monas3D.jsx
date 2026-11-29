@@ -342,12 +342,12 @@ export default function Monas3D({ heroRef }) {
       const vFov = THREE.MathUtils.degToRad(camera.fov)
       const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect)
 
-      const distV = ((totalHeight / 2) / Math.tan(vFov / 2)) * 1.16
+      const distV = ((totalHeight / 2) / Math.tan(vFov / 2)) * 1.11
       const distH = ((rotDiameter / 2) / Math.tan(hFov / 2)) * 1.06 + rotDiameter / 2
 
       const safeDist = Math.max(distV, distH)
-      camera.position.set(0, 0.08, safeDist)
-      camera.lookAt(0, 0.04, 0)
+      camera.position.set(0, 0.06, safeDist)
+      camera.lookAt(0, 0.03, 0)
     }
     fitMonasToCamera()
 

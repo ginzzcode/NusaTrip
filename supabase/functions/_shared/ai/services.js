@@ -395,6 +395,34 @@ export function normalizeRawItineraryOutput(raw, input = null) {
             }
           }
         }
+        const rawGuide = stop.transitGuide ?? stop.travelGuide ?? stop.transit ?? stop.transportProcedure
+        if (rawGuide && typeof rawGuide === 'object' && !Array.isArray(rawGuide)) {
+          const cleanGuide = {}
+          for (const gKey of ['departurePoint', 'arrivalPoint', 'onlineTicketEstimate', 'returnNote']) {
+            const gVal = clampString(rawGuide[gKey], 500)
+            if (gVal) cleanGuide[gKey] = gVal
+          }
+          const rawPlatforms = Array.isArray(rawGuide.bookingPlatforms)
+            ? rawGuide.bookingPlatforms
+            : typeof rawGuide.bookingPlatforms === 'string'
+              ? rawGuide.bookingPlatforms.split(/[,;/]+/)
+              : []
+          const cleanPlatforms = rawPlatforms.map((p) => clampString(p, 80)).filter(Boolean).slice(0, 5)
+          if (cleanPlatforms.length) cleanGuide.bookingPlatforms = cleanPlatforms
+          const rawSteps = Array.isArray(rawGuide.boardingProcedure)
+            ? rawGuide.boardingProcedure
+            : Array.isArray(rawGuide.steps)
+              ? rawGuide.steps
+              : typeof rawGuide.boardingProcedure === 'string'
+                ? rawGuide.boardingProcedure.split(/\r?\n+/)
+                : []
+          const cleanSteps = rawSteps
+            .map((s) => clampString(s, 400).replace(/^\d+[.)]\s*/, '').trim())
+            .filter(Boolean)
+            .slice(0, 6)
+          if (cleanSteps.length) cleanGuide.boardingProcedure = cleanSteps
+          if (Object.keys(cleanGuide).length) cleanStop.transitGuide = cleanGuide
+        }
         return cleanStop
       })
       .filter((s) => Boolean(s.destinationId))
@@ -439,6 +467,25 @@ export function normalizeRawItineraryOutput(raw, input = null) {
           : cleaned
       }
     }
+
+    const accessRoute = clampString(item.accessRoute ?? item.routeHint ?? item.howToGetThere, 500)
+    if (accessRoute) next.accessRoute = accessRoute
+    const ticketInfo = clampString(item.ticketInfo ?? item.ticketEstimate ?? item.priceInfo ?? item.costNote, 500)
+    if (ticketInfo) next.ticketInfo = ticketInfo
+    const rawSteps = Array.isArray(item.procedureSteps)
+      ? item.procedureSteps
+      : Array.isArray(item.steps)
+        ? item.steps
+        : Array.isArray(item.procedure)
+          ? item.procedure
+          : typeof item.procedureSteps === 'string'
+            ? item.procedureSteps.split(/\r?\n+/)
+            : []
+    const procedureSteps = rawSteps
+      .map((s) => clampString(s, 360).replace(/^\d+[.)]\s*/, '').trim())
+      .filter(Boolean)
+      .slice(0, 6)
+    if (procedureSteps.length) next.procedureSteps = procedureSteps
 
     const slot = 'timeSlot' in item ? normalizeTimeSlot(item.timeSlot) : undefined
     if (slot) next.timeSlot = slot
@@ -741,6 +788,20 @@ export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds,
       const cleaned = clampString(source?.[key], 200)
       if (cleaned) out[key] = cleaned
     }
+    const accessRoute = clampString(source?.accessRoute ?? source?.routeHint, 500)
+    if (accessRoute) out.accessRoute = accessRoute
+    const ticketInfo = clampString(source?.ticketInfo ?? source?.priceInfo, 500)
+    if (ticketInfo) out.ticketInfo = ticketInfo
+    const rawSteps = Array.isArray(source?.procedureSteps)
+      ? source.procedureSteps
+      : Array.isArray(source?.steps)
+        ? source.steps
+        : []
+    const procedureSteps = rawSteps
+      .map((s) => clampString(s, 360).replace(/^\d+[.)]\s*/, '').trim())
+      .filter(Boolean)
+      .slice(0, 6)
+    if (procedureSteps.length) out.procedureSteps = procedureSteps
     const startTime = normalizeTimeString(source?.startTime)
     if (startTime) out.startTime = startTime
     const endTime = normalizeTimeString(source?.endTime)

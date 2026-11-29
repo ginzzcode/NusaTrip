@@ -2,6 +2,7 @@ import { addDays, makeId } from '../lib/format.js'
 import { destinationById } from '../data/destinations.js'
 import { estimateLeg } from '../data/routes.js'
 import { estimateBudget } from './recommendMock.js'
+import { enrichActivityProcedure, normalizeTransitGuide } from './travelProcedureHelper.js'
 
 /**
  * Susun itinerary dari daftar destinasi terpilih.
@@ -187,18 +188,21 @@ export function assignTimelineSchedule(activity, indexInDay = 0, destination = n
         ? cleanDetail.split(/[.!?]/)[0].trim().slice(0, 65)
         : `Aktivitas ${indexInDay + 1}`
 
-  return {
-    ...activity,
-    title: inferredTitle,
-    startTime: activity.startTime || fallbackSlot.startTime,
-    endTime: activity.endTime || fallbackSlot.endTime,
-    timeSlot: activity.timeSlot || fallbackSlot.timeSlot,
-    placeQuery: activity.placeQuery || (destination ? `${destination.name}, ${areaLabel}` : areaLabel),
-    transportNote:
-      activity.transportNote ||
-      (transport === 'pribadi' ? 'Kendaraan pribadi (bensin & parkir)' : 'Transport lokal menuju titik aktivitas'),
-    ...(activity.suggestedVisitMinutes != null ? { suggestedVisitMinutes: activity.suggestedVisitMinutes } : {}),
-  }
+  return enrichActivityProcedure(
+    {
+      ...activity,
+      title: inferredTitle,
+      startTime: activity.startTime || fallbackSlot.startTime,
+      endTime: activity.endTime || fallbackSlot.endTime,
+      timeSlot: activity.timeSlot || fallbackSlot.timeSlot,
+      placeQuery: activity.placeQuery || (destination ? `${destination.name}, ${areaLabel}` : areaLabel),
+      transportNote:
+        activity.transportNote ||
+        (transport === 'pribadi' ? 'Kendaraan pribadi (bensin & parkir)' : 'Transport lokal menuju titik aktivitas'),
+      ...(activity.suggestedVisitMinutes != null ? { suggestedVisitMinutes: activity.suggestedVisitMinutes } : {}),
+    },
+    { stop: destination || {}, transport, destination },
+  )
 }
 
 function activitiesFor(destination, dayCount, style = 'seimbang', prefs = {}) {
@@ -223,25 +227,30 @@ function activitiesFor(destination, dayCount, style = 'seimbang', prefs = {}) {
           ? 'Kendaraan pribadi (bensin & parkir)'
           : template.mobility
 
-      items.push({
-        day,
-        title: isFirst
-          ? `Tiba & mulai eksplorasi ${areaLabel}`
-          : isLastSlot
-            ? `Persiapan pulang & oleh-oleh ${areaLabel}`
-            : template.title,
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-        timeSlot: slot.timeSlot,
-        placeQuery: `${prefs?.destinationText || destination.name}, ${areaLabel}`,
-        transportNote: mobilityNote,
-        suggestedVisitMinutes: slot.minutes,
-        detail: isFirst
-          ? `Kedatangan di ${areaLabel}, orientasi rute penginapan, lalu ${template.detail.charAt(0).toLowerCase()}${template.detail.slice(1)}`
-          : isLastSlot
-            ? `Check-out penginapan, menikmati sajian lokal terakhir, dan menuju rute kepulangan dari ${areaLabel}.`
-            : template.detail,
-      })
+      items.push(
+        enrichActivityProcedure(
+          {
+            day,
+            title: isFirst
+              ? `Tiba & mulai eksplorasi ${areaLabel}`
+              : isLastSlot
+                ? `Persiapan pulang & oleh-oleh ${areaLabel}`
+                : template.title,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+            timeSlot: slot.timeSlot,
+            placeQuery: `${prefs?.destinationText || destination.name}, ${areaLabel}`,
+            transportNote: mobilityNote,
+            suggestedVisitMinutes: slot.minutes,
+            detail: isFirst
+              ? `Kedatangan di ${areaLabel}, orientasi rute penginapan, lalu ${template.detail.charAt(0).toLowerCase()}${template.detail.slice(1)}`
+              : isLastSlot
+                ? `Check-out penginapan, menikmati sajian lokal terakhir, dan menuju rute kepulangan dari ${areaLabel}.`
+                : template.detail,
+          },
+          { stop: { ...destination, area: areaLabel }, transport: prefs?.transport, destination },
+        ),
+      )
     }
   }
   return items
@@ -322,6 +331,16 @@ export function calibrateCostsToUserBudget(itinerary) {
       transportCost: Number.isFinite(stop.transportCost) ? stop.transportCost : rawTransportList[idx],
     }))
   }
+
+  stops = stops.map((stop, idx) => ({
+    ...stop,
+    transitGuide: normalizeTransitGuide(stop.transitGuide, {
+      origin: idx === 0 ? itinerary.prefs?.origin : stops[idx - 1]?.area || stops[idx - 1]?.name,
+      stop,
+      transport: idx === 0 ? itinerary.prefs?.transport : stop.travelIn?.mode || itinerary.prefs?.transport,
+      travellers,
+    }),
+  }))
 
   const next = { ...itinerary, stops }
   return { ...next, costs: recalcCosts(next) }

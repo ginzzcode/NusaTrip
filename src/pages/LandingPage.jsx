@@ -156,9 +156,24 @@ export default function LandingPage() {
         <div className="hero-banner">
           <div className="hero-blobs" aria-hidden="true">
             <svg viewBox="0 0 1120 440" preserveAspectRatio="none">
-              <path d="M-40,140 C120,120 180,310 80,450 L-40,450 Z" fill="#677D56" opacity="0.52" />
-              <path d="M520,-20 C680,40 740,210 620,340 C500,450 430,220 520,-20 Z" fill="#3F4F33" opacity="0.48" />
-              <path d="M840,220 C960,150 1130,240 1150,450 L790,450 Z" fill="#677D56" opacity="0.52" />
+              <path
+                className="hero-blob hero-blob--left"
+                d="M-110,140 C110,115 190,315 80,500 L-110,500 Z"
+                fill="#677D56"
+                opacity="0.54"
+              />
+              <path
+                className="hero-blob hero-blob--center"
+                d="M520,-60 C695,30 755,215 625,355 C495,485 420,215 520,-60 Z"
+                fill="#3F4F33"
+                opacity="0.52"
+              />
+              <path
+                className="hero-blob hero-blob--right"
+                d="M840,220 C975,145 1140,245 1220,500 L785,500 Z"
+                fill="#677D56"
+                opacity="0.54"
+              />
             </svg>
           </div>
 

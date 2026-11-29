@@ -49,8 +49,8 @@ export function useScrollReveal(routeKey) {
     const scanElements = () => {
       const vh = window.innerHeight || 800
       document.querySelectorAll('[data-scroll-reveal]').forEach((el) => {
-        if (!(el instanceof HTMLElement)) return
-        if (el.dataset.srShown === 'true') return
+        if (!(el instanceof window.Element) || !el.isConnected) return
+        if (el.dataset?.srShown === 'true') return
         const rect = el.getBoundingClientRect()
         if (rect.top < vh * 0.96 && rect.bottom > 0) {
           revealElement(el)
