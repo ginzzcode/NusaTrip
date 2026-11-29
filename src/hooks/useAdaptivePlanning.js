@@ -46,19 +46,29 @@ function toBackendPreferences(prefs = {}) {
   const destVal = destKnown
     ? (destinationById[prefs.destination?.destinationId || prefs.destination?.value]?.name
       || prefs.destination?.destinationText
-      || prefs.destination?.label
-      || 'Terbuka (rekomendasi AI)')
+      || (!prefs.destination?.destinationId && !prefs.destination?.destinationText ? 'open' : prefs.destination?.label)
+      || 'open')
     : null
 
   const budgetVal = Number(prefs.budget?.value)
   const hasBudget = prefs.budget?.status === 'known' && Number.isFinite(budgetVal) && budgetVal >= 0
+  const paxNum = Number(prefs.travellers?.value)
+  const hasTravellers = prefs.travellers?.status === 'known' && Number.isFinite(paxNum) && paxNum >= 1 && paxNum <= 100
   const validBasis = ['total', 'per_person', 'per_day', 'per_person_per_day'].includes(prefs.budget?.basis)
     ? prefs.budget.basis
-    : null
+    : hasBudget && hasTravellers && paxNum === 1
+      ? 'total'
+      : null
 
   const interestsVal = Array.isArray(prefs.interests?.value) && prefs.interests.value.length
     ? prefs.interests.value.slice(0, 20)
     : null
+
+  const companionsEntry = prefs.travelGroup?.status === 'known' && prefs.travelGroup?.value
+    ? fieldOrUnknown(prefs.travelGroup)
+    : hasTravellers
+      ? { value: paxNum === 1 ? 'sendiri' : paxNum === 2 ? 'berdua' : 'grup', status: 'known' }
+      : { value: null, status: 'unknown' }
 
   return {
     destination: destVal ? { value: String(destVal).slice(0, 200), status: 'known' } : { value: null, status: 'unknown' },
@@ -71,10 +81,8 @@ function toBackendPreferences(prefs = {}) {
       : { value: null, status: 'unknown' },
     budget: hasBudget ? { value: Math.round(budgetVal), status: 'known' } : { value: null, status: 'unknown' },
     budgetType: validBasis ? { value: validBasis, status: 'known' } : { value: null, status: 'unknown' },
-    travellers: prefs.travellers?.status === 'known' && Number(prefs.travellers.value) >= 1 && Number(prefs.travellers.value) <= 100
-      ? { value: Math.round(Number(prefs.travellers.value)), status: 'known' }
-      : { value: null, status: 'unknown' },
-    companions: fieldOrUnknown(prefs.travelGroup),
+    travellers: hasTravellers ? { value: Math.round(paxNum), status: 'known' } : { value: null, status: 'unknown' },
+    companions: companionsEntry,
     interests: interestsVal ? { value: interestsVal, status: prefs.interests.status || 'known' } : { value: null, status: 'unknown' },
     transport: fieldOrUnknown(prefs.transport),
     travelStyle: fieldOrUnknown(prefs.travelStyle),
@@ -485,6 +493,7 @@ export function useAdaptivePlanning({
       replyControllerRef.current = controller
 
       let remoteResult = null
+      let remoteError = null
       try {
         remoteResult = await ai.generateQuestions(
           {
@@ -496,6 +505,7 @@ export function useAdaptivePlanning({
         )
       } catch (err) {
         if (controller.signal.aborted) return
+        remoteError = err
         if (err?.code && err.code !== 'UNAUTHORIZED') {
           retryAtRef.current = Date.now() + (err.retryAfter || 0)
         }
@@ -543,6 +553,12 @@ export function useAdaptivePlanning({
         aiResult: remoteResult?.questions ? remoteResult : null,
       })
 
+      const shouldWarnRemoteFailure =
+        Boolean(remoteError && remoteError.code !== 'UNAUTHORIZED') &&
+        !remoteResult &&
+        updatedFields.length === 0 &&
+        activeIssues.length === 0
+
       const turn = buildConversationalAssistantTurn({
         prefs: finalPrefs,
         updatedFields: Array.from(new Set(updatedFields)),
@@ -550,6 +566,9 @@ export function useAdaptivePlanning({
         aiResult: remoteResult,
         isInitial: false,
       })
+      const finalTurnText = shouldWarnRemoteFailure
+        ? `Maaf, AI sempat terkendat (${remoteError.message || 'coba kirim ulang'}). Coba tulis ulang sedikit lebih jelas ya — ${turn.text}`
+        : turn.text
 
       setPrefs(finalPrefs)
       setAiQuestionBundle(nextBundle)
@@ -558,7 +577,7 @@ export function useAdaptivePlanning({
         {
           id: makeMsgId('ai'),
           role: 'assistant',
-          text: turn.text,
+          text: finalTurnText,
           quickReplies: turn.quickReplies,
           askedFields: turn.askedFields,
           validationNotes: turn.validationNotes,

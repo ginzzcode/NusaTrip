@@ -78,8 +78,31 @@ export function useAssistant(itinerary, setItinerary, onSaved) {
     setCanRetryLast(false)
     setSuggestedReplies([])
 
+    let remote = null
+    const tryLocalProposalFallback = (existingProposal = null) => {
+      const localFallback = buildLocalTripProposalFallback(itinerary, trimmed)
+      if (!localFallback) return false
+      const resolvedId = existingProposal?.tripId || remote?.id || itinerary.remoteId || itinerary.id
+      const fallbackProposal = {
+        ...(existingProposal || {}),
+        ...localFallback,
+        tripId: resolvedId,
+        baseUpdatedAt: existingProposal?.baseUpdatedAt || remote?.updated_at || itinerary.updatedAt || '',
+      }
+      const result = reviewAIProposal(itinerary, fallbackProposal, trimmed)
+      setPending({
+        ...result,
+        proposal: fallbackProposal,
+        instruction: trimmed,
+        remoteId: resolvedId,
+        summary: fallbackProposal.summary,
+      })
+      appendMessage({ role: 'assistant', text: fallbackProposal.summary })
+      return true
+    }
+
     try {
-      const remote = await tripService.syncForAI(itinerary)
+      remote = await tripService.syncForAI(itinerary)
       let proposal
       try {
         proposal = await ai.modifyItinerary(
@@ -114,29 +137,15 @@ export function useAssistant(itinerary, setItinerary, onSaved) {
       }
 
       if (!hasServerEdits) {
-        const localFallback = buildLocalTripProposalFallback(itinerary, trimmed)
-        if (localFallback) {
-          const fallbackProposal = {
-            ...proposal,
-            ...localFallback,
-            tripId: proposal.tripId || remote.id,
-            baseUpdatedAt: proposal.baseUpdatedAt || remote.updated_at,
-          }
-          const result = reviewAIProposal(itinerary, fallbackProposal, trimmed)
-          setPending({
-            ...result,
-            proposal: fallbackProposal,
-            instruction: trimmed,
-            remoteId: remote.id,
-            summary: fallbackProposal.summary,
-          })
-          appendMessage({ role: 'assistant', text: fallbackProposal.summary })
-          return
-        }
+        if (tryLocalProposalFallback(proposal)) return
 
         setEmpty(true)
+        const customAiMsg =
+          proposal.summary && proposal.summary !== 'Usulan penyesuaian itinerary.' ? proposal.summary : ''
         const emptyText = proposal.followUpQuestion
-          || 'Tidak ada perubahan aman yang diusulkan. Coba sebutkan hari, jam, atau kegiatan spesifik yang mau diubah ya!'
+          || (customAiMsg
+            ? `Tidak ada perubahan aman yang bisa diterapkan (${customAiMsg}). Coba sebutkan detail yang mau diubah ya!`
+            : 'Tidak ada perubahan aman yang diusulkan dari instruksi tersebut. Coba sebutkan bagian yang mau diubah (misal: geser jam sarapan hari 1 ke 09:00, ganti makan siang, atau ubah ke mobil pribadi).')
         setSuggestedReplies(proposal.suggestedReplies?.length ? proposal.suggestedReplies : DEFAULT_CLARIFY_REPLIES)
         appendMessage({ role: 'assistant', text: emptyText, isHint: true })
         return
@@ -157,9 +166,17 @@ export function useAssistant(itinerary, setItinerary, onSaved) {
     } catch (cause) {
       retryAt.current = Date.now() + (cause.retryAfter || 0)
       if (!controller.current.signal.aborted) {
-        const message = cause.message || 'Usulan AI gagal dimuat. Coba kirim lagi ya.'
+        const canFallbackLocally =
+          cause?.code && !['UNAUTHORIZED', 'CONFIGURATION', 'NOT_FOUND'].includes(cause.code)
+        if (canFallbackLocally && tryLocalProposalFallback()) {
+          return
+        }
+        const isFormatGlitch = ['INVALID_OUTPUT', 'EMPTY_RESPONSE', 'INVALID_RESPONSE'].includes(cause?.code)
+        const message = isFormatGlitch
+          ? 'Asisten belum menangkap detail jadwal yang mau diubah. Coba sebutkan hari atau nama kegiatannya, lalu kirim ulang ya.'
+          : (cause.message || 'Usulan AI gagal dimuat. Coba kirim lagi ya.')
         setError(message)
-        setCanRetryLast(Boolean(cause.retryable !== false && !message.includes('Supabase')))
+        setCanRetryLast(Boolean((cause.retryable !== false || isFormatGlitch) && !message.includes('Supabase')))
       }
     } finally {
       inFlight.current = false

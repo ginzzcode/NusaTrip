@@ -512,3 +512,48 @@ test('flexible intent: "jalan jalan sekitar bandung" & "kendaraan pribadi" extra
   assert.equal(fullAiPlan.costs.stayAndActivities, 2700000)
   assert.equal(fullAiPlan.costs.total, 3000000)
 })
+
+test('buildConversationalAssistantTurn suppresses re-asked AI questions and clears quickReplies when core criteria complete', () => {
+  const fullPrefs = extractPreferences(
+    'Dari Jakarta 3 hari bertiga budget 6 juta total naik kendaraan pribadi suka kuliner dan alam',
+  )
+  fullPrefs.destination = { status: 'known', destinationId: '', destinationText: 'pilihan AI' }
+  assert.equal(evaluateFormCriteria(fullPrefs).isComplete, true)
+
+  const completeTurn = buildConversationalAssistantTurn({
+    prefs: fullPrefs,
+    updatedFields: ['transport'],
+    aiResult: {
+      assistantMessage: 'Mantap! Kalau boleh tau, rencananya mau pergi sama siapa nih?',
+      quickReplies: [
+        { value: 'solo', label: 'Solo' },
+        { value: 'keluarga', label: 'Keluarga' },
+      ],
+    },
+  })
+  assert.equal(completeTurn.criteriaStatus.isComplete, true)
+  assert.doesNotMatch(completeTurn.text, /siapa/i)
+  assert.match(completeTurn.text, /lengkap/i)
+  assert.deepEqual(completeTurn.askedFields, [])
+  assert.deepEqual(completeTurn.quickReplies, [])
+
+  const incompletePrefs = unknownPreferences()
+  incompletePrefs.origin = { value: 'Jakarta', status: 'known' }
+  incompletePrefs.destination = { status: 'known', destinationId: 'ubud-sawah', destinationText: 'Ubud' }
+  incompletePrefs.duration = { value: 2, status: 'known' }
+  incompletePrefs.travellers = { value: 2, status: 'known' }
+  incompletePrefs.budget = { value: 4000000, status: 'known', basis: 'total' }
+  incompletePrefs.interests = { value: ['kuliner'], status: 'known' }
+
+  const reaskTurn = buildConversationalAssistantTurn({
+    prefs: incompletePrefs,
+    updatedFields: ['interests'],
+    aiResult: {
+      assistantMessage: 'Berangkat dari kota mana nih kak?',
+      quickReplies: [{ value: 'pribadi', label: 'Kendaraan pribadi' }],
+    },
+  })
+  assert.equal(reaskTurn.criteriaStatus.isComplete, false)
+  assert.doesNotMatch(reaskTurn.text, /dari kota mana/i)
+  assert.deepEqual(reaskTurn.askedFields, ['transport'])
+})

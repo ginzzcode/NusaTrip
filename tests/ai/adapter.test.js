@@ -168,3 +168,58 @@ test('review applies real budget saving and duration reduction instructions when
   assert.equal(shorter.itinerary.endDate, '2026-12-01')
   assert.equal(shorter.itinerary.stops[0].activities.length, 1)
 })
+
+test('review applies tripUpdates.title, travellers, stopRenames, and switches transport to pribadi', () => {
+  const sourceTrip = {
+    id: 'trip-switch-pribadi',
+    title: 'Liburan Awal',
+    totalDays: 1,
+    startDate: '2026-12-01',
+    endDate: '2026-12-01',
+    prefs: { origin: 'Jakarta', travellers: 2, transport: 'sewa', interests: ['kuliner'] },
+    stops: [
+      {
+        id: 'ubud-0',
+        destinationId: 'ubud-sawah',
+        name: 'Ubud',
+        area: 'Gianyar',
+        province: 'Bali',
+        startDay: 1,
+        endDay: 1,
+        travelIn: { hours: 2, mode: 'Dari Jakarta, sewa' },
+        lodging: 'Hotel Pusat Kota',
+        cost: 500000,
+        transportCost: 350000,
+        activities: [
+          { day: 1, title: 'Wisata Kuliner', detail: 'Makan siang khas', transportNote: 'Sewa mobil harian' },
+        ],
+      },
+    ],
+  }
+  const base = currentActivities(sourceTrip)
+  const proposal = {
+    requiresConfirmation: true,
+    base,
+    proposed: structuredClone(base),
+    changes: [],
+    tripUpdates: {
+      title: 'Liburan Santai Bandung',
+      travellers: 4,
+      transport: 'pribadi',
+      stopRenames: [{ stopId: 'ubud-0', name: 'Bandung Raya' }],
+    },
+  }
+
+  const res = reviewAIProposal(sourceTrip, proposal, 'Ubah ke kendaraan pribadi, ganti ke Bandung berempat')
+  assert.equal(res.itinerary.title, 'Liburan Santai Bandung')
+  assert.equal(res.itinerary.prefs.travellers, 4)
+  assert.equal(res.itinerary.prefs.transport, 'pribadi')
+  assert.equal(res.itinerary.stops[0].name, 'Bandung Raya')
+  assert.match(res.itinerary.stops[0].travelIn.mode, /kendaraan pribadi/i)
+  assert.match(res.itinerary.stops[0].activities[0].transportNote, /Kendaraan pribadi/i)
+  assert.doesNotMatch(res.itinerary.stops[0].activities[0].transportNote, /Sewa/i)
+  assert.ok(res.changes.some((c) => c.target === 'Judul Perjalanan'))
+  assert.ok(res.changes.some((c) => c.target === 'Jumlah Peserta'))
+  assert.ok(res.changes.some((c) => c.target === 'Tujuan · Bandung Raya'))
+  assert.ok(res.changes.some((c) => c.target === 'Transportasi Utama'))
+})

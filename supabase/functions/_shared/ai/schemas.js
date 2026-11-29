@@ -112,8 +112,10 @@ export const chatSchema = z.object({
   actions: z.array(z.object({ type: z.enum(['extract_preferences', 'recommend_destinations', 'generate_itinerary']), label: short }).strict()).max(3).default([]),
 }).strict()
 const tripUpdatesSchema = z.object({
+  title: optionalShort,
   totalDays: day.optional(),
   budget: z.number().min(0).max(1e12).optional(),
+  travellers: z.number().int().min(1).max(100).optional(),
   transport: z.enum(['pesawat', 'kereta', 'kapal', 'sewa', 'pribadi']).optional(),
   costFactor: z.number().min(0.4).max(2.5).optional(),
   lodgingUpdates: z.array(z.object({
@@ -121,6 +123,13 @@ const tripUpdatesSchema = z.object({
     stopName: optionalShort,
     lodging: short,
   }).strict().refine((v) => Boolean(v.stopId || v.stopName))).max(10).optional(),
+  stopRenames: z.array(z.object({
+    stopId: optionalShort,
+    stopName: optionalShort,
+    name: short,
+    area: optionalShort,
+    province: optionalShort,
+  }).strict()).max(10).optional(),
 }).strict().refine((v) => Object.keys(v).length > 0)
 
 export const modificationsSchema = z.object({

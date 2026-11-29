@@ -578,3 +578,156 @@ test('AI-First recommendations and itinerary generation support custom destinati
   assert.equal(autonomousPlan.stops[0].transportBudgetShare, 300000)
   assert.equal(autonomousPlan.transportAllocationNote, 'Kendaraan pribadi — alokasi bensin & tol')
 })
+
+test('generateQuestions normalizes open destination, preserves prior known fields, treats travellers as companions satisfied, and suppresses trailing optional questions when complete', async () => {
+  const openPrefs = unknownPreferences()
+  openPrefs.destination = { value: null, status: 'known' }
+  openPrefs.duration = { value: 2, status: 'known' }
+
+  const turn1 = await mockServices([
+    {
+      promptSummary: 'Liburan santai pilihan AI.',
+      detectedHighlights: ['Tujuan: Pilihan AI', 'Durasi: 2 hari'],
+      preferences: openPrefs,
+      questions: [
+        {
+          id: 'q-dest-repeat',
+          targetField: 'destination',
+          title: 'Mau ke mana?',
+          subtitle: 'Skip me',
+          inputType: 'single',
+          required: true,
+          options: [{ value: 'open', label: 'Pilihan AI' }],
+        },
+        {
+          id: 'q-origin',
+          targetField: 'origin',
+          title: 'Berangkat dari kota mana?',
+          subtitle: 'Kota asal.',
+          inputType: 'origin',
+          required: true,
+          options: [{ value: 'Jakarta', label: 'Jakarta' }],
+        },
+      ],
+    },
+  ]).generateQuestions({ text: 'Pilihin destinasi buat 2 hari dong' })
+
+  assert.deepEqual(turn1.preferences.destination, { value: 'open', status: 'known' })
+  assert.deepEqual(turn1.questions.map((q) => q.targetField), ['origin'])
+
+  const priorComplete = unknownPreferences()
+  priorComplete.destination = { value: 'open', status: 'known' }
+  priorComplete.origin = { value: 'Jakarta', status: 'known' }
+  priorComplete.duration = { value: 3, status: 'known' }
+  priorComplete.travellers = { value: 3, status: 'known' }
+  priorComplete.budget = { value: 5000000, status: 'known' }
+  priorComplete.budgetType = { value: 'total', status: 'known' }
+  priorComplete.interests = { value: ['kuliner'], status: 'known' }
+  priorComplete.transport = { value: 'pribadi', status: 'known' }
+
+  // Turn 2 AI omits prior origin and wrongly tries to re-ask companions, origin, and optional travelStyle
+  const droppedPrefs = unknownPreferences()
+  droppedPrefs.destination = { value: 'open', status: 'known' }
+  droppedPrefs.duration = { value: 3, status: 'known' }
+  droppedPrefs.travellers = { value: 3, status: 'known' }
+  droppedPrefs.budget = { value: 5000000, status: 'known' }
+  droppedPrefs.budgetType = { value: 'total', status: 'known' }
+  droppedPrefs.interests = { value: ['kuliner'], status: 'known' }
+  droppedPrefs.transport = { value: 'pribadi', status: 'known' }
+
+  const turn2 = await mockServices([
+    {
+      promptSummary: 'Semua kriteria utama sudah terkumpul.',
+      detectedHighlights: ['3 orang', 'Kendaraan pribadi'],
+      preferences: droppedPrefs,
+      questions: [
+        {
+          id: 'q-origin-again',
+          targetField: 'origin',
+          title: 'Dari kota mana?',
+          subtitle: 'Harusnya di-preserve dari priorPreferences',
+          inputType: 'origin',
+          required: true,
+          options: [{ value: 'Jakarta', label: 'Jakarta' }],
+        },
+        {
+          id: 'q-comp',
+          targetField: 'companions',
+          title: 'Pergi sama siapa?',
+          subtitle: 'Harusnya skip karena travellers >= 1 sudah diketahui',
+          inputType: 'single',
+          required: true,
+          options: [{ value: 'teman', label: 'Teman' }],
+        },
+        {
+          id: 'q-style',
+          targetField: 'travelStyle',
+          title: 'Ritme perjalanan?',
+          subtitle: 'Opsional saat semua 7 kriteria utama lengkap',
+          inputType: 'single',
+          required: false,
+          options: [{ value: 'seimbang', label: 'Seimbang' }],
+        },
+      ],
+    },
+  ]).generateQuestions({ text: 'pakai kendaraan pribadi', preferences: priorComplete })
+
+  assert.deepEqual(turn2.preferences.origin, { value: 'Jakarta', status: 'known' })
+  assert.equal(turn2.questions.length, 0)
+})
+
+test('modifyItinerary recovers title/shorthand IDs via scheduleContext, normalizes dot time, and preserves title/travellers/stopRenames', async () => {
+  const trip = {
+    id: 'trip-lembang',
+    updated_at: 'v2',
+    total_days: 1,
+    stops: [
+      {
+        id: 'ubud-0',
+        name: 'Bandung Selatan',
+        area: 'Ciwidey',
+        province: 'Jawa Barat',
+        startDay: 1,
+        endDay: 1,
+        destinationId: 'custom-bandung',
+        activities: [
+          { day: 1, title: 'Sarapan di Sawah', startTime: '08:00', endTime: '09:30', timeSlot: 'pagi', detail: 'Kafe pagi' },
+          { day: 1, title: 'Jalan Sore Braga', startTime: '15:30', endTime: '17:30', timeSlot: 'sore', detail: 'Santai sore' },
+        ],
+      },
+    ],
+  }
+
+  const res = await mockServices([
+    {
+      mode: 'proposal',
+      summary: 'Sarapan digeser jadi 09:30 dan area difokuskan ke Lembang.',
+      tripUpdates: {
+        title: 'Liburan Keluarga Lembang',
+        travellers: 4,
+        transport: 'pribadi',
+        stopRenames: [{ stopId: 'ubud-0', name: 'Lembang' }],
+      },
+      changes: [
+        {
+          type: 'update',
+          // Title string instead of exact "ubud-0:activity:0" recovered via scheduleContext
+          activityId: 'Sarapan di Sawah',
+          reason: 'Geser waktu sarapan ke 09:30',
+          patch: { startTime: '09.30' },
+        },
+      ],
+    },
+  ]).modifyItinerary({ instruction: 'Geser sarapan ke jam 09.30 dan fokus ke Lembang berempat pakai mobil pribadi' }, trip)
+
+  assert.equal(res.mode, 'proposal')
+  assert.equal(res.requiresConfirmation, true)
+  assert.equal(res.changes.length, 1)
+  assert.equal(res.changes[0].activityId, 'ubud-0:activity:0')
+  assert.equal(res.changes[0].patch.startTime, '09:30')
+  assert.equal(res.changes[0].patch.timeSlot, 'pagi')
+  assert.equal(res.tripUpdates.title, 'Liburan Keluarga Lembang')
+  assert.equal(res.tripUpdates.travellers, 4)
+  assert.equal(res.tripUpdates.transport, 'pribadi')
+  assert.equal(res.tripUpdates.stopRenames[0].name, 'Lembang')
+})

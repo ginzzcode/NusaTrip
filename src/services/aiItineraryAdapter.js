@@ -1,4 +1,5 @@
 import { addDays } from '../lib/format.js'
+import { resolveOriginLocation } from '../data/originCoordinates.js'
 import { calibrateCostsToUserBudget, recalcCosts } from './itineraryMock.js'
 
 const DEFAULT_ADD_SLOTS = [
@@ -339,6 +340,7 @@ export function reviewAIProposal(itinerary, proposal, instruction = '') {
     }
   })
 
+  let nextItineraryTitle = ''
   let nextTotalDays = targetTotalDays
   let nextEndDate = itinerary.startDate
     ? addDays(itinerary.startDate, Math.max(0, nextTotalDays - 1))
@@ -414,20 +416,89 @@ export function reviewAIProposal(itinerary, proposal, instruction = '') {
     }
   }
 
-  if (tripUpdates?.transport) {
-    nextPrefs.transport = tripUpdates.transport
-    if (stops.length > 0) {
-      stops = stops.map((s, idx) =>
-        idx === 0
-          ? { ...s, travelIn: { ...s.travelIn, mode: `Dari ${nextPrefs.origin || 'titik awal'}, ${tripUpdates.transport}` } }
-          : s,
-      )
+  if (tripUpdates?.title) {
+    nextItineraryTitle = tripUpdates.title
+    changes.push({
+      target: 'Judul Perjalanan',
+      action: 'trip',
+      actionLabel: ACTION_LABELS.trip,
+      text: `Judul perjalanan diubah menjadi "${tripUpdates.title}".`,
+    })
+  }
+
+  if (tripUpdates?.travellers && tripUpdates.travellers !== nextPrefs.travellers) {
+    nextPrefs.travellers = tripUpdates.travellers
+    shouldRecalcOrCalibrate = true
+    changes.push({
+      target: 'Jumlah Peserta',
+      action: 'trip',
+      actionLabel: ACTION_LABELS.trip,
+      text: `Jumlah peserta diubah menjadi ${tripUpdates.travellers} orang.`,
+    })
+  }
+
+  if (Array.isArray(tripUpdates?.stopRenames) && tripUpdates.stopRenames.length) {
+    for (const upd of tripUpdates.stopRenames) {
+      const resolved = resolveOriginLocation(upd.area || upd.name)
+      stops = stops.map((s) => {
+        const matchId = upd.stopId && s.id === upd.stopId
+        const matchName = upd.stopName && s.name?.toLowerCase().includes(upd.stopName.toLowerCase())
+        if (matchId || matchName || (!upd.stopId && !upd.stopName && stops.length === 1)) {
+          return {
+            ...s,
+            name: upd.name,
+            area: upd.area || upd.name,
+            province: upd.province || resolved?.province || s.province || 'Indonesia',
+            isCustomDestination: true,
+            ...(resolved ? { customCoordinates: { lat: resolved.lat, lng: resolved.lng }, landmass: resolved.landmass } : {}),
+          }
+        }
+        return s
+      })
+      changes.push({
+        target: `Tujuan · ${upd.name}`,
+        action: 'trip',
+        actionLabel: ACTION_LABELS.trip,
+        text: `Destinasi diubah menjadi ${upd.name}.`,
+      })
     }
+  }
+
+  if (tripUpdates?.transport) {
+    const prevTransport = nextPrefs.transport
+    nextPrefs.transport = tripUpdates.transport
+    const isPribadi = tripUpdates.transport === 'pribadi'
+    if (stops.length > 0) {
+      stops = stops.map((s, idx) => ({
+        ...s,
+        ...(prevTransport !== tripUpdates.transport && !tripUpdates.budget ? { transportCost: undefined } : {}),
+        ...(idx === 0
+          ? {
+              travelIn: {
+                ...s.travelIn,
+                mode: isPribadi
+                  ? `Dari ${nextPrefs.origin || 'titik awal'}, kendaraan pribadi (bensin & tol)`
+                  : `Dari ${nextPrefs.origin || 'titik awal'}, ${tripUpdates.transport}`,
+              },
+            }
+          : {}),
+        activities: isPribadi
+          ? (s.activities || []).map((a) =>
+              a.transportNote && /\b(?:sewa|rental)\b/i.test(a.transportNote)
+                ? { ...a, transportNote: 'Kendaraan pribadi (bensin & parkir)' }
+                : a,
+            )
+          : s.activities,
+      }))
+    }
+    shouldRecalcOrCalibrate = true
     changes.push({
       target: 'Transportasi Utama',
       action: 'trip',
       actionLabel: ACTION_LABELS.trip,
-      text: `Moda transportasi diubah ke ${tripUpdates.transport}.`,
+      text: isPribadi
+        ? 'Moda transportasi diubah ke Kendaraan pribadi (alokasi bensin & tol).'
+        : `Moda transportasi diubah ke ${tripUpdates.transport}.`,
     })
   }
 
@@ -468,6 +539,7 @@ export function reviewAIProposal(itinerary, proposal, instruction = '') {
 
   let nextItinerary = {
     ...itinerary,
+    ...(nextItineraryTitle ? { title: nextItineraryTitle } : {}),
     prefs: nextPrefs,
     totalDays: nextTotalDays,
     ...(nextEndDate ? { endDate: nextEndDate } : {}),

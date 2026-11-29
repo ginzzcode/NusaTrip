@@ -897,6 +897,20 @@ const FIELD_ACK_LABELS = {
       : `naik ${transportModes.find((m) => m.id === p.transport?.value)?.label?.toLowerCase() || p.transport?.value}`,
 }
 
+function aiReasksCompletedField(message = '', criteria = []) {
+  const lower = String(message || '').toLowerCase()
+  if (!lower.includes('?')) return false
+  const doneSet = new Set(criteria.filter((c) => c.done).map((c) => c.id))
+  if (doneSet.has('destination') && /(?:tujuan|destinasi).{0,25}(?:mana|belum|apa)|mau\s+(?:liburan|jalan|pergi)\s+ke\s+mana/.test(lower)) return true
+  if (doneSet.has('origin') && /(?:berangkat|asal).{0,20}mana/.test(lower)) return true
+  if (doneSet.has('duration') && /(?:berapa\s+hari|berapa\s+lama|durasi.{0,15}(?:berapa|mana))/.test(lower)) return true
+  if (doneSet.has('budget') && /(?:budget|anggaran|dana|biaya).{0,25}(?:berapa|belum|total\s+atau\s+per)/.test(lower)) return true
+  if (doneSet.has('companions') && /(?:pergi|berangkat).{0,15}(?:sama|bareng)\s+siapa|ada\s+berapa\s+orang/.test(lower)) return true
+  if (doneSet.has('interests') && /(?:minat|suasana).{0,25}(?:apa|mana)/.test(lower)) return true
+  if (doneSet.has('transport') && /(?:pakai|naik|moda).{0,20}(?:transport|apa)/.test(lower)) return true
+  return false
+}
+
 export function buildConversationalAssistantTurn({
   prefs,
   updatedFields = [],
@@ -921,10 +935,19 @@ export function buildConversationalAssistantTurn({
       return true
     }))
 
-  if (aiResult?.assistantMessage && aiAddressesIssues) {
-    const quickReplies = aiResult.quickReplies?.length
-      ? aiResult.quickReplies.map((opt) => ({ ...opt, replyText: opt.label }))
-      : buildQuickRepliesForFields(missing, prefs, destObj)
+  const aiRepeatedSolvedQuestion = Boolean(
+    aiResult?.assistantMessage && (
+      (criteriaStatus.isComplete && /\?\s*$/.test(aiResult.assistantMessage.trim())) ||
+      aiReasksCompletedField(aiResult.assistantMessage, criteriaStatus.criteria)
+    ),
+  )
+
+  if (aiResult?.assistantMessage && aiAddressesIssues && !aiRepeatedSolvedQuestion) {
+    const quickReplies = criteriaStatus.isComplete
+      ? []
+      : aiResult.quickReplies?.length
+        ? aiResult.quickReplies.map((opt) => ({ ...opt, replyText: opt.label }))
+        : buildQuickRepliesForFields(missing, prefs, destObj)
     return {
       text: aiResult.assistantMessage,
       askedFields,
