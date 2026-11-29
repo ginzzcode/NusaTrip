@@ -369,4 +369,18 @@ test('modifyItinerary supports conversational clarify mode and tripUpdates for d
   assert.equal(extendRes.proposed.totalDays, 3)
   assert.equal(extendRes.proposed.activities.filter((a) => a.day === 3).length, 1)
   assert.equal(extendRes.tripUpdates.costFactor, 0.85)
+
+  const crossDestAttempt = await mockServices([{
+    mode: 'proposal',
+    summary: 'Ganti agenda hari pertama.',
+    changes: [
+      {
+        type: 'update',
+        activityId: 'ubud-0:activity:0',
+        reason: 'Kunjungi Tanah Lot di sore hari',
+        patch: { destinationId: 'tanah-lot', title: 'Sore di Tanah Lot', description: 'Sunset Tanah Lot.' },
+      },
+    ],
+  }]).modifyItinerary({ instruction: 'ganti jadi ke tanah lot' }, customTrip)
+  assert.equal(crossDestAttempt.proposed.activities[0].destinationId, 'ubud-sawah')
 })

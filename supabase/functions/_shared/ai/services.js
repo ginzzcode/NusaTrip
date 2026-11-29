@@ -351,7 +351,7 @@ function normalizeTripUpdates(rawUpdates, baseTotalDays) {
   return Object.keys(out).length ? out : undefined
 }
 
-export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds) {
+export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds, stopDayDestMap = null) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
   if (!base || !Array.isArray(base.activities)) return raw
 
@@ -377,7 +377,7 @@ export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds)
   }
 
   const baseById = new Map()
-  const dayDestMap = new Map()
+  const dayDestMap = new Map(stopDayDestMap instanceof Map ? stopDayDestMap : [])
   base.activities.forEach((act) => {
     baseById.set(act.id, act)
     if (!dayDestMap.has(act.day)) dayDestMap.set(act.day, act.destinationId)
@@ -443,6 +443,8 @@ export function normalizeRawModificationsOutput(raw, base, allowed = catalogIds)
         const blockDest = dayDestMap.get(targetDay)
         if (blockDest && allowed.has(blockDest)) cleanPatch.destinationId = blockDest
         else if (allowed.has(candidateDest)) cleanPatch.destinationId = candidateDest
+      } else if (cleanPatch.day && dayDestMap.has(cleanPatch.day)) {
+        cleanPatch.destinationId = dayDestMap.get(cleanPatch.day)
       }
       const desc = clampString(patchSource.description ?? patchSource.detail, 2000)
       if (desc && desc !== existingBase.description) {
@@ -814,6 +816,14 @@ export function createAIServices(client) {
       const allowed = collectTripAllowedIds(trip)
       const base = tripActivities(trip)
       const scheduleContext = buildScheduleContext(trip, base)
+      const stopDayDestMap = new Map()
+      for (const stop of trip?.stops || []) {
+        const start = Math.max(1, Number(stop.startDay) || 1)
+        const end = Math.max(start, Number(stop.endDay) || start)
+        if (stop.destinationId && allowed.has(stop.destinationId)) {
+          for (let d = start; d <= end; d += 1) stopDayDestMap.set(d, stop.destinationId)
+        }
+      }
       return structured(
         'modifyItinerary',
         {
@@ -837,7 +847,7 @@ export function createAIServices(client) {
           }
         },
         input.options,
-        (raw) => normalizeRawModificationsOutput(raw, base, allowed),
+        (raw) => normalizeRawModificationsOutput(raw, base, allowed, stopDayDestMap),
       )
     },
   }

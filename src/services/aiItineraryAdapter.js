@@ -180,6 +180,9 @@ export function reviewAIProposal(itinerary, proposal, instruction = '') {
 
   // Adjust stop day boundaries BEFORE mapping proposed activities when totalDays changes
   let stops = resizeStopsForTotalDays(itinerary.stops, itinerary.totalDays, targetTotalDays, itinerary.startDate)
+  if (stops.length > 0 && (stops[stops.length - 1].endDay || 1) < targetTotalDays) {
+    stops[stops.length - 1] = { ...stops[stops.length - 1], endDay: targetTotalDays }
+  }
   const originalLookup = new Map()
   for (const stop of itinerary.stops) {
     for (const [index, item] of (stop.activities || []).entries()) {
@@ -191,13 +194,25 @@ export function reviewAIProposal(itinerary, proposal, instruction = '') {
     }
   }
 
+  // Track activities explicitly edited/added by AI changes so day-based stop matching handles nearby-spot edits cleanly
+  const explicitEditedIds = new Set()
+  for (const change of proposal.changes) {
+    if (change.type === 'add' && change.activity?.id) explicitEditedIds.add(change.activity.id)
+    else if (change.type === 'update' && change.activityId) explicitEditedIds.add(change.activityId)
+  }
+
   // Track mapped activities by ID for readable diff generation
   const mappedLookup = new Map()
   const assigned = new Set()
 
   stops = stops.map((stop) => {
     const planned = proposal.proposed.activities
-      .filter((a) => a.destinationId === stop.destinationId && a.day >= stop.startDay && a.day <= stop.endDay)
+      .filter(
+        (a) =>
+          a.day >= stop.startDay &&
+          a.day <= stop.endDay &&
+          (a.destinationId === stop.destinationId || explicitEditedIds.has(a.id)),
+      )
       .sort((a, b) => a.day - b.day || a.order - b.order)
 
     for (const activity of planned) {
@@ -214,7 +229,10 @@ export function reviewAIProposal(itinerary, proposal, instruction = '') {
         ? Number(activity.id.slice(`${stop.id}:activity:`.length))
         : -1
       const origStop = itinerary.stops.find((s) => s.id === stop.id) || stop
-      const existingLocal = localIndex >= 0 ? origStop.activities?.[localIndex] : null
+      const existingLocal =
+        (localIndex >= 0 ? origStop.activities?.[localIndex] : null) ||
+        originalLookup.get(activity.id)?.activity ||
+        null
 
       if (previous && JSON.stringify(previous) === JSON.stringify(activity) && existingLocal) {
         mappedLookup.set(activity.id, existingLocal)

@@ -94,6 +94,29 @@ test('review preserves untouched sibling titles on renumber and applies tripUpda
   assert.ok(!res.changes.some((c) => c.target.includes(':activity:')))
 })
 
+test('review maps explicit AI changes even when LLM specifies a nearby catalog destinationId on that day', () => {
+  const trip = itinerary()
+  const base = currentActivities(trip)
+  const added = {
+    id: 'ai-add-1-nearby',
+    day: 1,
+    order: 3,
+    destinationId: 'tanah-lot',
+    title: 'Senja di Tanah Lot',
+    description: 'Melihat matahari terbenam di pesisir Tabanan.',
+    suggestedVisitMinutes: 90,
+  }
+  const proposed = { totalDays: 1, activities: [...base.activities, added] }
+  const res = reviewAIProposal(trip, {
+    requiresConfirmation: true,
+    base,
+    proposed,
+    changes: [{ type: 'add', activity: added, reason: 'Tambahkan kunjungan sore ke Tanah Lot.' }],
+  }, 'Tambahkan kunjungan ke Tanah Lot')
+  assert.equal(res.itinerary.stops[0].activities.length, 3)
+  assert.equal(res.itinerary.stops[0].activities[2].title, 'Senja di Tanah Lot')
+})
+
 test('review rejects stale local state and unsupported cross-block edits', () => {
   const trip = itinerary()
   const base = currentActivities(trip)
