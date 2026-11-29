@@ -1,4 +1,10 @@
+import { categories, interestOptions, provinces } from '../catalog.js'
+
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+const MONTH_NAMES = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+]
 
 function formatShortDay(isoDate) {
   const [, month, day] = isoDate.split('-')
@@ -60,6 +66,21 @@ export function isAuthorizedAdmin(user, profileRole = 'user', adminEmailsEnv = '
   return Boolean(email && allowlist.includes(email))
 }
 
+function cleanArray(raw, maxLen, maxItems) {
+  if (!Array.isArray(raw)) return []
+  return raw.slice(0, maxItems).map((item) => cleanText(item, maxLen)).filter(Boolean)
+}
+
+function slugify(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+}
+
 const LEGACY_LINK_LABELS = { github: 'GitHub', linkedin: 'LinkedIn', portfolio: 'Portofolio' }
 
 function sanitizeMemberLinks(rawLinks) {
@@ -116,6 +137,66 @@ export function sanitizeAboutPayload(input) {
     members: members.length
       ? members
       : [{ id: 'member-1', name: '', role: '', bio: '', photo: '', links: [] }],
+  }
+}
+
+export function sanitizeDestinationPayload(input) {
+  const name = cleanText(input?.name, 120)
+  if (!name) throw new Error('Nama destinasi wajib diisi.')
+
+  const province = cleanText(input?.province, 80)
+  if (!provinces.includes(province)) throw new Error(`Provinsi "${province || '-'}" tidak dikenal.`)
+
+  const category = cleanText(input?.category, 40)
+  if (!categories.some((item) => item.id === category)) throw new Error(`Kategori "${category || '-'}" tidak dikenal.`)
+
+  const rawId = cleanText(input?.id, 80)
+  const id = rawId && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(rawId) ? rawId : slugify(name)
+  if (!id) throw new Error(`ID destinasi tidak dapat dibuat dari nama "${name}".`)
+
+  const photo = sanitizeSafeUrl(input?.photo, false)
+  if (!photo) throw new Error(`Foto destinasi "${name}" harus berupa URL http atau https.`)
+
+  const budgetFrom = Number(input?.budgetFrom)
+  if (!Number.isFinite(budgetFrom) || budgetFrom < 0 || budgetFrom > 1e12) {
+    throw new Error(`Estimasi biaya "${name}" tidak valid.`)
+  }
+
+  const daysIdeal = Number(input?.daysIdeal)
+  if (!Number.isInteger(daysIdeal) || daysIdeal < 1 || daysIdeal > 30) {
+    throw new Error(`Hari ideal "${name}" harus antara 1 sampai 30.`)
+  }
+
+  let coordinates = null
+  const rawCoordinates = input?.coordinates
+  if (rawCoordinates && typeof rawCoordinates === 'object') {
+    const lat = Number(rawCoordinates.lat)
+    const lng = Number(rawCoordinates.lng)
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      coordinates = { lat, lng }
+    }
+  }
+
+  return {
+    id,
+    name,
+    province,
+    area: cleanText(input?.area, 100),
+    category,
+    tagline: cleanText(input?.tagline, 200),
+    summary: cleanText(input?.summary, 1500),
+    photo,
+    alt: cleanText(input?.alt, 200) || `Suasana ${name}`,
+    photoCreditUrl: sanitizeSafeUrl(input?.photoCreditUrl, false),
+    photoTitle: cleanText(input?.photoTitle, 200),
+    budgetFrom: Math.round(budgetFrom),
+    daysIdeal,
+    bestMonths: cleanArray(input?.bestMonths, 20, 12).filter((month) => MONTH_NAMES.includes(month)),
+    tags: cleanArray(input?.tags, 40, 8),
+    coordinates,
+    interests: cleanArray(input?.interests, 40, 6).filter((id) => interestOptions.some((option) => option.id === id)),
+    needsReview: Boolean(input?.needsReview),
+    updatedAt: new Date().toISOString(),
   }
 }
 

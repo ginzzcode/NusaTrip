@@ -8,6 +8,7 @@ import { useToast } from '../hooks/useToast'
 import { adminService } from '../services/adminService'
 import { AiUsageChart, UserGrowthChart } from '../components/admin/AdminCharts'
 import AboutEditorPanel from '../components/admin/AboutEditorPanel'
+import DestinationManagerPanel from '../components/admin/DestinationManagerPanel'
 import NotFoundPage from './NotFoundPage'
 
 const isForbiddenError = (err) =>
@@ -96,6 +97,7 @@ export default function AdminPage() {
   const showCharts = tab === 'all' || tab === 'overview'
   const showLogs = tab === 'all' || tab === 'logs'
   const showAbout = tab === 'all' || tab === 'about'
+  const showDestinations = tab === 'destinations'
 
   return (
     <section
@@ -129,6 +131,7 @@ export default function AdminPage() {
           { id: 'overview', label: 'Grafik Perkembangan & AI' },
           { id: 'logs', label: `Log Aktivitas AI (${data.recentLogs?.length || 0})` },
           { id: 'about', label: 'Edit About Me' },
+          { id: 'destinations', label: 'Katalog Destinasi' },
         ].map((item) => {
           const active = tab === item.id
           return (
@@ -262,6 +265,8 @@ export default function AdminPage() {
           ) : null}
         </div>
       ) : null}
+
+      {showDestinations ? <DestinationManagerPanel notify={push} /> : null}
     </section>
   )
 }

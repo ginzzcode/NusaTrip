@@ -1,5 +1,7 @@
+import { applyCustomDestinations } from '../data/destinations'
 import { isSupabaseConfigured } from '../lib/supabaseClient'
 import { clearCachedAbout, normalizeAboutData, readCachedAbout, writeCachedAbout } from './aboutService'
+import { readCachedCustomDestinations, writeCachedCustomDestinations } from './siteCatalogService'
 import { authService } from './authService'
 
 function buildDemoDashboard() {
@@ -63,6 +65,27 @@ function buildDemoDashboard() {
     ],
     about: readCachedAbout() || normalizeAboutData({}),
   }
+}
+
+function buildDemoDestinationDrafts(names) {
+  return names.map((name) => ({
+    name,
+    province: '',
+    area: '',
+    category: 'alam',
+    tagline: '',
+    summary: '',
+    budgetFrom: 0,
+    daysIdeal: 3,
+    bestMonths: [],
+    tags: [],
+    interests: [],
+    alt: `Suasana ${name}`,
+    photo: '',
+    photoCreditUrl: '',
+    photoTitle: '',
+    needsReview: true,
+  }))
 }
 
 function isSupabaseJwt(token) {
@@ -157,5 +180,42 @@ export const adminService = {
       },
     })
     return live ? normalizeAboutData(live) : fresh
+  },
+
+  async assistDestinations(names) {
+    const cleanNames = (Array.isArray(names) ? names : [])
+      .map((item) => String(item || '').trim())
+      .filter(Boolean)
+      .slice(0, 20)
+    if (!cleanNames.length) return []
+
+    const live = await callAdminApi({ action: 'assistDestinations', names: cleanNames })
+    return live?.drafts || buildDemoDestinationDrafts(cleanNames)
+  },
+
+  async saveDestinations(destinations) {
+    const payload = Array.isArray(destinations) ? destinations : []
+    const live = await callAdminApi({ action: 'saveDestinations', destinations: payload })
+
+    const saved = live?.destinations || payload.map((item) => ({
+      ...item,
+      id: item.id || String(item.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+      updatedAt: new Date().toISOString(),
+    }))
+    const custom = [
+      ...readCachedCustomDestinations().filter((item) => !saved.some((entry) => entry.id === item.id)),
+      ...saved,
+    ]
+    writeCachedCustomDestinations(custom)
+    applyCustomDestinations(custom)
+    return saved
+  },
+
+  async deleteDestination(id) {
+    const live = await callAdminApi({ action: 'deleteDestination', id })
+    const custom = readCachedCustomDestinations().filter((item) => item.id !== id)
+    writeCachedCustomDestinations(custom)
+    applyCustomDestinations(custom)
+    return live?.id || id
   },
 }

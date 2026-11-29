@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
-import { aggregateAdminDashboard, isAuthorizedAdmin, sanitizeAboutPayload } from '../_shared/admin/service.js'
+import { aggregateAdminDashboard, isAuthorizedAdmin, sanitizeAboutPayload, sanitizeDestinationPayload } from '../_shared/admin/service.js'
+import { generateDestinationDrafts } from '../_shared/admin/destinationAssist.js'
+import { safeError } from '../_shared/ai/errors.js'
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -87,6 +89,71 @@ Deno.serve(async (request: Request) => {
           updatedAt: saved.updated_at,
         },
       })
+    }
+
+    if (action === 'assistDestinations') {
+      const names = (Array.isArray(body?.names) ? body.names : [])
+        .map((item: unknown) => String(item || '').trim())
+        .filter(Boolean)
+        .slice(0, 20)
+      if (!names.length) {
+        return respond({ ok: false, error: { code: 'INVALID_INPUT', message: 'Isi minimal satu nama destinasi.' } }, 400)
+      }
+
+      try {
+        const drafts = await generateDestinationDrafts({
+          env: (key: string) => Deno.env.get(key),
+          names,
+        })
+        return respond({ ok: true, data: { drafts } })
+      } catch (error) {
+        const safe = safeError(error)
+        return respond({ ok: false, error: safe }, safe.code === 'INVALID_INPUT' ? 400 : (error as { status?: number })?.status || 502)
+      }
+    }
+
+    if (action === 'saveDestinations') {
+      const raw = Array.isArray(body?.destinations) ? body.destinations : []
+      if (!raw.length || raw.length > 30) {
+        return respond({ ok: false, error: { code: 'INVALID_INPUT', message: 'Jumlah destinasi harus antara 1 dan 30.' } }, 400)
+      }
+
+      let destinations
+      try {
+        destinations = raw.map((item: unknown) => sanitizeDestinationPayload(item))
+      } catch (error) {
+        return respond({ ok: false, error: { code: 'INVALID_INPUT', message: (error as Error)?.message || 'Data destinasi tidak valid.' } }, 400)
+      }
+
+      const rows = destinations.map((item) => ({
+        id: item.id,
+        data: item,
+        updated_at: new Date().toISOString(),
+        updated_by: userData.user.id,
+      }))
+      const { data: saved, error: saveError } = await adminDb
+        .from('site_destinations')
+        .upsert(rows, { onConflict: 'id' })
+        .select('data')
+
+      if (saveError) {
+        return respond({ ok: false, error: { code: 'INTERNAL', message: 'Gagal menyimpan katalog destinasi.' } }, 500)
+      }
+
+      return respond({ ok: true, data: { destinations: (saved || []).map((row: { data: unknown }) => row.data) } })
+    }
+
+    if (action === 'deleteDestination') {
+      const id = String(body?.id || '').trim()
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || id.length > 80) {
+        return respond({ ok: false, error: { code: 'INVALID_INPUT', message: 'ID destinasi tidak valid.' } }, 400)
+      }
+
+      const { error: deleteError } = await adminDb.from('site_destinations').delete().eq('id', id)
+      if (deleteError) {
+        return respond({ ok: false, error: { code: 'INTERNAL', message: 'Gagal menghapus destinasi.' } }, 500)
+      }
+      return respond({ ok: true, data: { id } })
     }
 
     const [{ data: profiles }, { data: trips }, { data: usageLogs }, { data: aboutRow }] = await Promise.all([

@@ -39,6 +39,22 @@ async function injectAdminSession(page) {
   })
 }
 
+test.beforeEach(async ({ page }) => {
+  // Tabel site_destinations belum ada di lingkungan demo, layani respons kosong agar tidak ada 404.
+  await page.route('**/rest/v1/site_destinations*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-allow-methods': 'GET, OPTIONS',
+        'access-control-allow-headers': '*',
+      },
+      body: '[]',
+    })
+  })
+})
+
 test('admin panel: auth gate, AI/user charts, dan live About Me round-trip', async ({ page }, testInfo) => {
   test.setTimeout(60000)
   const errors = []
@@ -104,6 +120,69 @@ test('admin panel: auth gate, AI/user charts, dan live About Me round-trip', asy
   await page.getByRole('tab', { name: 'Edit About Me' }).click()
   await page.getByRole('button', { name: 'Reset ke template awal' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'dikembalikan ke template awal' })).toBeVisible()
+
+  expect(errors).toEqual([])
+})
+
+test('admin panel: katalog destinasi massal, pratinjau publik, dan hapus', async ({ page }) => {
+  test.setTimeout(60000)
+  const errors = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && !isIgnorableExternalConsoleError(msg)) errors.push(msg.text())
+  })
+
+  await injectAdminSession(page)
+  await page.goto('/admin')
+  await page.getByRole('tab', { name: 'Katalog Destinasi' }).click()
+  await expect(page.getByRole('heading', { name: 'Tambah destinasi secara massal' })).toBeVisible()
+  await expect(page.getByText('Belum ada destinasi tambahan.')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+  await page.getByRole('button', { name: 'Muat ulang' }).click()
+  await expect(page.getByText('Belum ada destinasi tambahan.')).toBeVisible()
+
+  await page.getByLabel('Daftar destinasi').fill(' , ')
+  await page.getByRole('button', { name: 'Buat draf dengan AI' }).click()
+  await expect(page.getByRole('alert')).toContainText('Tulis minimal satu nama destinasi.')
+
+  const name = 'Pantai Uji Coba NusaTrip'
+  await page.getByLabel('Daftar destinasi').fill(name)
+  await page.getByRole('button', { name: 'Buat draf dengan AI' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '1 draf dibuat.' })).toBeVisible()
+  await expect(page.getByLabel('Nama destinasi')).toHaveValue(name)
+
+  await page.getByRole('button', { name: 'Tambah baris kosong' }).click()
+  await expect(page.getByRole('heading', { name: 'Draf siap ditinjau (2)' })).toBeVisible()
+  await page.getByRole('button', { name: 'Hapus draf 2' }).click()
+  await expect(page.getByRole('heading', { name: 'Draf siap ditinjau (1)' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Simpan semua draf' }).click()
+  await expect(page.getByRole('alert')).toContainText('belum lengkap')
+
+  await page.getByLabel('Provinsi').selectOption('Bali')
+  await page.getByLabel('Ringkasan').fill('Destinasi uji untuk memeriksa alur katalog massal.')
+  await page.getByLabel('URL foto').fill('https://images.unsplash.com/photo-1666138873881-f43934e1ec71?auto=format&fit=crop&w=900&q=70')
+  await page.getByRole('button', { name: 'Simpan semua draf' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '1 destinasi tersimpan di katalog publik.' })).toBeVisible()
+
+  const row = page.getByRole('row', { name: new RegExp(name) })
+  await expect(row).toBeVisible()
+
+  await page.getByRole('link', { name: 'Jelajah Indonesia' }).first().click()
+  await expect(page).toHaveURL(/\/jelajah/)
+  await expect(page.getByRole('heading', { name })).toBeVisible()
+
+  const adminLink = page.getByRole('link', { name: 'Admin' })
+  if (!(await adminLink.isVisible())) await page.getByRole('button', { name: 'Buka menu' }).click()
+  await adminLink.click()
+  await expect(page).toHaveURL(/\/admin/)
+  await page.getByRole('tab', { name: 'Katalog Destinasi' }).click()
+  const savedRow = page.getByRole('row', { name: new RegExp(name) })
+  await savedRow.getByRole('button', { name: 'Hapus' }).click()
+  await savedRow.getByRole('button', { name: 'Yakin hapus?' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Destinasi dihapus dari katalog publik.' })).toBeVisible()
+  await expect(page.getByText('Belum ada destinasi tambahan.')).toBeVisible()
 
   expect(errors).toEqual([])
 })
