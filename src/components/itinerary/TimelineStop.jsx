@@ -169,7 +169,7 @@ export default function TimelineStop({
       ) : null}
 
       <div
-        className={`mb-4 rounded-[18px] border p-4 transition-colors ${
+        className={`mb-3 rounded-[16px] border p-3 transition-colors sm:mb-4 sm:rounded-[18px] sm:p-4 ${
           isSelected ? 'border-2 border-ebony bg-[#FAF9EC]' : 'border-grullo/45 bg-white'
         }`}
       >

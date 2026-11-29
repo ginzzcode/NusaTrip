@@ -123,5 +123,51 @@ test('multi-viewport UI/UX sweep: 360px hingga 1440px bebas overflow dan respons
     }
   }
 
+  // Verifikasi responsivitas container adaptif saat jendela diperbesar ke 1600px vs 768px vs 390px
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/')
+  const wideShellWidth = await page.locator('.app-shell').evaluate((el) => el.getBoundingClientRect().width)
+  expect(wideShellWidth).toBeGreaterThan(1280)
+  const wideOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+  expect(wideOverflow).toBe(false)
+
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto('/')
+  const tabletCols = await page.locator('.hero-banner').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
+  expect(tabletCols).toBeGreaterThanOrEqual(2)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const mobileHeroHeight = await page.locator('.hero-banner').evaluate((el) => el.getBoundingClientRect().height)
+  expect(mobileHeroHeight).toBeLessThan(820)
+
+  expect(errors).toEqual([])
+})
+
+test('non-admin signed-in user visiting /admin receives 404 NotFoundPage without explanation', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (err) => errors.push(err.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && !isIgnorableExternalConsoleError(msg)) errors.push(msg.text())
+  })
+
+  await page.addInitScript(() => {
+    window.sessionStorage.setItem(
+      'nusatrip:test-session',
+      JSON.stringify({
+        user: {
+          id: 'usr-regular-user',
+          email: 'regular@example.test',
+          user_metadata: { full_name: 'Traveler Biasa' },
+        },
+        access_token: 'regular-token',
+      }),
+    )
+  })
+
+  await page.goto('/admin')
+  await expect(page.getByRole('heading', { name: 'Rute Tidak Ditemukan di Peta' })).toBeVisible()
+  await expect(page.getByText('Akses Khusus Panel Admin')).toHaveCount(0)
+  await expect(page.getByText('ADMIN_EMAILS')).toHaveCount(0)
   expect(errors).toEqual([])
 })

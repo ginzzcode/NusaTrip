@@ -84,7 +84,7 @@ export default function AssistantPanel({ itinerary, onChange, assistant, onNotic
         <div
           ref={chatScrollRef}
           aria-label="Percakapan dengan Asisten AI"
-          className="mb-2.5 max-h-[300px] space-y-2 overflow-y-auto rounded-[16px] border border-grullo/40 bg-white/80 p-3"
+          className="mb-2.5 max-h-[210px] space-y-2 overflow-y-auto rounded-[16px] border border-grullo/40 bg-white/80 p-2.5 sm:max-h-[300px] sm:p-3"
         >
           {messages.map((msg) => (
             <div

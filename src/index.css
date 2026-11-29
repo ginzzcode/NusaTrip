@@ -188,7 +188,8 @@
      APP SHELL & GLOBAL NAVBAR
      ========================================================================= */
   .app-shell {
-    max-width: 1220px;
+    width: 100%;
+    max-width: min(1480px, 100%);
     margin: 0 auto;
     background: var(--old-lace);
     border-radius: var(--radius-shell);
@@ -196,6 +197,7 @@
     border: 1.5px solid rgba(255, 255, 255, 0.75);
     outline: 1px solid rgba(175, 163, 134, 0.35);
     overflow-x: clip;
+    container: shell / inline-size;
     position: relative;
   }
 
@@ -587,18 +589,12 @@
   }
 
   .page-container {
-    padding: 24px 36px 52px;
-  }
-
-  @media (max-width: 980px) {
-    .page-container {
-      padding: 20px;
-    }
+    padding: clamp(14px, 2.2vw, 24px) clamp(14px, 3vw, 38px) clamp(24px, 4vw, 52px);
   }
 
   @media (max-width: 640px) {
     .page-container {
-      padding: 16px;
+      padding: 12px 14px 24px;
     }
   }
 
@@ -633,10 +629,11 @@
   }
 
   .section-title {
-    font-size: 28px;
+    font-size: clamp(22px, 2.2vw, 28px);
     font-weight: 600;
     color: var(--cafe-noir);
     letter-spacing: -0.025em;
+    text-wrap: balance;
   }
 
   .section-title span {
@@ -647,6 +644,7 @@
   .muted {
     color: var(--coffee);
     font-size: 13.5px;
+    text-wrap: pretty;
   }
 
   .grid-2 {
@@ -668,26 +666,27 @@
   }
 
   /* =========================================================================
-     HERO SECTION — EXTRA-LARGE POP-UP 3D MONAS (ZERO TEXT BELOW)
+     HERO SECTION — EXTRA-LARGE POP-UP 3D MONAS (RESPONSIVE CONTAINER)
      ========================================================================= */
   .hero-wrapper {
     position: relative;
-    margin-bottom: 42px;
-    padding-top: 38px;
+    container: hero / inline-size;
+    margin-bottom: clamp(22px, 3.5vw, 42px);
+    padding-top: clamp(8px, 2.5vw, 38px);
   }
 
   .hero-top-typo {
     display: grid;
-    grid-template-columns: 1fr 340px 1fr;
+    grid-template-columns: minmax(0, 1fr) clamp(220px, 23cqi, 340px) minmax(0, 1fr);
     align-items: end;
-    padding: 36px 8px 18px;
-    min-height: 176px;
+    padding: clamp(12px, 2.5vw, 36px) 8px 18px;
+    min-height: 152px;
     position: relative;
     z-index: 2;
   }
 
   .hero-typo-left .hero-eyebrow {
-    font-size: 27px;
+    font-size: clamp(18px, 2.1vw, 27px);
     font-weight: 500;
     color: var(--cafe-noir);
     letter-spacing: -0.02em;
@@ -696,7 +695,7 @@
   }
 
   .hero-typo-left .display-word {
-    font-size: clamp(44px, 5.4vw, 72px);
+    font-size: clamp(32px, 5vw, 72px);
     font-weight: 800;
     line-height: 0.9;
     color: var(--ebony);
@@ -709,7 +708,7 @@
   }
 
   .hero-typo-right .hero-eyebrow {
-    font-size: 27px;
+    font-size: clamp(18px, 2.1vw, 27px);
     font-weight: 500;
     color: var(--cafe-noir);
     letter-spacing: -0.02em;
@@ -741,7 +740,7 @@
   }
 
   .hero-typo-right .display-word {
-    font-size: clamp(36px, 4.6vw, 60px);
+    font-size: clamp(28px, 4.4vw, 60px);
     font-weight: 800;
     line-height: 0.9;
     color: var(--ebony);
@@ -754,11 +753,12 @@
     background: linear-gradient(145deg, #5B6F4B 0%, #546745 55%, #465739 100%);
     color: var(--old-lace);
     border-radius: var(--radius-banner);
-    padding: 36px 38px;
+    padding: clamp(20px, 3cqi, 38px);
     display: grid;
-    grid-template-columns: 1fr 340px 1fr;
-    gap: 16px;
-    min-height: 452px;
+    grid-template-columns: minmax(0, 1.18fr) clamp(220px, 23cqi, 340px) minmax(0, 1.05fr);
+    align-items: stretch;
+    gap: clamp(14px, 2cqi, 24px);
+    min-height: 432px;
     overflow: visible;
     box-shadow:
       inset 0 1.5px 0 rgba(247, 246, 227, 0.25),
@@ -785,7 +785,7 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 20px;
+    gap: 18px;
   }
 
   .hero-kicker {
@@ -800,20 +800,22 @@
 
   .hero-left-info h1,
   .hero-left-info h2 {
-    font-size: 33px;
+    font-size: clamp(1.55rem, 1.1rem + 1.5cqi, 2.15rem);
     font-weight: 600;
     line-height: 1.12;
     color: var(--old-lace);
-    margin: 10px 0 12px;
+    margin: 8px 0 10px;
     letter-spacing: -0.025em;
+    text-wrap: balance;
   }
 
   .hero-left-info p {
-    font-size: 14px;
+    font-size: clamp(13.5px, 12.5px + 0.25cqi, 15px);
     font-weight: 300;
     color: rgba(247, 246, 227, 0.92);
-    max-width: 292px;
+    max-width: min(100%, 44ch);
     line-height: 1.6;
+    text-wrap: pretty;
   }
 
   .hero-cta-btn {
@@ -829,7 +831,7 @@
     font-weight: 600;
     border: none;
     cursor: pointer;
-    margin-top: 20px;
+    margin-top: 16px;
     box-shadow: 0 12px 26px rgba(78, 53, 30, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.16);
     transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
   }
@@ -860,11 +862,13 @@
     padding: 11px 16px;
     border-radius: 20px;
     width: fit-content;
+    max-width: 100%;
     box-shadow: 0 14px 28px rgba(42, 54, 33, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   }
 
   .avatar-stack {
     display: flex;
+    flex-shrink: 0;
   }
 
   .avatar-img {
@@ -894,8 +898,8 @@
   .monas-3d-stage {
     position: absolute;
     bottom: -36px;
-    width: 520px;
-    height: 676px;
+    width: min(145%, 500px);
+    height: clamp(500px, 48cqi, 660px);
     pointer-events: none;
     display: flex;
     align-items: center;
@@ -906,6 +910,7 @@
     position: absolute;
     inset: 0;
     width: 280px;
+    max-width: 100%;
     margin: 0 auto;
     pointer-events: auto;
     cursor: grab;
@@ -940,24 +945,26 @@
     filter: drop-shadow(0 30px 32px rgba(42, 30, 16, 0.40));
   }
 
-  /* Hero Right Column */
+  /* Hero Right Column — grows horizontally & adapts card layout */
   .hero-right-col {
     position: relative;
     z-index: 9;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    align-items: flex-end;
-    gap: 18px;
+    align-items: stretch;
+    justify-self: end;
+    width: 100%;
+    max-width: clamp(248px, 28cqi, 400px);
+    gap: 16px;
   }
 
   .hero-mini-features {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
     text-align: center;
     width: 100%;
-    max-width: 270px;
   }
 
   .mini-feat-item {
@@ -984,7 +991,9 @@
   }
 
   .featured-city-wrap {
-    width: 242px;
+    width: 100%;
+    max-width: 100%;
+    container: city-card / inline-size;
     text-align: center;
   }
 
@@ -992,7 +1001,7 @@
     font-size: 13px;
     font-weight: 600;
     color: var(--old-lace);
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
   .featured-city-card {
@@ -1055,6 +1064,39 @@
 
   .city-price-pill:hover {
     background: var(--ebony-dark);
+  }
+
+  @container city-card (inline-size >= 275px) {
+    .featured-city-label {
+      text-align: left;
+    }
+
+    .featured-city-card {
+      display: grid;
+      grid-template-columns: minmax(98px, 40%) minmax(0, 1fr);
+      column-gap: 12px;
+      row-gap: 3px;
+      align-items: center;
+      text-align: left;
+    }
+
+    .featured-city-card .city-photo-box {
+      grid-row: 1 / 4;
+      height: 100%;
+      min-height: 98px;
+      max-height: 132px;
+      margin-bottom: 0;
+    }
+
+    .featured-city-card .city-card-title,
+    .featured-city-card .city-card-sub,
+    .featured-city-card .city-price-pill {
+      grid-column: 2;
+    }
+
+    .featured-city-card .city-card-sub {
+      margin-bottom: 6px;
+    }
   }
 
   /* AI Prompt Box */
@@ -1274,71 +1316,215 @@
   }
 
   /* =========================================================================
-     RESPONSIVE BREAKPOINTS MATCHING REFERENCE HTML
+     CONTAINER & RESPONSIVE BREAKPOINTS (HERO ADAPTIVE + COMPACT MOBILE)
      ========================================================================= */
-  @media (max-width: 980px) {
-    .navbar {
-      grid-template-columns: 1fr auto;
-      gap: 12px;
-      padding: 14px 20px;
+  @container hero (620px <= inline-size <= 900px) {
+    .hero-top-typo {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      min-height: auto;
+      gap: 10px;
+      padding: 12px 4px 12px;
     }
 
-    .nav-left {
+    .hero-top-typo > [aria-hidden='true'] {
       display: none;
     }
 
-    .hero-wrapper {
-      padding-top: 8px;
+    .hero-typo-right {
+      text-align: right;
     }
 
+    .hero-banner {
+      grid-template-columns: minmax(0, 1.15fr) minmax(200px, 0.85fr);
+      align-items: center;
+      padding: 24px 22px;
+      min-height: auto;
+      gap: 18px;
+    }
+
+    .monas-3d-stage {
+      position: relative;
+      bottom: 0;
+      width: 100%;
+      max-width: 260px;
+      height: 290px;
+      margin: 0 auto;
+    }
+
+    .hero-right-col {
+      grid-column: 1 / -1;
+      justify-self: stretch;
+      max-width: 100%;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 18px;
+      border-top: 1px solid rgba(247, 246, 227, 0.22);
+      padding-top: 16px;
+    }
+
+    .hero-mini-features {
+      max-width: 260px;
+    }
+  }
+
+  @container hero (inline-size < 620px) {
     .hero-top-typo {
       grid-template-columns: minmax(0, 1fr);
       min-height: auto;
-      gap: 8px;
-      padding-top: 6px;
+      gap: 2px;
+      padding: 2px 0 8px;
+    }
+
+    .hero-top-typo > [aria-hidden='true'] {
+      display: none;
     }
 
     .hero-typo-right {
       text-align: left;
     }
 
-    .hero-banner,
-    .grid-2,
-    .grid-3,
-    .grid-4 {
-      grid-template-columns: minmax(0, 1fr);
+    .hero-typo-left .display-word,
+    .hero-typo-right .display-word {
+      font-size: clamp(26px, 8vw, 34px);
     }
 
     .hero-banner {
-      padding: 26px 22px;
+      grid-template-columns: minmax(0, 1fr);
+      padding: 14px;
+      min-height: auto;
+      gap: 10px;
+    }
+
+    .hero-left-info {
+      gap: 10px;
+    }
+
+    .hero-left-info h1,
+    .hero-left-info h2 {
+      font-size: 23px;
+      margin: 4px 0 6px;
+    }
+
+    .hero-left-info p {
+      font-size: 13px;
+      line-height: 1.48;
+    }
+
+    .hero-cta-btn {
+      margin-top: 8px;
+      min-height: 44px;
+    }
+
+    .social-proof-pill {
+      padding: 7px 10px;
+      gap: 8px;
+    }
+
+    .avatar-img {
+      width: 28px;
+      height: 28px;
     }
 
     .monas-3d-stage {
       position: relative;
       bottom: 0;
-      height: 500px;
+      height: 170px;
       width: 100%;
-      max-width: 400px;
+      max-width: 190px;
       margin: 0 auto;
     }
 
+    .monas-back-glow {
+      width: 150px;
+      height: 150px;
+      bottom: 18px;
+    }
+
     .hero-right-col {
-      align-items: stretch;
-    }
-
-    .hero-mini-features {
+      justify-self: stretch;
       max-width: 100%;
+      gap: 10px;
     }
 
-    .featured-city-wrap {
-      width: 100%;
+    .mini-feat-icon {
+      width: 34px;
+      height: 34px;
+    }
+
+    .featured-city-card {
+      padding: 10px;
+    }
+
+    .featured-city-card .city-photo-box {
+      min-height: 88px;
+      max-height: 108px;
+    }
+  }
+
+  @media (max-width: 980px) {
+    .navbar {
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      padding: 12px 18px;
+    }
+
+    .nav-left {
+      display: none;
+    }
+
+    .grid-2,
+    .grid-3,
+    .grid-4 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
     }
   }
 
   @media (max-width: 640px) {
+    .app-shell {
+      border-radius: 22px;
+    }
+
+    .navbar {
+      padding: 10px 14px;
+      gap: 8px;
+    }
+
+    .grid-2,
+    .grid-3,
+    .grid-4 {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .section-header {
+      margin-bottom: 12px;
+      gap: 10px;
+    }
+
+    .card,
+    .card-cream {
+      padding: 14px 16px;
+      border-radius: 18px;
+    }
+
+    .ai-prompt-box {
+      padding: 14px 16px;
+      margin-bottom: 22px;
+      border-radius: 18px;
+    }
+
+    .dest-photo {
+      height: 124px;
+      margin-bottom: 10px;
+    }
+
     .timeline-item {
       grid-template-columns: minmax(0, 1fr);
-      gap: 8px;
+      gap: 6px;
+      padding: 11px 12px;
+      margin-bottom: 8px;
     }
   }
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { RefreshCw, ShieldAlert } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import DepthCard from '../components/ui/DepthCard'
 import Button from '../components/ui/Button'
 import { Spinner } from '../components/ui/Skeleton'
@@ -8,6 +8,10 @@ import { useToast } from '../hooks/useToast'
 import { adminService } from '../services/adminService'
 import { AiUsageChart, UserGrowthChart } from '../components/admin/AdminCharts'
 import AboutEditorPanel from '../components/admin/AboutEditorPanel'
+import NotFoundPage from './NotFoundPage'
+
+const isForbiddenError = (err) =>
+  err?.status === 403 || err?.status === 401 || err?.code === 'FORBIDDEN' || err?.code === 'UNAUTHORIZED'
 
 export default function AdminPage() {
   const { push } = useToast()
@@ -24,7 +28,7 @@ export default function AdminPage() {
         status: 'error',
         data: null,
         error: err.message || 'Gagal memuat data admin.',
-        forbidden: err.status === 403 || err.code === 'FORBIDDEN',
+        forbidden: isForbiddenError(err),
       })
     }
   }, [])
@@ -42,7 +46,7 @@ export default function AdminPage() {
             status: 'error',
             data: null,
             error: err.message || 'Gagal memuat data admin.',
-            forbidden: err.status === 403 || err.code === 'FORBIDDEN',
+            forbidden: isForbiddenError(err),
           })
         }
       })
@@ -62,31 +66,7 @@ export default function AdminPage() {
 
   if (state.status === 'error') {
     if (state.forbidden) {
-      return (
-        <DepthCard className="mx-auto my-8 max-w-2xl p-8">
-          <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] border border-[#C26D53] bg-[#FAEDEA] text-danger">
-              <ShieldAlert aria-hidden="true" className="h-5 w-5" />
-            </span>
-            <div>
-              <h1 className="text-2xl font-bold text-cafe-noir">Akses Khusus Panel Admin</h1>
-              <p className="mt-2 text-sm leading-relaxed text-coffee">
-                {state.error} Untuk membuka panel ini dengan akun Supabase Anda, tambahkan email Anda ke secret{' '}
-                <code className="font-semibold text-ebony">ADMIN_EMAILS</code> atau atur kolom{' '}
-                <code className="font-semibold text-ebony">profiles.role = &apos;admin&apos;</code> di SQL Editor Supabase.
-              </p>
-              <div className="mt-5 flex flex-wrap gap-3">
-                <Button to="/" variant="dark">
-                  Kembali ke beranda
-                </Button>
-                <Button onClick={loadDashboard} variant="outline">
-                  Periksa ulang akses
-                </Button>
-              </div>
-            </div>
-          </div>
-        </DepthCard>
-      )
+      return <NotFoundPage />
     }
 
     return (

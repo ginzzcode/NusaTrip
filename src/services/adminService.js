@@ -102,6 +102,15 @@ export const adminService = {
   async fetchDashboard() {
     const live = await callAdminApi({ action: 'dashboard' })
     if (live) return { ...live, isPreviewData: false }
+
+    const session = await authService.getSession()
+    const isAdminPreview = session?.user?.app_metadata?.role === 'admin'
+    if (!isAdminPreview) {
+      const forbiddenErr = new Error('Not Found')
+      forbiddenErr.code = 'FORBIDDEN'
+      forbiddenErr.status = 403
+      throw forbiddenErr
+    }
     return buildDemoDashboard()
   },
 

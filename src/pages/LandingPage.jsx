@@ -369,35 +369,41 @@ export default function LandingPage() {
         </div>
       </div>
 
-      <div className="grid-3 mb-[42px]">
-        <DepthCard as="article" reveal>
-          <div className="badge mb-3 p-2.5">
+      <div className="mb-7 grid-3 sm:mb-[42px]">
+        <DepthCard as="article" reveal className="flex items-start gap-3.5 sm:block">
+          <div className="badge shrink-0 p-2.5 sm:mb-3">
             <SlidersHorizontal aria-hidden="true" className="h-5 w-5" />
           </div>
-          <h3 className="mb-1.5 text-[16px] font-semibold text-cafe-noir">Onboarding Adaptif AI</h3>
-          <p className="muted">
-            AI menyesuaikan pertanyaan berdasarkan gaya liburan, durasi, peserta, dan anggaranmu.
-          </p>
+          <div className="min-w-0 flex-1">
+            <h3 className="mb-1 text-[15.5px] font-semibold text-cafe-noir sm:mb-1.5 sm:text-[16px]">Onboarding Adaptif AI</h3>
+            <p className="muted">
+              AI menyesuaikan pertanyaan berdasarkan gaya liburan, durasi, peserta, dan anggaranmu.
+            </p>
+          </div>
         </DepthCard>
 
-        <DepthCard as="article" reveal>
-          <div className="badge mb-3 p-2.5">
+        <DepthCard as="article" reveal className="flex items-start gap-3.5 sm:block">
+          <div className="badge shrink-0 p-2.5 sm:mb-3">
             <MapIcon aria-hidden="true" className="h-5 w-5" />
           </div>
-          <h3 className="mb-1.5 text-[16px] font-semibold text-cafe-noir">Itinerary &amp; Peta Rute</h3>
-          <p className="muted">
-            Timeline aktivitas harian lengkap dengan estimasi biaya, penginapan, dan petunjuk jalan.
-          </p>
+          <div className="min-w-0 flex-1">
+            <h3 className="mb-1 text-[15.5px] font-semibold text-cafe-noir sm:mb-1.5 sm:text-[16px]">Itinerary &amp; Peta Rute</h3>
+            <p className="muted">
+              Timeline aktivitas harian lengkap dengan estimasi biaya, penginapan, dan petunjuk jalan.
+            </p>
+          </div>
         </DepthCard>
 
-        <DepthCard as="article" reveal>
-          <div className="badge mb-3 p-2.5">
+        <DepthCard as="article" reveal className="flex items-start gap-3.5 sm:block">
+          <div className="badge shrink-0 p-2.5 sm:mb-3">
             <FileDown aria-hidden="true" className="h-5 w-5" />
           </div>
-          <h3 className="mb-1.5 text-[16px] font-semibold text-cafe-noir">Edit via AI &amp; Ekspor PDF</h3>
-          <p className="muted">
-            Ubah jadwal kapan saja lewat asisten AI lalu simpan atau unduh sebagai dokumen PDF.
-          </p>
+          <div className="min-w-0 flex-1">
+            <h3 className="mb-1 text-[15.5px] font-semibold text-cafe-noir sm:mb-1.5 sm:text-[16px]">Edit via AI &amp; Ekspor PDF</h3>
+            <p className="muted">
+              Ubah jadwal kapan saja lewat asisten AI lalu simpan atau unduh sebagai dokumen PDF.
+            </p>
+          </div>
         </DepthCard>
       </div>
 
@@ -423,27 +429,32 @@ export default function LandingPage() {
           const item = destinationById[city.id]
           const priceLabel = item ? formatRupiah(item.budgetFrom, { compact: true }) : city.fallbackPrice
           return (
-            <DepthCard key={city.id} as="article" reveal>
-              <div className="dest-photo">
+            <DepthCard key={city.id} as="article" reveal className="flex items-center gap-3.5 sm:block">
+              <div className="dest-photo !mb-0 h-24 w-24 shrink-0 sm:!mb-3.5 sm:h-[158px] sm:w-full">
                 <img
                   src={item?.photo}
-                  {...responsivePhoto(item?.photo, '(min-width: 980px) 260px, 90vw')}
+                  {...responsivePhoto(item?.photo, '(min-width: 980px) 260px, 40vw')}
                   alt={item?.alt || city.title}
                   loading="lazy"
                 />
-                <span className="badge">{city.region}</span>
+                <span className="badge hidden sm:inline-flex">{city.region}</span>
               </div>
-              <h3 className="text-[16px] font-bold text-cafe-noir">{city.title}</h3>
-              <p className="muted my-1 mb-3">{city.blurb}</p>
-              <div className="flex items-center justify-between gap-2">
-                <strong className="text-[15px] text-cafe-noir">{priceLabel}</strong>
-                <button
-                  type="button"
-                  className="btn btn-ebony btn-sm"
-                  onClick={() => goToPlanWithAuth(`/rencana?destinasi=${city.id}`)}
-                >
-                  Pilih
-                </button>
+              <div className="min-w-0 flex-1">
+                <span className="mb-0.5 block text-[10.5px] font-semibold uppercase tracking-wide text-ebony sm:hidden">
+                  {city.region}
+                </span>
+                <h3 className="text-[15.5px] font-bold text-cafe-noir sm:text-[16px]">{city.title}</h3>
+                <p className="muted my-0.5 mb-2 text-[12.5px] sm:my-1 sm:mb-3 sm:text-[13.5px]">{city.blurb}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-[14px] text-cafe-noir sm:text-[15px]">{priceLabel}</strong>
+                  <button
+                    type="button"
+                    className="btn btn-ebony btn-sm"
+                    onClick={() => goToPlanWithAuth(`/rencana?destinasi=${city.id}`)}
+                  >
+                    Pilih
+                  </button>
+                </div>
               </div>
             </DepthCard>
           )

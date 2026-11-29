@@ -94,14 +94,14 @@ export default function AboutPage() {
     >
       <DepthCard
         variant="plain"
-        className="mb-7 rounded-[28px] p-9 text-old-lace shadow-soft"
+        className="mb-5 rounded-[24px] p-5 text-old-lace shadow-soft sm:mb-7 sm:rounded-[28px] sm:p-9"
         style={{ background: 'linear-gradient(145deg, #5B6F4B, #465739)' }}
       >
         <span className="badge badge-light">
           <Sparkles aria-hidden="true" className="h-[13px] w-[13px]" />
           <span>Tentang NusaTrip</span>
         </span>
-        <h1 className="my-3 text-[34px] font-semibold leading-[1.15] text-old-lace">
+        <h1 className="my-2.5 text-2xl font-semibold leading-[1.16] text-old-lace sm:my-3 sm:text-[34px]">
           Menghubungkan Teknologi AI dengan Keindahan Indonesia
         </h1>
         <p className="max-w-[720px] whitespace-pre-line text-[14.5px] font-light leading-relaxed text-old-lace/90">

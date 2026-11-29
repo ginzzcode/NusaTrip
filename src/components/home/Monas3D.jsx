@@ -450,10 +450,13 @@ export default function Monas3D({ heroRef }) {
       fitMonasToCamera()
     }
     window.addEventListener('resize', onResize)
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null
+    resizeObserver?.observe(stage)
 
     return () => {
       cancelAnimationFrame(frameId)
       window.removeEventListener('resize', onResize)
+      resizeObserver?.disconnect()
       dragZone.removeEventListener('pointerdown', onPointerDown)
       dragZone.removeEventListener('pointermove', onPointerMove)
       dragZone.removeEventListener('pointerup', onPointerUp)

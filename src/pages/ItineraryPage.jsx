@@ -366,16 +366,16 @@ export default function ItineraryPage() {
       ) : null}
 
       {/* 4 KPI SUMMARY CARDS */}
-      <div className="grid-4 mb-6">
-        <DepthCard>
-          <small className="muted">Estimasi Biaya</small>
-          <h2 className="mt-1 text-xl font-bold text-cafe-noir">{formatRupiah(itinerary.costs.total)}</h2>
-          <small className="text-xs text-coffee">{formatRupiah(itinerary.costs.perPerson)} / orang</small>
+      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:mb-6 sm:gap-4 lg:grid-cols-4">
+        <DepthCard className="p-3 sm:p-[22px]">
+          <small className="muted text-[11.5px] sm:text-[13.5px]">Estimasi Biaya</small>
+          <h2 className="mt-0.5 text-base font-bold text-cafe-noir sm:mt-1 sm:text-xl">{formatRupiah(itinerary.costs.total)}</h2>
+          <small className="text-[11px] text-coffee sm:text-xs">{formatRupiah(itinerary.costs.perPerson)} / orang</small>
         </DepthCard>
-        <DepthCard>
-          <small className="muted">Transportasi</small>
-          <h2 className="mt-1 text-xl font-bold text-cafe-noir">{transportLabel}</h2>
-          <small className="text-xs text-coffee">
+        <DepthCard className="p-3 sm:p-[22px]">
+          <small className="muted text-[11.5px] sm:text-[13.5px]">Transportasi</small>
+          <h2 className="mt-0.5 text-base font-bold text-cafe-noir sm:mt-1 sm:text-xl">{transportLabel}</h2>
+          <small className="block truncate text-[11px] text-coffee sm:text-xs">
             {itinerary.transportAllocationNote
               ? `${itinerary.transportAllocationNote} · `
               : itinerary.prefs?.transport === 'pribadi'
@@ -384,19 +384,19 @@ export default function ItineraryPage() {
             {formatRupiah(itinerary.costs.transport)}
           </small>
         </DepthCard>
-        <DepthCard>
-          <small className="muted">Penginapan &amp; Kegiatan</small>
-          <h2 className="mt-1 truncate text-xl font-bold text-cafe-noir">
+        <DepthCard className="p-3 sm:p-[22px]">
+          <small className="muted text-[11.5px] sm:text-[13.5px]">Penginapan &amp; Kegiatan</small>
+          <h2 className="mt-0.5 truncate text-base font-bold text-cafe-noir sm:mt-1 sm:text-xl">
             {stopsWithDestination[0]?.lodging || 'Penginapan Lokal'}
           </h2>
-          <small className="text-xs text-coffee">{formatRupiah(itinerary.costs.stayAndActivities)}</small>
+          <small className="text-[11px] text-coffee sm:text-xs">{formatRupiah(itinerary.costs.stayAndActivities)}</small>
         </DepthCard>
-        <DepthCard>
-          <small className="muted">Durasi &amp; Peserta</small>
-          <h2 className="mt-1 text-xl font-bold text-cafe-noir">
+        <DepthCard className="p-3 sm:p-[22px]">
+          <small className="muted text-[11.5px] sm:text-[13.5px]">Durasi &amp; Peserta</small>
+          <h2 className="mt-0.5 text-base font-bold text-cafe-noir sm:mt-1 sm:text-xl">
             {itinerary.totalDays}H{Math.max(0, itinerary.totalDays - 1)}M · {itinerary.prefs.travellers} Orang
           </h2>
-          <small className="text-xs text-coffee">Dari {itinerary.prefs.origin || 'titik awal'}</small>
+          <small className="block truncate text-[11px] text-coffee sm:text-xs">Dari {itinerary.prefs.origin || 'titik awal'}</small>
         </DepthCard>
       </div>
 

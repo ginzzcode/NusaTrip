@@ -307,7 +307,7 @@ export default function AdaptiveOnboardingPage() {
       </div>
 
       {/* Progress Bar */}
-      <div className="mb-6 h-2 w-full overflow-hidden rounded-full bg-grullo/30">
+      <div className="mb-3.5 h-2 w-full overflow-hidden rounded-full bg-grullo/30 sm:mb-6">
         <div
           className="h-full rounded-full bg-ebony transition-[width] duration-300 ease-natural"
           style={{ width: `${progressPercent}%` }}
@@ -516,14 +516,14 @@ export default function AdaptiveOnboardingPage() {
         </DepthCard>
 
         {/* RIGHT CARD: Cream Summary Card matching Reference HTML */}
-        <DepthCard variant="cream" reveal="soft" className="flex flex-col justify-between gap-6">
+        <DepthCard variant="cream" reveal="soft" className="flex flex-col justify-between gap-4 sm:gap-6">
           <div>
             <span className="badge">Tinjauan Preferensi</span>
-            <h2 className="my-3 text-xl font-semibold text-cafe-noir">
+            <h2 className="my-2 text-lg font-semibold text-cafe-noir sm:my-3 sm:text-xl">
               Ringkasan Sebelum Membuat Itinerary
             </h2>
-            <ul className="space-y-2.5 text-sm text-cafe-noir">
-              <li>
+            <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-cafe-noir sm:grid-cols-1 sm:space-y-2.5 sm:text-sm">
+              <li className="col-span-2 sm:col-span-1">
                 <strong>Asal → Tujuan:</strong>{' '}
                 {prefs.origin?.value?.trim() || 'Belum dipilih'} → {destinationLabel}
               </li>
@@ -532,6 +532,12 @@ export default function AdaptiveOnboardingPage() {
                 {prefs.duration?.status === 'known' ? `${standardSummary.days} Hari` : 'Belum dipilih'}
               </li>
               <li>
+                <strong>Transportasi:</strong>{' '}
+                {prefs.transport?.status === 'known'
+                  ? transportModes.find((m) => m.id === standardSummary.transport)?.label || 'Belum dipilih'
+                  : 'Belum dipilih'}
+              </li>
+              <li className="col-span-2 sm:col-span-1">
                 <strong>Anggaran:</strong>{' '}
                 {standardSummary.budgetSpecified
                   ? `${formatRupiah(standardSummary.budget)} (${
@@ -541,13 +547,7 @@ export default function AdaptiveOnboardingPage() {
                     })`
                   : 'Belum ditentukan'}
               </li>
-              <li>
-                <strong>Transportasi:</strong>{' '}
-                {prefs.transport?.status === 'known'
-                  ? transportModes.find((m) => m.id === standardSummary.transport)?.label || 'Belum dipilih'
-                  : 'Belum dipilih'}
-              </li>
-              <li>
+              <li className="col-span-2 sm:col-span-1">
                 <strong>Minat:</strong>{' '}
                 {prefs.interests?.value?.length
                   ? prefs.interests.value

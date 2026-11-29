@@ -64,9 +64,9 @@ export default function ConversationalPlanningChat({
   const isComplete = Boolean(criteriaStatus?.isComplete)
 
   return (
-    <div className="flex flex-1 flex-col gap-3.5">
+    <div className="flex flex-1 flex-col gap-2.5 sm:gap-3.5">
       {/* Header & Criteria Checklist */}
-      <div className="card-cream p-3.5">
+      <div className="card-cream p-3 sm:p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="badge text-[11px]">
@@ -116,7 +116,7 @@ export default function ConversationalPlanningChat({
         role="log"
         aria-live="polite"
         aria-label="Percakapan perencanaan perjalanan"
-        className="max-h-[420px] min-h-[260px] flex-1 space-y-2.5 overflow-y-auto rounded-[20px] border border-grullo/40 bg-[#FDFCF7] p-3.5 sm:p-4"
+        className="max-h-[280px] min-h-[190px] flex-1 space-y-2.5 overflow-y-auto rounded-[20px] border border-grullo/40 bg-[#FDFCF7] p-3 sm:max-h-[420px] sm:min-h-[260px] sm:p-4"
       >
         {messages.map((msg, idx) => {
           const isLatestAi = idx === lastAssistantIndex
